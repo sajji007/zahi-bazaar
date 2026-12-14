@@ -1,0 +1,231 @@
+# API Documentation
+
+Base URL (planned): `https://api.bazaar.zahi.pk`. Local: `http://localhost:8787`. JSON in and out. All money in paisa.
+
+## Conventions
+- Auth: `Authorization: Bearer <accessToken>` (15-minute JWT). Refresh with `POST /v1/auth/refresh {refreshToken}` (rotating).
+- Staff with MFA: `POST /v1/auth/login` returns `mfaRequired`; then `POST /v1/auth/mfa/setup` (first time) and `POST /v1/auth/mfa/verify {code}`.
+- Sensitive admin actions need `POST /v1/auth/reauth {password, code}` within the last 10 minutes, otherwise `401 reauth_required`.
+- City context: `?city=<slug|id>` or headers `x-city` (slug) / `x-city-id` (uuid). Platform: `x-client-platform: web|android`.
+- Order placement needs an `Idempotency-Key` header; repeating the same key returns the same order instead of creating a new one.
+- Errors: `{ "error": { "code": "...", "message": "...", "requestId": "..." } }`. Common codes: `validation_failed` 422,
+  `unauthenticated` 401, `reauth_required` 401, `mfa_required` 401, `forbidden` 403, `feature_disabled` 403, `maintenance` 503,
+  `not_found` 404, `conflict` 409, `rate_limited` 429, `out_of_stock` 409, `invalid_transition` 409, `idempotency_conflict` 409, `payload_too_large` 413, `storage_unavailable` 503.
+- Media upload: `POST /v1/media/upload?purpose=product|store_logo|store_banner|seller_document|receipt|banner|branding|official_store&sellerId=`
+  with the raw file as body (JPG/PNG/WebP; PDF for documents and receipts). Public images: `GET /media/public/...`.
+
+## Endpoints (207)
+
+### admin-control — prefix `/v1/admin`
+- `DELETE /config/:doc/draft`
+- `GET /audit`
+- `GET /banners`
+- `GET /config/:doc/history`
+- `GET /config/:doc/preview`
+- `GET /config/:doc`
+- `GET /config`
+- `GET /export/:what{products|sellers|orders|settings|audit|categories}`
+- `GET /features`
+- `GET /fees`
+- `GET /official-store`
+- `GET /pages`
+- `GET /recent`
+- `GET /roles`
+- `GET /search`
+- `GET /settings/:key/history`
+- `GET /settings/export`
+- `GET /settings`
+- `GET /trash/:type/:id/dependencies`
+- `GET /trash`
+- `GET db`
+- `GET principal`
+- `PATCH /banners/:id`
+- `PATCH /pages/:id`
+- `PATCH /roles/:code`
+- `POST /audit/:id/rollback`
+- `POST /banners/:id/duplicate`
+- `POST /banners/bulk`
+- `POST /banners/reorder`
+- `POST /banners`
+- `POST /config/:doc/publish`
+- `POST /config/:doc/restore-default`
+- `POST /config/:doc/rollback`
+- `POST /fees/:id/end`
+- `POST /fees`
+- `POST /homepage/sections/:id/duplicate`
+- `POST /homepage/sections/:id/visibility`
+- `POST /homepage/sections/reorder`
+- `POST /pages/:id/:action{publish|unpublish|archive|duplicate}`
+- `POST /pages`
+- `POST /roles`
+- `POST /settings/:key/reset`
+- `POST /settings/import`
+- `POST /staff/:userId/roles`
+- `POST /trash/:type/:id/delete`
+- `POST /trash/:type/:id/purge`
+- `POST /trash/:type/:id/restore`
+- `PUT /config/:doc/draft`
+- `PUT /features/:key`
+- `PUT /settings/:key/override`
+- `PUT /settings/:key`
+### admin-ops — prefix `/v1/admin`
+- `GET /backups`
+- `GET /categories`
+- `GET /cities`
+- `GET /commission-rules`
+- `GET /dashboard`
+- `GET /finance/commission-payments`
+- `GET /finance/overview`
+- `GET /fraud-flags`
+- `GET /orders/:soId`
+- `GET /orders`
+- `GET /products/review-queue`
+- `GET /reports/sales`
+- `GET /returns`
+- `GET /sellers/:id`
+- `GET /sellers`
+- `GET /support/tickets`
+- `GET /system/health`
+- `GET db`
+- `GET principal`
+- `PATCH /categories/:id`
+- `PATCH /cities/:id`
+- `POST /backups/request`
+- `POST /categories`
+- `POST /cities/:id/areas`
+- `POST /cities/:id/zones`
+- `POST /cities`
+- `POST /commission-rules`
+- `POST /finance/adjustments/:id/decision`
+- `POST /finance/adjustments`
+- `POST /finance/commission-payments/:id/verify`
+- `POST /finance/courier-remittance`
+- `POST /finance/rider-handover`
+- `POST /finance/settlements/:id/pay`
+- `POST /finance/settlements`
+- `POST /fraud-flags/:id`
+- `POST /orders/:soId/override`
+- `POST /products/:id/moderate`
+- `POST /refunds/:id/pay`
+- `POST /returns/:id/resolve`
+- `POST /riders`
+- `POST /sellers/:id/decision`
+- `POST /sellers/:id/documents/:docId`
+- `POST /sellers/:id/restriction`
+- `POST /shipments/:id/assign-rider`
+- `POST /shipments/:id/courier-booking`
+- `POST /support/tickets/:id/reply`
+### auth — prefix `/v1/auth`
+- `GET /me`
+- `GET db`
+- `GET env`
+- `GET principal`
+- `PATCH /me`
+- `POST /deletion-request`
+- `POST /login`
+- `POST /logout-all`
+- `POST /logout`
+- `POST /mfa/setup`
+- `POST /mfa/verify`
+- `POST /otp/request`
+- `POST /otp/verify-phone`
+- `POST /password/reset`
+- `POST /reauth`
+- `POST /refresh`
+- `POST /register`
+### customer — prefix `/v1`
+- `DELETE /me/addresses/:id`
+- `DELETE /wishlist/:productId`
+- `GET /cart`
+- `GET /me/addresses`
+- `GET /notifications`
+- `GET /orders/:id`
+- `GET /orders`
+- `GET /support/tickets/:id`
+- `GET /support/tickets`
+- `GET /wishlist`
+- `GET db`
+- `GET principal`
+- `POST /checkout/place`
+- `POST /checkout/quote`
+- `POST /devices`
+- `POST /me/addresses`
+- `POST /notifications/read-all`
+- `POST /orders/sub/:soId/cancel`
+- `POST /orders/sub/:soId/returns`
+- `POST /reviews/:id/report`
+- `POST /reviews`
+- `POST /support/tickets/:id/messages`
+- `POST /support/tickets`
+- `PUT /cart/items`
+- `PUT /notifications/preferences`
+- `PUT /wishlist/:productId`
+### media — prefix `/v1 (and public `GET /media/*`)`
+- `GET /media/*`
+- `GET /media/private`
+- `GET db`
+- `GET env`
+- `GET principal`
+- `POST /media/upload`
+- `POST /seller/:sellerId/products/:productId/media`
+### public — prefix `/v1`
+- `GET /branding`
+- `GET /categories`
+- `GET /cities/:slug/areas`
+- `GET /cities`
+- `GET /config/revision`
+- `GET /config`
+- `GET /delivery-options/:variantId`
+- `GET /flags`
+- `GET /health`
+- `GET /home`
+- `GET /legal/:slug`
+- `GET /pages/:slug`
+- `GET /products/:slug/reviews`
+- `GET /products/:slug`
+- `GET /search`
+- `GET /stores/:slug`
+- `GET db`
+- `GET env`
+### rider — prefix `/v1/rider`
+- `GET /assignments`
+- `GET /me`
+- `GET db`
+- `GET principal`
+- `POST /assignments/:id/delivered`
+- `POST /assignments/:id/failed`
+- `POST /assignments/:id/picked-up`
+- `POST /availability`
+### seller — prefix `/v1`
+- `DELETE /seller/:sellerId/staff/:userId`
+- `GET /seller/:sellerId/dashboard`
+- `GET /seller/:sellerId/finance`
+- `GET /seller/:sellerId/orders/:soId`
+- `GET /seller/:sellerId/orders`
+- `GET /seller/:sellerId/products`
+- `GET /seller/:sellerId/returns`
+- `GET /seller/mine`
+- `GET db`
+- `GET principal`
+- `PATCH /seller/:sellerId/products/:productId`
+- `PATCH /seller/:sellerId/store`
+- `PATCH /seller/:sellerId/variants/:variantId`
+- `POST /seller/:sellerId/appeals`
+- `POST /seller/:sellerId/commission-payments`
+- `POST /seller/:sellerId/coupons`
+- `POST /seller/:sellerId/documents`
+- `POST /seller/:sellerId/inventory/:variantId/adjust`
+- `POST /seller/:sellerId/items/:itemId/cancel`
+- `POST /seller/:sellerId/orders/:soId/assign`
+- `POST /seller/:sellerId/orders/:soId/status`
+- `POST /seller/:sellerId/products/:productId/archive`
+- `POST /seller/:sellerId/products/:productId/submit`
+- `POST /seller/:sellerId/products/:productId/variants`
+- `POST /seller/:sellerId/products/import`
+- `POST /seller/:sellerId/products`
+- `POST /seller/:sellerId/returns/:returnId/respond`
+- `POST /seller/:sellerId/reviews/:reviewId/respond`
+- `POST /seller/:sellerId/staff`
+- `POST /seller/register`
+- `PUT /seller/:sellerId/coverage`
+- `PUT /seller/:sellerId/delivery-settings`

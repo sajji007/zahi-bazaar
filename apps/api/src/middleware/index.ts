@@ -1,0 +1,146 @@
+// HTTP middleware: request id, structured logs with secret redaction, security headers, CORS,
+// principal loading from the access token, rate limiting, and a single error handler.
+import type { Context, MiddlewareHandler } from 'hono';
+import { ZodError } from 'zod';
+import type { AppVars, Principal } from '../env';
+import { AppError } from '../lib/errors';
+import { verifyJwt } from '../lib/jwt';
+import { flagStates, loadGrants, securityEvent } from '../services/core';
+
+type C = Context<{ Variables: AppVars }>;
+
+const SECRET_KEYS = /pass(word)?|token|secret|otp|code|cnic|card|cvv|iban|account_?number|authorization|cookie/i;
+export function redact(v: unknown, depth = 0): unknown {
+  if (depth > 5 || v == null) return v;
+  if (Array.isArray(v)) return v.map((x) => redact(x, depth + 1));
+  if (typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) =>
+      [k, SECRET_KEYS.test(k) ? '[redacted]' : redact(x, depth + 1)]));
+  }
+  if (typeof v === 'string') return v.replace(/\b\d{5}-\d{7}-\d\b/g, '[cnic]').replace(/\b(?:\+92|0)3\d{9}\b/g, (m) => m.slice(0, 4) + '*******');
+  return v;
+}
+
+export function log(level: 'info' | 'warn' | 'error', msg: string, extra: Record<string, unknown> = {}) {
+  const line = JSON.stringify({ ts: new Date().toISOString(), level, msg, ...(redact(extra) as object) });
+  (level === 'error' ? console.error : level === 'warn' ? console.warn : console.log)(line);
+}
+
+export const requestContext: MiddlewareHandler<{ Variables: AppVars }> = async (c, next) => {
+  const rid = c.req.header('x-request-id')?.slice(0, 64) || crypto.randomUUID();
+  c.set('requestId', rid);
+  c.set('principal', null);
+  const t0 = Date.now();
+  await next();
+  c.header('x-request-id', rid);
+  if (c.get('env').APP_ENV !== 'test')
+    log('info', 'request', { rid, method: c.req.method, path: c.req.path, status: c.res.status, ms: Date.now() - t0 });
+};
+
+export const securityHeaders: MiddlewareHandler = async (c, next) => {
+  await next();
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('X-Frame-Options', 'DENY');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  c.header('Cache-Control', c.res.headers.get('Cache-Control') ?? 'no-store');
+};
+
+export const cors: MiddlewareHandler<{ Variables: AppVars }> = async (c, next) => {
+  const origin = c.req.header('origin');
+  const allowed = (c.get('env').CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const ok = origin && allowed.includes(origin);
+  if (c.req.method === 'OPTIONS') {
+    if (!ok) return c.body(null, 204);
+    return c.body(null, 204, {
+      'Access-Control-Allow-Origin': origin!, 'Vary': 'Origin', 'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE',
+      'Access-Control-Allow-Headers': 'authorization,content-type,idempotency-key,x-request-id,x-city,x-city-id,x-client-platform',
+      'Access-Control-Max-Age': '600',
+    });
+  }
+  await next();
+  if (ok) { c.header('Access-Control-Allow-Origin', origin!); c.header('Vary', 'Origin'); c.header('Access-Control-Allow-Credentials', 'true'); }
+};
+
+/** Loads the principal when a valid bearer token is present. Never fails the request by itself. */
+export const authenticate: MiddlewareHandler<{ Variables: AppVars }> = async (c, next) => {
+  const h = c.req.header('authorization');
+  if (h?.startsWith('Bearer ')) {
+    const claims = await verifyJwt(h.slice(7), c.get('env').JWT_SECRET);
+    if (claims) {
+      const db = c.get('db');
+      const [row] = await db`SELECT s.mfa_verified, s.reauth_at, s.revoked_at, s.expires_at, u.full_name, u.status
+                               FROM sessions s JOIN users u ON u.id = s.user_id
+                              WHERE s.id = ${claims.sid} AND s.user_id = ${claims.sub}`;
+      if (row && !row.revoked_at && new Date(row.expires_at as string) > new Date() && row.status === 'active') {
+        const p: Principal = {
+          userId: claims.sub, sessionId: claims.sid, mfaVerified: Boolean(row.mfa_verified),
+          reauthAt: row.reauth_at ? new Date(row.reauth_at as string) : null, fullName: row.full_name as string,
+          grants: await loadGrants(db, claims.sub),
+        };
+        c.set('principal', p);
+      }
+    }
+  }
+  await next();
+};
+
+// Fixed-window limiter. Per-isolate memory is a first line of defence; login/OTP also have DB-backed limits.
+const buckets = new Map<string, { n: number; reset: number }>();
+const PLATFORMS = new Set(['web', 'android', 'seller_portal', 'admin', 'city_manager', 'rider']);
+/** Client platform from the x-client-platform header (only known values; anything else counts as web). */
+export const platformOf = (c: C) => { const p = c.req.header('x-client-platform') ?? 'web'; return PLATFORMS.has(p) ? p : 'web'; };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const cityHeader = (c: C) => { const v = c.req.header('x-city-id'); return v && UUID_RE.test(v) ? v : null; };
+
+/** Backend enforcement of a feature switch for a whole route group (city from ?city or x-city-id header). */
+export function flagGate(key: string): MiddlewareHandler<{ Variables: AppVars }> {
+  return async (c, next) => {
+    const states = await flagStates(c.get('db'), { cityId: cityHeader(c), platform: platformOf(c) });
+    if (!states[key]) throw new AppError('feature_disabled', `The "${key}" feature is currently disabled`);
+    await next();
+  };
+}
+
+/** Maintenance mode pauses storefront ordering and sign-ups; reading, logins and all staff portals keep working. */
+const MAINTENANCE_BLOCKED = [/^\/v1\/checkout\//, /^\/v1\/cart/, /^\/v1\/auth\/register/, /^\/v1\/seller\/register/];
+export const maintenanceGuard: MiddlewareHandler<{ Variables: AppVars }> = async (c, next) => {
+  if (c.req.method !== 'GET' && MAINTENANCE_BLOCKED.some((r) => r.test(c.req.path))) {
+    const states = await flagStates(c.get('db'), { platform: platformOf(c) });
+    if (states.maintenance_mode) throw new AppError('maintenance', 'Zahi Bazaar is under maintenance. Ordering will be back shortly.');
+  }
+  await next();
+};
+
+export function rateLimit(name: string, max: number, windowSec: number): MiddlewareHandler<{ Variables: AppVars }> {
+  return async (c, next) => {
+    if (c.get('env').APP_ENV === 'test' && c.req.header('x-test-ratelimit') !== 'on') return next();
+    const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0] ?? 'local';
+    const key = `${name}:${c.get('principal')?.userId ?? ip}`;
+    const now = Date.now();
+    const b = buckets.get(key);
+    if (!b || b.reset < now) buckets.set(key, { n: 1, reset: now + windowSec * 1000 });
+    else if (++b.n > max) {
+      c.header('Retry-After', String(Math.ceil((b.reset - now) / 1000)));
+      if (b.n === max + 1) await securityEvent(c.get('db'), c.get('principal')?.userId ?? null, 'rate_limited', { name, path: c.req.path }).catch(() => {});
+      throw new AppError('rate_limited', 'Too many requests. Please slow down.');
+    }
+    if (buckets.size > 50_000) for (const [k, v] of buckets) if (v.reset < now) buckets.delete(k);
+    await next();
+  };
+}
+
+export function onError(err: Error, c: C) {
+  if (err instanceof AppError) return c.json({ error: { code: err.code, message: err.message, details: err.details } }, err.status as 400);
+  if (err instanceof ZodError)
+    return c.json({ error: { code: 'validation_failed', message: 'Some fields are missing or invalid', details: err.flatten() } }, 422);
+  const pg = err as { code?: string; constraint_name?: string };
+  if (pg.code === '23505') return c.json({ error: { code: 'conflict', message: 'This record already exists', details: { constraint: pg.constraint_name } } }, 409);
+  if (pg.code === '23514' || pg.code === '23503' || pg.code === '22P02')
+    return c.json({ error: { code: 'validation_failed', message: 'The request contains invalid values' } }, 422);
+  if (pg.code === 'P0001') return c.json({ error: { code: 'conflict', message: err.message } }, 409);
+  log('error', 'unhandled', { rid: c.get('requestId'), path: c.req.path, err: err.message, stack: err.stack?.split('\n').slice(0, 4) });
+  return c.json({ error: { code: 'internal', message: 'Something went wrong. Please try again.', requestId: c.get('requestId') } }, 500);
+}

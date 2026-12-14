@@ -1,0 +1,46 @@
+{
+  "source": "zahi-bazaar-logo-original.png",
+  "source_size": [
+    1254,
+    1254
+  ],
+  "logo_bbox": [
+    133,
+    282,
+    985,
+    1020
+  ],
+  "files": [
+    "zahi-bazaar-logo-transparent.png",
+    "zahi-bazaar-logo-square-1024.png",
+    "zahi-bazaar-logo-512.webp",
+    "zahi-bazaar-logo-256.png",
+    "zahi-bazaar-logo-128.png",
+    "web/favicon-32x32.png",
+    "web/favicon-16x16.png",
+    "web/favicon.ico",
+    "web/apple-touch-icon.png",
+    "web/icon-192.png",
+    "web/icon-512.png",
+    "web/icon-maskable-512.png",
+    "web/logo-header.png",
+    "android/mipmap-mdpi/ic_launcher.png",
+    "android/mipmap-mdpi/ic_launcher_foreground.png",
+    "android/mipmap-hdpi/ic_launcher.png",
+    "android/mipmap-hdpi/ic_launcher_foreground.png",
+    "android/mipmap-xhdpi/ic_launcher.png",
+    "android/mipmap-xhdpi/ic_launcher_foreground.png",
+    "android/mipmap-xxhdpi/ic_launcher.png",
+    "android/mipmap-xxhdpi/ic_launcher_foreground.png",
+    "android/mipmap-xxxhdpi/ic_launcher.png",
+    "android/mipmap-xxxhdpi/ic_launcher_foreground.png",
+    "android/play-store-icon-512.png",
+    "android/drawable-mdpi/splash_icon.png",
+    "android/drawable-hdpi/splash_icon.png",
+    "android/drawable-xhdpi/splash_icon.png",
+    "android/drawable-xxhdpi/splash_icon.png",
+    "android/drawable-xxxhdpi/splash_icon.png",
+    "android/splash-logo-288.png",
+    "android/splash-logo-1152.png"
+  ]
+}

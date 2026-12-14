@@ -1,0 +1,68 @@
+'use client';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError, mediaUrl, rs } from '@/lib/api';
+import { pick, useI18n } from '@/lib/i18n';
+
+export function useApi<T>(path: string | null, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const load = useCallback(() => {
+    if (!path) return;
+    setLoading(true); setError(null);
+    api<T>(path).then(setData).catch((e: Error) => setError(e.message)).finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, ...deps]);
+  useEffect(() => { load(); }, [load]);
+  return { data, error, loading, reload: load, setData };
+}
+
+export function Msg({ error, ok }: { error?: string | null; ok?: string | null }) {
+  if (error) return <div className="alert err" role="alert">{error}</div>;
+  if (ok) return <div className="alert ok" role="status">{ok}</div>;
+  return null;
+}
+
+/** Runs an API action and reports the outcome; returns [run, busy, error, ok]. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const run = async <T,>(fn: () => Promise<T>, success?: string): Promise<T | undefined> => {
+    setBusy(true); setError(null); setOk(null);
+    try { const r = await fn(); if (success) setOk(success); return r; }
+    catch (e) {
+      const err = e as ApiError;
+      setError(err.code === 'reauth_required' ? 'Please confirm your password and authenticator code first (Admin → Security check).' : err.message);
+      return undefined;
+    } finally { setBusy(false); }
+  };
+  return { run, busy, error, ok };
+}
+
+export type Card = { id: string; slug: string; title_en: string; title_ur?: string | null; price: number; list_price: number;
+  image_key?: string | null; store_name: string; rating_avg?: number; is_local?: boolean };
+
+export function ProductCard({ p }: { p: Card }) {
+  const { locale } = useI18n();
+  return (
+    <Link href={`/p/${p.slug}`} className="pcard">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={mediaUrl(p.image_key)} alt={p.title_en} loading="lazy" />
+      <div className="b">
+        <div>{pick(locale, p.title_en, p.title_ur)}</div>
+        <div className="price">{rs(p.price)} {Number(p.list_price) > Number(p.price) && <span className="strike">{rs(p.list_price)}</span>}</div>
+        <div className="muted">{p.store_name}{p.is_local ? ' · Local' : ''}</div>
+      </div>
+    </Link>
+  );
+}
+
+export function Grid({ items }: { items: Card[] }) {
+  const { t } = useI18n();
+  if (!items.length) return <p className="muted">{t('empty')}</p>;
+  return <div className="grid">{items.map((p) => <ProductCard key={p.id} p={p} />)}</div>;
+}
+
+export function Json({ v }: { v: unknown }) { return <pre className="json">{JSON.stringify(v, null, 2)}</pre>; }

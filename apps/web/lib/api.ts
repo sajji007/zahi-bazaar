@@ -1,0 +1,76 @@
+'use client';
+// Thin API client. Access token is kept in memory + sessionStorage; refresh token in localStorage.
+// No secret of any kind is bundled into the web app.
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string, public details?: unknown) { super(message); }
+}
+
+const store = {
+  get(k: string) { if (typeof window === 'undefined') return null; return k === 'zb_refresh' ? localStorage.getItem(k) : sessionStorage.getItem(k); },
+  set(k: string, v: string | null) {
+    if (typeof window === 'undefined') return;
+    const s = k === 'zb_refresh' ? localStorage : sessionStorage;
+    if (v === null) s.removeItem(k); else s.setItem(k, v);
+  },
+};
+
+export function setSession(t: { accessToken: string; refreshToken: string } | null) {
+  store.set('zb_access', t?.accessToken ?? null);
+  store.set('zb_refresh', t?.refreshToken ?? null);
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('zb-auth'));
+}
+/** After MFA verification or re-authentication only the access token changes. */
+export function setAccessToken(t: string) { store.set('zb_access', t); if (typeof window !== 'undefined') window.dispatchEvent(new Event('zb-auth')); }
+export const isLoggedIn = () => !!(store.get('zb_access') || store.get('zb_refresh'));
+
+export function getCity(): string | null { return typeof window === 'undefined' ? null : localStorage.getItem('zb_city'); }
+export function setCity(slug: string, id?: string) {
+  localStorage.setItem('zb_city', slug);
+  if (id) localStorage.setItem('zb_city_id', id); else localStorage.removeItem('zb_city_id');
+  window.dispatchEvent(new Event('zb-city'));
+}
+
+let refreshing: Promise<boolean> | null = null;
+async function tryRefresh(): Promise<boolean> {
+  const rt = store.get('zb_refresh');
+  if (!rt) return false;
+  refreshing ??= fetch(`${API_URL}/v1/auth/refresh`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: rt }),
+  }).then(async (r) => {
+    if (!r.ok) { setSession(null); return false; }
+    setSession(await r.json()); return true;
+  }).finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; headers?: Record<string, string>; retry?: boolean } = {}): Promise<T> {
+  const headers: Record<string, string> = { 'x-client-platform': 'web', ...(opts.headers ?? {}) };
+  if (opts.body !== undefined) headers['content-type'] = 'application/json';
+  const at = store.get('zb_access');
+  if (at) headers.authorization = `Bearer ${at}`;
+  const city = getCity();
+  if (city && !path.includes('city=')) headers['x-city'] = city;
+  const cityId = typeof window === 'undefined' ? null : localStorage.getItem('zb_city_id');
+  if (cityId) headers['x-city-id'] = cityId; // used by server-side feature switches
+  const r = await fetch(`${API_URL}/v1${path}`, { method: opts.method ?? 'GET', headers,
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+  const text = await r.text();
+  let json: any = {};
+  try { json = text ? JSON.parse(text) : {}; } catch { json = {}; }
+  // only an expired access token is refreshed; wrong passwords, MFA and re-auth prompts are shown to the user
+  if (r.status === 401 && json?.error?.code === 'unauthenticated' && !path.startsWith('/auth/') && opts.retry !== false && (await tryRefresh())) {
+    return api<T>(path, { ...opts, retry: false });
+  }
+  if (!r.ok) throw new ApiError(r.status, json?.error?.code ?? 'error', json?.error?.message ?? `Request failed (${r.status})`, json?.error?.details);
+  return json as T;
+}
+
+/** Money is stored as integer paisa. */
+export function rs(paisa: number | string | null | undefined): string {
+  const n = Number(paisa ?? 0) / 100;
+  return 'Rs ' + n.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+export const mediaUrl = (key?: string | null) => (key ? `${API_URL}/media/${key}` : '/brand/zahi-bazaar-logo-256.png');
+export const newIdempotencyKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));

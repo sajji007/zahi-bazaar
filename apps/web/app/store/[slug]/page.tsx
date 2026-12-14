@@ -1,0 +1,33 @@
+'use client';
+import { useParams } from 'next/navigation';
+import { mediaUrl } from '@/lib/api';
+import { pick, useI18n } from '@/lib/i18n';
+import { Grid, Msg, useApi, type Card } from '@/components/ui';
+
+type S = { store: { name: string; name_ur: string | null; description: string | null; description_ur: string | null; logo_key: string | null;
+  banner_key: string | null; is_verified: boolean; is_official: boolean; show_badge: boolean; theme: { primary?: string } | null; city_name: string;
+  pickup_enabled: boolean; pickup_address: string | null; rating_avg: number }; products: Card[] };
+
+export default function StorePage() {
+  const { slug } = useParams<{ slug: string }>();
+  const { locale, t } = useI18n();
+  const { data, error } = useApi<S>(`/stores/${slug}`);
+  if (error) return <Msg error={error} />;
+  if (!data) return <p className="muted">{t('loading')}</p>;
+  const s = data.store;
+  return (
+    <div className="stack">
+      {s.banner_key && /* eslint-disable-next-line @next/next/no-img-element */ <img src={mediaUrl(s.banner_key)} alt="" style={{ borderRadius: 12, maxHeight: 240, objectFit: 'cover', width: '100%' }} />}
+      <div className="card row" style={{ borderTop: `4px solid ${s.theme?.primary ?? '#1649A5'}` }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={mediaUrl(s.logo_key)} alt="" style={{ width: 64, height: 64, borderRadius: 12 }} />
+        <div>
+          <h1 style={{ margin: 0 }}>{pick(locale, s.name, s.name_ur)} {s.is_official && s.show_badge && <span className="badge orange">{t('officialStore')}</span>} {s.is_verified && <span className="badge green">✓ Verified</span>}</h1>
+          <div className="muted">{s.city_name}{s.pickup_enabled && s.pickup_address ? ` · Pickup: ${s.pickup_address}` : ''}</div>
+          {s.description && <p>{pick(locale, s.description, s.description_ur)}</p>}
+        </div>
+      </div>
+      <Grid items={data.products} />
+    </div>
+  );
+}

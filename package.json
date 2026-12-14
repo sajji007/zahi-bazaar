@@ -1,0 +1,14 @@
+{
+  "name": "zahi-bazaar",
+  "private": true,
+  "description": "Zahi Bazaar — A Product of Zahi Tech. B2C multi-vendor, multi-city marketplace for Pakistan.",
+  "scripts": {
+    "db:up": "bash scripts/dev-db.sh start",
+    "db:down": "bash scripts/dev-db.sh stop",
+    "db:migrate": "pnpm --filter @zahi-bazaar/api migrate",
+    "test": "pnpm --filter @zahi-bazaar/api test",
+    "dev:api": "pnpm --filter @zahi-bazaar/api dev",
+    "dev:web": "pnpm --filter @zahi-bazaar/web dev"
+  },
+  "packageManager": "pnpm@10.0.0"
+}

@@ -1,0 +1,23 @@
+# Known Limitations
+
+- **Not deployed.** Runs only locally. Cloudflare, Supabase, R2 and the domain need owner credentials and approval.
+- **Android app not compiled.** Source and resources are complete for the customer flow, but no SDK was available. Seller and
+  rider use the website (rider page is a mobile web page, not a separate native app).
+- **UI not browser-tested.** Website builds and serves; click-through testing still to do.
+- **OTP/SMS:** provider is configurable; only a development console provider exists. Real OTP must not be simulated in
+  production, so phone OTP stays off until a provider is approved.
+- **Push notifications (FCM)** not wired to a Firebase project. In-app notification records exist.
+- **Courier:** manual booking and tracking numbers only; no courier API integration.
+- **Online payments** (JazzCash, Easypaisa, cards) not integrated; flag OFF. COD and pay-at-pickup only.
+- **Live GPS tracking, chat, referrals, loyalty, sponsored products, franchise** have flags (OFF) but no full features.
+- **Media storage:** uploads need R2 buckets (`MEDIA_PUBLIC`, `MEDIA_PRIVATE`); without them the API answers
+  `storage_unavailable` instead of pretending.
+- **Search** uses Postgres full-text search; no typo tolerance or Urdu stemming yet.
+- **Product listing** respects city and global flags; seller- and category-level overrides are enforced at checkout and in
+  admin, not yet in every listing query.
+- **TOTP** codes are not blocked from reuse within their 30-second window (replay protection still to add).
+- **Legal pages** are draft templates, not legal advice; a lawyer must review them.
+- **Tax:** rate defaults to 0% and is configurable; confirm with a tax adviser.
+- **Backups:** scripts are tested locally; scheduling and off-site storage need the production host and storage credentials.
+- **Account deletion:** requests are recorded but anonymisation is done by staff; no automatic job yet.
+- **Rate limiting** is in memory per server instance; on Cloudflare Workers it should move to a shared store (Durable Object or KV) before launch. Login lockout and OTP limits are stored in the database and are not affected.

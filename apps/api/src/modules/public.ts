@@ -1,0 +1,240 @@
+// Public storefront endpoints: cities, branding, flags, categories, homepage, search, product, store, legal.
+import { Hono } from 'hono';
+import type { AppVars, Db } from '../env';
+import { fail } from '../lib/errors';
+import { allFlags } from '../services/core';
+import { getPublished, OFFICIAL_STORE_ID, storeDocKey } from '../services/config';
+import { publicSettings } from '../services/settings';
+import { platformOf } from '../middleware';
+import { deliverableSql, deliveryOptions } from '../services/shipping';
+import { page, type C } from './util';
+
+export const publicRoutes = new Hono<{ Variables: AppVars }>();
+
+const PUBLIC_CITY_COLS = ['id', 'slug', 'name_en', 'name_ur', 'launch_state', 'seller_registration', 'customer_registration',
+  'local_shopping', 'seller_self_delivery', 'zahi_rider_service', 'nationwide_outbound', 'nationwide_inbound', 'store_pickup', 'checkout_enabled'];
+
+async function cityFrom(c: C, required = false) {
+  const v = c.req.query('city') ?? c.req.header('x-city');
+  if (!v) { if (required) fail('bad_request', 'Please choose your city'); return null; }
+  const db = c.get('db');
+  const [city] = /^[0-9a-f-]{36}$/.test(v) ? await db`SELECT * FROM cities WHERE id = ${v} AND is_visible`
+                                           : await db`SELECT * FROM cities WHERE slug = ${v} AND is_visible`;
+  if (!city) fail('city_unavailable', 'This city is not available');
+  return city;
+}
+
+publicRoutes.get('/health', async (c) => {
+  const [r] = await c.get('db')`SELECT 1 AS ok`;
+  return c.json({ ok: r.ok === 1, service: 'zahi-bazaar-api', env: c.get('env').APP_ENV });
+});
+
+publicRoutes.get('/cities', async (c) => {
+  const rows = await c.get('db')`SELECT ${c.get('db')(PUBLIC_CITY_COLS)} FROM cities WHERE is_visible ORDER BY sort_order, name_en`;
+  return c.json({ cities: rows });
+});
+
+publicRoutes.get('/cities/:slug/areas', async (c) => {
+  const rows = await c.get('db')`SELECT a.id, a.name_en, a.name_ur, a.kind FROM areas a JOIN cities ci ON ci.id = a.city_id
+                                  WHERE ci.slug = ${c.req.param('slug')} AND a.is_serviceable AND a.deleted_at IS NULL ORDER BY a.name_en`;
+  return c.json({ areas: rows });
+});
+
+publicRoutes.get('/branding', async (c) => {
+  const [b] = await c.get('db')`SELECT data, published_at FROM config_versions WHERE doc_key = 'branding' AND status = 'published'`;
+  c.header('Cache-Control', 'public, max-age=60');
+  return c.json(b ?? { data: null });
+});
+
+/** Everything website, Android app and portals need to render, in one call. Clients poll `revision` and refetch
+ *  when it changes, so published changes appear without a redeploy. Never contains secrets. */
+const PUBLIC_DOCS = ['branding', 'website.header', 'website.footer', 'website.menus', 'website.announcement', 'mobile_app',
+  'invoice_branding', 'email_branding', 'notification_branding'];
+publicRoutes.get('/config', async (c) => {
+  const db = c.get('db');
+  const city = await cityFrom(c);
+  const rows = await db`SELECT doc_key, data FROM config_versions WHERE status = 'published' AND doc_key = ANY(${PUBLIC_DOCS}::text[])`;
+  const [rev] = await db`SELECT value FROM platform_settings WHERE key = 'config_revision'`;
+  const officialStore = await getPublished(db, storeDocKey(OFFICIAL_STORE_ID));
+  c.header('Cache-Control', 'public, max-age=30');
+  return c.json({
+    revision: Number(rev?.value ?? 0),
+    docs: Object.fromEntries(rows.map((r) => [r.doc_key as string, r.data])),
+    officialStore: officialStore && (officialStore as { isActive: boolean }).isActive ? { id: OFFICIAL_STORE_ID, slug: 'official', ...officialStore } : null,
+    settings: await publicSettings(db, (city?.id as string) ?? null),
+    flags: await allFlags(db, (city?.id as string) ?? null, { platform: platformOf(c) }),
+  });
+});
+
+publicRoutes.get('/config/revision', async (c) => {
+  const [rev] = await c.get('db')`SELECT value FROM platform_settings WHERE key = 'config_revision'`;
+  c.header('Cache-Control', 'no-store');
+  return c.json({ revision: Number(rev?.value ?? 0) });
+});
+
+publicRoutes.get('/pages/:slug', async (c) => {
+  const [pg] = await c.get('db')`SELECT slug, title_en, title_ur, blocks, seo_title, seo_description, published_at FROM cms_pages
+                                  WHERE slug = ${c.req.param('slug')} AND status = 'published' AND deleted_at IS NULL`;
+  if (!pg) fail('not_found', 'Page not found');
+  return c.json(pg);
+});
+
+publicRoutes.get('/flags', async (c) => {
+  const city = await cityFrom(c);
+  return c.json({ flags: await allFlags(c.get('db'), (city?.id as string) ?? null, { platform: platformOf(c) }) });
+});
+
+publicRoutes.get('/categories', async (c) => {
+  const rows = await c.get('db')`SELECT id, parent_id, slug, name_en, name_ur, icon_key, returns_allowed, return_window_days
+                                  FROM categories WHERE is_active AND NOT is_prohibited AND deleted_at IS NULL ORDER BY sort_order, name_en`;
+  return c.json({ categories: rows });
+});
+
+publicRoutes.get('/legal/:slug', async (c) => {
+  const [p] = await c.get('db')`SELECT slug, title_en, title_ur, body_en, body_ur, is_draft_template, version, updated_at FROM legal_pages WHERE slug = ${c.req.param('slug')} AND deleted_at IS NULL`;
+  if (!p) fail('not_found', 'Page not found');
+  return c.json(p);
+});
+
+publicRoutes.get('/home', async (c) => {
+  const db = c.get('db');
+  const city = await cityFrom(c);
+  const cityId = (city?.id as string) ?? null;
+  const flags = await allFlags(db, cityId, { platform: platformOf(c) });
+  const home = (await getPublished<{ sections: Record<string, unknown>[] }>(db, 'homepage')) ?? { sections: [] };
+  const sectionOn: Record<string, string> = { official_store: 'official_store', flash_sale: 'flash_sales', featured_stores: 'featured_stores',
+    local_stores: 'local_marketplace' };
+  const sections = home.sections.filter((s) => s.visible
+    && (!s.cityIds || (s.cityIds as string[]).length === 0 || (cityId && (s.cityIds as string[]).includes(cityId)))
+    && (!sectionOn[s.template as string] || flags[sectionOn[s.template as string]]));
+  const banners = await db`SELECT id, placement, image_key, link_url, alt_en, alt_ur FROM banners
+                            WHERE is_active AND deleted_at IS NULL AND archived_at IS NULL AND (city_id IS NULL OR city_id = ${cityId})
+                              AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now()) ORDER BY sort_order`;
+  let localStores: readonly unknown[] = [];
+  if (city && city.local_shopping) {
+    localStores = await db`SELECT st.slug, st.name, st.name_ur, st.logo_key, st.rating_avg, st.is_verified, st.is_official FROM stores st
+                            JOIN sellers s ON s.id = st.seller_id WHERE s.city_id = ${cityId} AND s.status = 'approved' AND st.is_active
+                              AND NOT st.is_official
+                            ORDER BY st.rating_avg DESC, st.created_at LIMIT 12`;
+  }
+  let officialStore: unknown = null;
+  if (flags.official_store && sections.some((s) => s.template === 'official_store')) {
+    const b = await getPublished<Record<string, unknown>>(db, storeDocKey(OFFICIAL_STORE_ID));
+    const [st] = await db`SELECT slug, is_active FROM stores WHERE id = ${OFFICIAL_STORE_ID}`;
+    if (b && b.isActive && st?.is_active && (b.homepage as { visible: boolean }).visible) officialStore = { id: OFFICIAL_STORE_ID, slug: st.slug, ...b };
+  }
+  return c.json({
+    city: city ? Object.fromEntries(PUBLIC_CITY_COLS.map((k) => [k, city[k]])) : null,
+    comingSoon: city ? city.launch_state === 'coming_soon' : false,
+    sections, banners, localStores, officialStore, flags,
+  });
+});
+
+function productCard(db: Db) {
+  return db`p.id, p.slug, p.title_en, p.title_ur, p.rating_avg, p.rating_count, p.sold_count, s.city_id AS origin_city_id,
+            st.name AS store_name, st.slug AS store_slug,
+            (SELECT min(coalesce(v.sale_price, v.price)) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS price,
+            (SELECT min(v.price) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS list_price,
+            (SELECT ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id
+              WHERE pm.product_id = p.id ORDER BY pm.sort_order LIMIT 1) AS image_key`;
+}
+
+/** Search & browse. Only returns products that can actually be delivered to (or picked up in) the chosen city. */
+publicRoutes.get('/search', async (c) => {
+  const db = c.get('db');
+  const city = await cityFrom(c, true);
+  const mode = (c.req.query('mode') ?? 'all') as 'all' | 'local' | 'nationwide';
+  if (!['all', 'local', 'nationwide'].includes(mode)) fail('bad_request', 'mode must be all, local or nationwide');
+  const areaId = c.req.query('area') && /^[0-9a-f-]{36}$/.test(c.req.query('area')!) ? c.req.query('area')! : null;
+  const flags = await allFlags(db, city!.id as string);
+  const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+  const category = c.req.query('category') ?? null;
+  const min = Number(c.req.query('minPrice') ?? '') || null, max = Number(c.req.query('maxPrice') ?? '') || null;
+  const sort = c.req.query('sort') ?? (q ? 'relevance' : 'popular');
+  const { limit, offset, page: pg } = page(c);
+  const deliverable = deliverableSql(db, { cityId: city!.id as string, areaId }, flags, city!, mode);
+  const text = q
+    ? db`AND (p.search_vector @@ websearch_to_tsquery('simple', ${q}) OR p.title_en ILIKE ${'%' + q + '%'}
+              OR p.title_ur ILIKE ${'%' + q + '%'} OR p.search_aliases ILIKE ${'%' + q + '%'})`
+    : db``;
+  const cat = category
+    ? db`AND p.category_id IN (WITH RECURSIVE t AS (SELECT id FROM categories WHERE slug = ${category}
+            UNION ALL SELECT ch.id FROM categories ch JOIN t ON ch.parent_id = t.id) SELECT id FROM t)`
+    : db``;
+  const order = sort === 'price_asc' ? db`price ASC NULLS LAST` : sort === 'price_desc' ? db`price DESC NULLS LAST`
+    : sort === 'newest' ? db`p.published_at DESC NULLS LAST` : sort === 'rating' ? db`p.rating_avg DESC, p.rating_count DESC`
+    : sort === 'relevance' && q ? db`ts_rank(p.search_vector, websearch_to_tsquery('simple', ${q})) DESC, p.sold_count DESC`
+    : db`p.is_local DESC, p.sold_count DESC`;
+  const rows = await db`
+    SELECT * FROM (
+      SELECT ${productCard(db)}, p.published_at, p.search_vector, (s.city_id = ${city!.id as string}) AS is_local
+        FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id JOIN cities oc ON oc.id = s.city_id
+       WHERE ${deliverable} ${text} ${cat} AND p.deleted_at IS NULL AND st.is_active
+         AND EXISTS (SELECT 1 FROM product_variants v JOIN inventory i ON i.variant_id = v.id
+                      WHERE v.product_id = p.id AND v.is_active AND i.on_hand - i.reserved > 0)
+    ) p
+     WHERE (${min}::bigint IS NULL OR p.price >= ${min}) AND (${max}::bigint IS NULL OR p.price <= ${max})
+     ORDER BY ${order} LIMIT ${limit + 1} OFFSET ${offset}`;
+  const items = rows.slice(0, limit).map(({ search_vector: _sv, ...r }) => r);
+  return c.json({ items, page: pg, hasMore: rows.length > limit, mode, city: city!.slug });
+});
+
+publicRoutes.get('/products/:slug', async (c) => {
+  const db = c.get('db');
+  const city = await cityFrom(c);
+  const [p] = await db`SELECT p.*, st.name AS store_name, st.slug AS store_slug, st.is_verified AS store_verified, s.city_id AS origin_city_id,
+                              ci.name_en AS origin_city_name, c.name_en AS category_name, c.slug AS category_slug, c.returns_allowed, c.return_window_days
+                         FROM products p JOIN stores st ON st.id = p.store_id JOIN sellers s ON s.id = p.seller_id
+                         JOIN cities ci ON ci.id = s.city_id JOIN categories c ON c.id = p.category_id
+                        WHERE p.slug = ${c.req.param('slug')} AND p.status = 'published' AND s.status = 'approved' AND p.deleted_at IS NULL AND st.is_active`;
+  if (!p) fail('not_found', 'Product not found');
+  const { search_vector: _sv, ...product } = p;
+  const variants = await db`SELECT v.id, v.sku, v.options, v.color_hex, v.price, v.sale_price, v.image_key,
+                                   greatest(0, i.on_hand - i.reserved) AS available
+                              FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id
+                             WHERE v.product_id = ${p.id as string} AND v.is_active ORDER BY v.created_at`;
+  const media = await db`SELECT ma.storage_key, pm.kind, pm.variant_id FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id
+                          WHERE pm.product_id = ${p.id as string} ORDER BY pm.sort_order`;
+  let delivery: unknown = null;
+  if (city && variants[0]) {
+    const areaId = c.req.query('area') && /^[0-9a-f-]{36}$/.test(c.req.query('area')!) ? c.req.query('area')! : null;
+    delivery = await deliveryOptions(db, variants[0].id as string, { cityId: city.id as string, areaId });
+  }
+  return c.json({ product, variants, media, deliveryOptions: delivery, returnPolicy: {
+    returnable: p.returnable && p.returns_allowed, windowDays: p.return_window_days } });
+});
+
+publicRoutes.get('/products/:slug/reviews', async (c) => {
+  const { limit, offset } = page(c);
+  const rows = await c.get('db')`SELECT r.id, r.product_rating, r.seller_rating, r.delivery_rating, r.body, r.image_keys, r.seller_response,
+                                         r.is_verified_purchase, r.created_at, split_part(u.full_name, ' ', 1) AS reviewer
+                                    FROM reviews r JOIN products p ON p.id = r.product_id JOIN users u ON u.id = r.user_id
+                                   WHERE p.slug = ${c.req.param('slug')} AND r.status = 'published'
+                                   ORDER BY r.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
+  return c.json({ reviews: rows });
+});
+
+publicRoutes.get('/delivery-options/:variantId', async (c) => {
+  const city = await cityFrom(c, true);
+  const areaId = c.req.query('area') && /^[0-9a-f-]{36}$/.test(c.req.query('area')!) ? c.req.query('area')! : null;
+  const v = c.req.param('variantId');
+  if (!/^[0-9a-f-]{36}$/.test(v)) fail('not_found', 'Not found');
+  return c.json({ options: await deliveryOptions(c.get('db'), v, { cityId: city!.id as string, areaId }) });
+});
+
+publicRoutes.get('/stores/:slug', async (c) => {
+  const db = c.get('db');
+  const [st] = await db`SELECT st.id, st.slug, st.name, st.name_ur, st.description, st.description_ur, st.logo_key, st.banner_key, st.is_verified,
+                               st.is_official, st.show_badge, st.theme, st.is_active,
+                               st.pickup_enabled, st.pickup_address, st.pickup_hours, st.rating_avg, st.rating_count,
+                               ci.name_en AS city_name, ci.slug AS city_slug, s.status
+                          FROM stores st JOIN sellers s ON s.id = st.seller_id JOIN cities ci ON ci.id = s.city_id
+                         WHERE st.slug = ${c.req.param('slug')}`;
+  if (!st || st.status !== 'approved' || !st.is_active) fail('not_found', 'Store not found');
+  if (st.is_official && !(await allFlags(db, null, { platform: platformOf(c) })).official_store) fail('not_found', 'Store not found');
+  const { limit, offset } = page(c);
+  const products = await db`SELECT ${productCard(db)} FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
+                             WHERE p.store_id = ${st.id as string} AND p.status = 'published' AND p.deleted_at IS NULL ORDER BY p.sold_count DESC LIMIT ${limit} OFFSET ${offset}`;
+  const { status: _s, is_active: _a, ...store } = st;
+  return c.json({ store, products });
+});

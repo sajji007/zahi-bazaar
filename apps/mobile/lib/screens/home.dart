@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+import '../api.dart';
+import '../main.dart';
+import 'account.dart';
+import 'cart_screen.dart';
+import 'product.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  List<dynamic> cities = [];
+  List<dynamic> items = [];
+  Map<String, dynamic>? home;
+  String q = '';
+  String? error;
+  bool loading = false;
+
+  bool get ur => Localizations.localeOf(context).languageCode == 'ur';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() { loading = true; error = null; });
+    try {
+      cities = ((await Api.instance.call('GET', '/cities'))['cities'] as List);
+      if (Api.instance.city != null) {
+        home = await Api.instance.call('GET', '/home') as Map<String, dynamic>;
+        items = ((await Api.instance.call('GET', '/search?q=${Uri.encodeQueryComponent(q)}'))['items'] as List);
+      }
+    } catch (e) {
+      error = '$e';
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(children: [
+          ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.asset('assets/brand/zahi-bazaar-logo-256.png', width: 34, height: 34)),
+          const SizedBox(width: 8),
+          const Text('ZAHI BAZAAR', style: TextStyle(fontWeight: FontWeight.w800)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => localeNotifier.value = Locale(ur ? 'en' : 'ur'), child: Text(ur ? 'EN' : 'اردو', style: const TextStyle(color: Colors.white))),
+          IconButton(icon: const Icon(Icons.shopping_cart_outlined), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CartScreen()))),
+          IconButton(icon: const Icon(Icons.person_outline), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountScreen()))),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(padding: const EdgeInsets.all(12), children: [
+          DropdownButtonFormField<String>(
+            value: Api.instance.city,
+            decoration: InputDecoration(labelText: ur ? 'اپنا شہر منتخب کریں' : 'Choose your city', filled: true, fillColor: Colors.white),
+            items: [for (final c in cities) DropdownMenuItem(value: c['slug'] as String,
+                child: Text('${ur ? c['name_ur'] : c['name_en']}${c['launch_state'] == 'coming_soon' ? (ur ? ' · جلد آ رہا ہے' : ' · Coming soon') : ''}'))],
+            onChanged: (v) async {
+              final c = cities.firstWhere((x) => x['slug'] == v);
+              await Api.instance.setCity(v!, c['id'] as String);
+              _load();
+            },
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            decoration: InputDecoration(hintText: ur ? 'مصنوعات تلاش کریں…' : 'Search products…', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white),
+            onSubmitted: (v) { q = v; _load(); },
+          ),
+          if (error != null) Padding(padding: const EdgeInsets.all(12), child: Text(error!, style: const TextStyle(color: Colors.red))),
+          if (home?['comingSoon'] == true)
+            Card(color: zbBlue, child: Padding(padding: const EdgeInsets.all(16),
+                child: Text(ur ? 'آپ کے شہر میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to your city.', style: const TextStyle(color: Colors.white, fontSize: 16)))),
+          if (home?['officialStore'] != null)
+            Card(child: ListTile(title: Text('${home!['officialStore']['name']}'), subtitle: Text('${home!['officialStore']['description'] ?? ''}'),
+                trailing: (home!['officialStore']['badge']?['visible'] == true) ? Chip(label: Text('${home!['officialStore']['badge']['labelEn']}')) : null)),
+          if (loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+          GridView.count(
+            crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), childAspectRatio: .68, mainAxisSpacing: 8, crossAxisSpacing: 8,
+            children: [for (final p in items) _ProductTile(p as Map<String, dynamic>)],
+          ),
+          if (!loading && items.isEmpty && Api.instance.city != null) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(ur ? 'ابھی یہاں کچھ نہیں' : 'Nothing here yet'))),
+          const SizedBox(height: 24),
+          const Center(child: Text('A Product of Zahi Tech', style: TextStyle(color: Colors.black54))),
+        ]),
+      ),
+    );
+  }
+}
+
+class _ProductTile extends StatelessWidget {
+  const _ProductTile(this.p);
+  final Map<String, dynamic> p;
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProductScreen(slug: p['slug'] as String))),
+      child: Card(clipBehavior: Clip.antiAlias, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AspectRatio(aspectRatio: 1, child: p['image_key'] == null
+            ? Image.asset('assets/brand/zahi-bazaar-logo-256.png', fit: BoxFit.contain)
+            : Image.network(mediaUrl(p['image_key'] as String), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported))),
+        Padding(padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${p['title_en']}', maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text(rs(p['price'] as num?), style: const TextStyle(color: zbOrange, fontWeight: FontWeight.bold)),
+          Text('${p['store_name']}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        ])),
+      ])),
+    );
+  }
+}

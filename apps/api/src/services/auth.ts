@@ -1,0 +1,189 @@
+// Authentication: password login, sessions with rotating refresh tokens, TOTP MFA for privileged roles,
+// re-authentication for sensitive actions, configurable OTP provider (no fake OTP in production).
+import type { Db, Env, Principal } from '../env';
+import { AppError, fail } from '../lib/errors';
+import { base32Encode, decryptField, encryptField, hashPassword, randomBytes, randomDigits, randomToken, sha256Hex, verifyPassword, verifyTotp } from '../lib/crypto';
+import { signJwt } from '../lib/jwt';
+import { flagEnabled, loadGrants, securityEvent } from './core';
+
+export const ACCESS_TTL = 15 * 60;
+export const REFRESH_TTL_DAYS = 30;
+const MAX_FAILED = 5;
+const LOCK_MINUTES = 15;
+
+export function normalizePhone(p: string): string {
+  const d = p.replace(/[^\d+]/g, '');
+  if (/^03\d{9}$/.test(d)) return '+92' + d.slice(1);
+  if (/^923\d{9}$/.test(d)) return '+' + d;
+  if (/^\+923\d{9}$/.test(d)) return d;
+  fail('validation_failed', 'Enter a valid Pakistani mobile number, e.g. 03001234567');
+  return '';
+}
+
+export function checkPasswordStrength(pw: string) {
+  if (pw.length < 8) fail('validation_failed', 'Password must be at least 8 characters');
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) fail('validation_failed', 'Password must contain letters and numbers');
+}
+
+export async function registerUser(db: Db, inp: { fullName: string; phone?: string; email?: string; password: string; locale?: 'ur' | 'en'; cityId?: string }) {
+  if (!(await flagEnabled(db, 'customer_registration', inp.cityId))) fail('feature_disabled', 'Registration is currently closed');
+  if (inp.cityId) {
+    const [c] = await db`SELECT customer_registration FROM cities WHERE id = ${inp.cityId}`;
+    if (c && !c.customer_registration) fail('feature_disabled', 'Registration is not open in this city yet');
+  }
+  if (!inp.phone && !inp.email) fail('validation_failed', 'Mobile number or email is required');
+  checkPasswordStrength(inp.password);
+  const phone = inp.phone ? normalizePhone(inp.phone) : null;
+  const email = inp.email ? inp.email.trim().toLowerCase() : null;
+  const [dupe] = await db`SELECT 1 FROM users WHERE (phone = ${phone} AND ${phone}::text IS NOT NULL) OR (email = ${email} AND ${email}::text IS NOT NULL)`;
+  if (dupe) fail('conflict', 'An account already exists with this mobile number or email');
+  const [u] = await db`INSERT INTO users (phone, email, full_name, password_hash, preferred_locale)
+    VALUES (${phone}, ${email}, ${inp.fullName.trim()}, ${await hashPassword(inp.password)}, ${inp.locale ?? 'ur'}) RETURNING id`;
+  await db`INSERT INTO user_roles (user_id, role_code) VALUES (${u.id as string}, 'customer')`;
+  await db`INSERT INTO notification_preferences (user_id) VALUES (${u.id as string})`;
+  return u.id as string;
+}
+
+export async function issueSession(db: Db, env: Env, userId: string, mfaVerified: boolean, ua?: string) {
+  const refresh = randomToken(32);
+  const [s] = await db`INSERT INTO sessions (user_id, refresh_hash, mfa_verified, user_agent, expires_at, reauth_at)
+    VALUES (${userId}, ${await sha256Hex(refresh)}, ${mfaVerified}, ${ua?.slice(0, 200) ?? null},
+            now() + make_interval(days => ${REFRESH_TTL_DAYS}), now()) RETURNING id`;
+  const access = await signJwt({ sub: userId, sid: s.id as string, mfa: mfaVerified }, env.JWT_SECRET, ACCESS_TTL);
+  return { accessToken: access, refreshToken: `${s.id}.${refresh}`, expiresIn: ACCESS_TTL };
+}
+
+export async function login(db: Db, env: Env, identifier: string, password: string, ua?: string) {
+  const id = identifier.trim();
+  const isEmail = id.includes('@');
+  const key = isEmail ? id.toLowerCase() : (() => { try { return normalizePhone(id); } catch { return id; } })();
+  const [u] = isEmail ? await db`SELECT * FROM users WHERE email = ${key}` : await db`SELECT * FROM users WHERE phone = ${key}`;
+  const generic = () => new AppError('unauthenticated', 'Mobile number/email or password is incorrect');
+  if (!u) { await verifyPassword(password, 'pbkdf2_sha256$1$AA$AA'); throw generic(); }
+  if (u.locked_until && new Date(u.locked_until as string) > new Date()) {
+    await securityEvent(db, u.id as string, 'login_blocked_locked');
+    throw new AppError('rate_limited', 'Too many failed attempts. Try again in a few minutes.');
+  }
+  if (!(await verifyPassword(password, u.password_hash as string))) {
+    const failed = (u.failed_login_count as number) + 1;
+    const lock = failed >= MAX_FAILED;
+    await db`UPDATE users SET failed_login_count = ${lock ? 0 : failed},
+             locked_until = ${lock ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null} WHERE id = ${u.id as string}`;
+    await securityEvent(db, u.id as string, lock ? 'login_locked' : 'login_failed', { failed });
+    throw generic();
+  }
+  if (u.status !== 'active') {
+    await securityEvent(db, u.id as string, 'login_inactive_account', { status: u.status });
+    throw new AppError('forbidden', 'This account is not active. Please contact support.');
+  }
+  await db`UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = now() WHERE id = ${u.id as string}`;
+  const grants = await loadGrants(db, u.id as string);
+  const needsMfa = grants.some((g) => g.requiresMfa);
+  const tokens = await issueSession(db, env, u.id as string, false, ua);
+  await securityEvent(db, u.id as string, 'login_success');
+  return { ...tokens, mfaRequired: needsMfa, mfaEnrolled: u.mfa_enabled as boolean, userId: u.id as string };
+}
+
+export async function refresh(db: Db, env: Env, token: string) {
+  const [sid, secret] = token.split('.');
+  if (!sid || !secret || !/^[0-9a-f-]{36}$/.test(sid)) fail('unauthenticated', 'Invalid session');
+  const [s] = await db`SELECT * FROM sessions WHERE id = ${sid} FOR UPDATE`;
+  if (!s || s.revoked_at || new Date(s.expires_at as string) < new Date()) fail('unauthenticated', 'Session expired, please log in again');
+  if (s.refresh_hash !== (await sha256Hex(secret))) {
+    // refresh token reuse = likely theft: revoke the session
+    await db`UPDATE sessions SET revoked_at = now() WHERE id = ${sid}`;
+    await securityEvent(db, s.user_id as string, 'refresh_token_reuse', { sessionId: sid });
+    fail('unauthenticated', 'Session revoked, please log in again');
+  }
+  const [u] = await db`SELECT status FROM users WHERE id = ${s.user_id as string}`;
+  if (u.status !== 'active') fail('forbidden', 'Account is not active');
+  const next = randomToken(32);
+  await db`UPDATE sessions SET refresh_hash = ${await sha256Hex(next)} WHERE id = ${sid}`;
+  const access = await signJwt({ sub: s.user_id as string, sid, mfa: s.mfa_verified as boolean }, env.JWT_SECRET, ACCESS_TTL);
+  return { accessToken: access, refreshToken: `${sid}.${next}`, expiresIn: ACCESS_TTL };
+}
+
+export async function mfaSetup(db: Db, env: Env, p: Principal) {
+  const [u] = await db`SELECT mfa_enabled, email, phone FROM users WHERE id = ${p.userId}`;
+  if (u.mfa_enabled) fail('conflict', 'Two-factor authentication is already enabled');
+  const secret = base32Encode(randomBytes(20));
+  await db`UPDATE users SET mfa_secret_enc = ${await encryptField(secret, env.DATA_ENCRYPTION_KEY)} WHERE id = ${p.userId}`;
+  const label = encodeURIComponent(`Zahi Bazaar Admin:${u.email ?? u.phone}`);
+  return { secret, otpauthUrl: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent('Zahi Bazaar')}` };
+}
+
+export async function mfaVerify(db: Db, env: Env, p: Principal, code: string) {
+  const [u] = await db`SELECT mfa_enabled, mfa_secret_enc FROM users WHERE id = ${p.userId}`;
+  if (!u.mfa_secret_enc) fail('bad_request', 'Set up two-factor authentication first');
+  const secret = await decryptField(u.mfa_secret_enc as string, env.DATA_ENCRYPTION_KEY);
+  if (!(await verifyTotp(secret, code))) {
+    await securityEvent(db, p.userId, 'mfa_failed');
+    fail('unauthenticated', 'The verification code is not correct');
+  }
+  if (!u.mfa_enabled) await db`UPDATE users SET mfa_enabled = true WHERE id = ${p.userId}`;
+  await db`UPDATE sessions SET mfa_verified = true, reauth_at = now() WHERE id = ${p.sessionId}`;
+  await securityEvent(db, p.userId, 'mfa_verified');
+  // new access token carrying mfa=true
+  return { accessToken: await signJwt({ sub: p.userId, sid: p.sessionId, mfa: true }, env.JWT_SECRET, ACCESS_TTL), expiresIn: ACCESS_TTL };
+}
+
+export async function reauthenticate(db: Db, env: Env, p: Principal, password: string, code?: string) {
+  const [u] = await db`SELECT password_hash, mfa_enabled, mfa_secret_enc FROM users WHERE id = ${p.userId}`;
+  if (!(await verifyPassword(password, u.password_hash as string))) {
+    await securityEvent(db, p.userId, 'reauth_failed'); fail('unauthenticated', 'Password is not correct');
+  }
+  if (u.mfa_enabled) {
+    const secret = await decryptField(u.mfa_secret_enc as string, env.DATA_ENCRYPTION_KEY);
+    if (!code || !(await verifyTotp(secret, code))) { await securityEvent(db, p.userId, 'reauth_mfa_failed'); fail('unauthenticated', 'Verification code is not correct'); }
+  }
+  await db`UPDATE sessions SET reauth_at = now() WHERE id = ${p.sessionId}`;
+  return { ok: true };
+}
+
+export async function revokeAllSessions(db: Db, userId: string) {
+  await db`UPDATE sessions SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`;
+}
+
+// ---------------------------------------------------------------- OTP (provider is configurable)
+export interface OtpSender { name: string; send(destination: string, message: string): Promise<void> }
+export const devConsoleOtp: OtpSender = {
+  name: 'dev_console (DEVELOPMENT ONLY — not a real SMS)',
+  async send(destination, message) { console.log(`[DEV OTP] to ${destination.replace(/\d(?=\d{3})/g, '*')}: ${message}`); },
+};
+export function otpSender(env: Env): OtpSender | null {
+  if (env.OTP_PROVIDER === 'dev_console' && env.APP_ENV !== 'production') return devConsoleOtp;
+  return null;   // real SMS/email provider is plugged in here once credentials exist
+}
+
+export async function requestOtp(db: Db, env: Env, destination: string, purpose: 'register' | 'login' | 'password_reset', sender = otpSender(env)) {
+  if (!sender) fail('feature_disabled', 'OTP verification is not configured yet');
+  const [recent] = await db`SELECT count(*)::int AS n FROM otp_challenges WHERE destination = ${destination} AND created_at > now() - interval '15 minutes'`;
+  if (recent.n >= 3) fail('rate_limited', 'Too many codes requested. Please wait 15 minutes.');
+  const code = randomDigits(6);
+  await db`INSERT INTO otp_challenges (destination, purpose, code_hash, expires_at)
+           VALUES (${destination}, ${purpose}, ${await sha256Hex(`${destination}:${code}`)}, now() + interval '10 minutes')`;
+  await sender!.send(destination, `Zahi Bazaar code: ${code}. Do not share it with anyone.`);
+  return { sent: true, _devCode: env.APP_ENV === 'test' ? code : undefined };
+}
+
+export async function verifyOtp(db: Db, destination: string, purpose: string, code: string): Promise<boolean> {
+  const [c] = await db`SELECT * FROM otp_challenges WHERE destination = ${destination} AND purpose = ${purpose} AND consumed_at IS NULL
+                        AND expires_at > now() ORDER BY created_at DESC LIMIT 1 FOR UPDATE`;
+  if (!c || (c.attempts as number) >= 5) return false;
+  if (c.code_hash !== (await sha256Hex(`${destination}:${code}`))) {
+    await db`UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ${c.id as string}`;
+    return false;
+  }
+  await db`UPDATE otp_challenges SET consumed_at = now() WHERE id = ${c.id as string}`;
+  return true;
+}
+
+export async function resetPassword(db: Db, phoneOrEmail: string, code: string, newPassword: string) {
+  checkPasswordStrength(newPassword);
+  const dest = phoneOrEmail.includes('@') ? phoneOrEmail.toLowerCase() : normalizePhone(phoneOrEmail);
+  if (!(await verifyOtp(db, dest, 'password_reset', code))) fail('unauthenticated', 'Code is not correct or has expired');
+  const [u] = await db`UPDATE users SET password_hash = ${await hashPassword(newPassword)}, failed_login_count = 0, locked_until = NULL
+                        WHERE phone = ${dest} OR email = ${dest} RETURNING id`;
+  if (u) { await revokeAllSessions(db, u.id as string); await securityEvent(db, u.id as string, 'password_reset'); }
+  return { ok: true };
+}

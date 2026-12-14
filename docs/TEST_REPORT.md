@@ -1,0 +1,60 @@
+# Test Report
+
+Run date: 2026-12-14, development sandbox, Postgres 16 (local), Node 22. Each test file uses its own fresh database with all
+migrations and seeds applied.
+
+## Summary
+| Suite | Passed | Failed | Skipped |
+|---|---|---|---|
+| API unit (`test/unit.test.ts`) | 13 | 0 | 0 |
+| API orders/finance (`test/orders.test.ts`) | 20 | 0 | 0 |
+| API admin control (`test/control.test.ts`) | 22 | 0 | 0 |
+| API media (`test/media.test.ts`) | 4 | 0 | 0 |
+| **Total automated** | **59** | **0** | **0** |
+
+Command: `cd apps/api && npx vitest run` → `Test Files 4 passed (4) · Tests 59 passed (59)`.
+Type checks: `apps/api` and `apps/web` `tsc --noEmit` pass. `apps/web` `next build` succeeds.
+
+## What the tests cover
+Orders and money: product visible only after store approval and moderation · checkout closed while pilot city not open ·
+idempotent order placement · overselling refused · cross-seller isolation · state machine refuses invalid jumps ·
+confirmation code required for delivery · balanced double-entry ledger on COD · commission payment applied only after finance
+verification · return/refund reverses commission, ledger stays balanced · two buyers for the last unit: exactly one succeeds ·
+cancellation releases stock · failed delivery needs a reason and posts no revenue · Zahi rider delivery with COD handover and
+seller settlement · rider cannot act on another rider's job · City Manager of another city sees nothing · restricted seller
+keeps existing orders · staff override needs a reason and is audited · finance adjustments need a second approver · health
+check reports balanced ledger.
+
+Admin control: official store default name and permanent id · draft does not change live store, preview, publish · restore
+default · invalid branding and secrets rejected · protected default cannot be changed in DB · Settings Center sections and
+explanations · validation, history and city overrides · no secrets in settings · feature dependency blocks enable · dependent
+warning with force · disabled feature enforced on backend (403) · city-only override · maintenance mode stops orders and
+sign-ups but not reading · soft delete, hide, restore · purge refused before retention · protected records never deleted ·
+customer cannot reach admin · custom role limited to its permissions · system roles locked · City Manager scoped to own city ·
+audit log with old/new value and reason · sensitive actions need recent re-auth.
+
+Unit: integer paisa rounding and allocation · commission base and cap · state machine per delivery method · confirmation
+codes · password hashing · AES-GCM tamper detection · TOTP window · JWT tampering · secret detection · preview diff · CSV
+formula neutralising.
+
+Media: file type from content · upload/dedupe/link/public serving and refusals (stranger, SVG, PDF as product image, banner by
+seller, oversize, private and traversal paths) · private documents readable only by owner and reviewers · storage missing
+reported as 503, not faked.
+
+## Manual checks that were run
+| Check | Result |
+|---|---|
+| `scripts/backup.sh` on a seeded DB | PASSED: encrypted dump, SHA-256 recorded, off-site copy verified |
+| `scripts/restore-test.sh` | PASSED: 98 tables, ledger balanced, 8 migrations |
+| Restore with tampered backup file | Correctly FAILED (checksum mismatch, recorded as failed) |
+| Restore with wrong key | Correctly FAILED (recorded as failed) |
+| Local API + website servers | `/health` ok, cities and home API respond, CORS preflight from the web origin ok, register returns tokens; 9 web pages returned HTTP 200 |
+
+## Not run (and why)
+| Item | Reason |
+|---|---|
+| Browser click-through of website, Seller Center and admin | No browser could run in the sandbox (download blocked). Pages build and serve, but UI flows are not clicked through. |
+| Android build, `flutter test`, icon check in a real APK | No Flutter/Android SDK. CI workflow is ready for after GitHub push. |
+| Store pickup end-to-end, courier booking, coupons/flash sales at checkout, reviews, support tickets, notifications, search ranking | Code exists for most; no dedicated automated test yet. |
+| Real OTP/SMS, FCM push, R2 upload, Supabase/Hyperdrive, Cloudflare deploy | Need owner credentials and approval. |
+| Load/performance and penetration testing | Not done. |

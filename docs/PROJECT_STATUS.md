@@ -1,0 +1,45 @@
+# Zahi Bazaar — Project Status
+
+Zahi Bazaar (زاہی بازار) · A Product of Zahi Tech · bazaar.zahi.pk · package `pk.zahi.bazaar`
+Last updated: 2026-12-14. Everything below runs in the development sandbox only. **Nothing is deployed, nothing is pushed to
+GitHub, and no paid service has been activated.**
+
+Legend: **Done** = built and covered by automated tests that were actually run. **Built, unverified** = code written but
+not executed end-to-end here (reason given). **Pending** = not built yet, or waiting on the owner.
+
+## Done (built and tested)
+| Area | What exists | Evidence |
+|---|---|---|
+| Database | 8 SQL migrations, 98 tables, RLS lock-down, seeds (roles, permissions, PK geography, Khairpur Tamewali pilot, Bahawalpur and Hasilpur coming soon, flags, categories, chart of accounts, legal templates, settings registry) | Applied to fresh Postgres 16; restore test counts 98 tables |
+| Backend API | Hono/TypeScript, Workers-compatible (`src/worker.ts`) plus Node server; 207 routes across public, auth, customer, seller, media, rider, admin | `tsc --noEmit` clean; 59/59 tests |
+| Auth & security | Phone/email + password (PBKDF2), JWT access + rotating refresh tokens, TOTP MFA required for Super Admin and Finance, re-auth for sensitive actions, lockout after failed logins, field encryption (AES-GCM), RBAC with city-scoped grants, security headers, CORS allow-list, CSV formula neutralising | unit + control tests |
+| Cities | City launch states, checkout and seller-registration switches per city; KPT `pilot_preparation` with seller registration ON; Bahawalpur/Hasilpur coming soon | orders test "checkout stays closed while the pilot city is not open" |
+| Sellers & catalog | Seller registration, documents (private), verification, stores, products/variants, moderation, inventory with reservations | orders + media tests |
+| Checkout & orders | Multi-seller cart, four delivery methods (seller delivery, Zahi rider, courier, store pickup), COD, idempotent order placement, stock race safety, state machine, delivery confirmation codes, cancellation, failed delivery | orders tests incl. concurrency and idempotency |
+| Finance | Commission rules with precedence and history, double-entry ledger (always balanced), seller commission payments verified by finance, settlements (maker-checker), refunds with commission reversal, rider COD handover | orders tests |
+| Official Store | Platform store with permanent id `a0000000-0000-4000-8000-000000000002`, default name "Zahi Bazaar Official", fully editable (name, logo, banner, description, colours, badge, homepage position, active) with Save Draft / Preview / Publish / Restore Default | 5 control tests |
+| Universal admin control | Settings Center (19 sections, 50 settings with explanations, city/seller/category overrides, history), versioned config documents (branding, website header/footer/menus/announcement, homepage builder, official store) with draft/preview/publish/history/rollback/restore default, Feature Manager (29 features, global/city/seller/category/platform/role scopes, dependency checks, maintenance mode, backend enforcement), custom roles, audit log with rollback, Trash Bin with dependency checks and protected records | 22 control tests |
+| Media | Secure upload (content sniffing, SVG refused, size limits, private seller documents, public product/store images), R2-ready bucket binding, dev disk storage | 4 media tests |
+| Backups | `scripts/backup.sh` (pg_dump, AES-256 encryption, SHA-256, off-site copy verified) and `scripts/restore-test.sh` (restore into scratch DB, table count, ledger balance, migration count) | Real runs: backup OK, restore test PASSED, tampered file and wrong key correctly FAILED |
+| Branding assets | Approved ZB cart logo kept as master; favicons, PWA icons, Play Store 512 icon, adaptive launcher icons (with safe-zone padding, round/square/squircle masks previewed), monochrome icon, Android 12+ splash | Files in `brand/generated`, `apps/web/public/brand`, `apps/mobile/android/app/src/main/res` |
+
+## Built, unverified
+| Area | Status | Why unverified |
+|---|---|---|
+| Website (Next.js 15) | Customer storefront (city picker, coming-soon, homepage sections, search, product, store, cart, COD checkout, orders with codes, Urdu/English RTL), Seller Center, Super Admin and City Manager portal (dashboard, settings, features, config/homepage builder, official store editor, roles, audit, trash, sellers, products, orders, finance, cities, backups), rider PWA page, legal pages, robots/sitemap | `tsc` clean and `next build` succeeds (31 routes). Pages returned HTTP 200 from a local server and the API answered the web origin, but **no click-through test in a real browser** was possible here (no browser available). |
+| Android app (Flutter) | Customer app source: city picker, search grid, product with delivery options, local cart, COD checkout with idempotency key, login/register, orders with confirmation code, Urdu/English; launcher icons, splash, signing config, deep link, cleartext traffic off | **No Flutter or Android SDK in the sandbox, so the app has not been compiled and the icons have not been checked inside a real build.** A GitHub Actions workflow (`.github/workflows/ci.yml`) will build a debug APK once the code is pushed (needs owner approval). |
+| Cloudflare Worker entry | `wrangler.toml` and `src/worker.ts` exist | Not deployed (needs account and approval). |
+
+## Notes against the admin-control request
+- The request listed 23 Settings Center areas. 19 are sections inside the Settings Center; branding, website/homepage, official store,
+  features and roles have their own versioned screens (see ADMIN_CONTROL_MATRIX.md). Commission and fee rules are managed through the
+  API with full history; their dedicated admin screens are basic.
+- First Super Admin is created with `pnpm --filter ./apps/api create-super-admin` (tested on a fresh database: creates once, refuses a second time).
+
+## Pending / needs the owner
+- Approval to push to a private GitHub repo, and to create Cloudflare Workers, R2 buckets, Hyperdrive and a Supabase project (see COST_ESTIMATE.md).
+- Credentials: Supabase connection string, Cloudflare account, R2 keys, SMS/OTP provider, Firebase (FCM), courier API accounts, payment gateways (later), Play Console account and upload keystore.
+- Lawyer review of legal templates (terms, privacy, seller agreement, returns) before launch.
+- Not built yet: push notifications delivery (FCM), SMS sending, courier API integrations, online payments, live GPS, chat, referral/loyalty, sponsored products, seller and rider native apps (rider uses the web page), automated email. Feature flags for these exist and stay OFF.
+
+See TEST_REPORT.md for exact numbers and KNOWN_LIMITATIONS.md for gaps.

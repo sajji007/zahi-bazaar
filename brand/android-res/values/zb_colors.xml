@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="zb_icon_background">#FFFFFF</color>
+    <color name="zb_splash_background">#FFFFFF</color>
+    <color name="zb_primary">#1649A5</color>
+    <color name="zb_navy">#10254C</color>
+    <color name="zb_promo">#E87918</color>
+    <color name="zb_light_grey">#F3F5F8</color>
+</resources>

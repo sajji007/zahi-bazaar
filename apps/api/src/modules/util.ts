@@ -1,0 +1,46 @@
+import type { Context } from 'hono';
+import { z, type ZodTypeAny } from 'zod';
+import type { AppVars, Sql, Tx } from '../env';
+import { AppError } from '../lib/errors';
+
+export type C = Context<{ Variables: AppVars }>;
+export const uuid = z.string().uuid();
+export const paisa = z.number().int().min(0).max(100_000_000_000);
+export const slug = z.string().min(2).max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+
+export async function body<T extends ZodTypeAny>(c: C, schema: T): Promise<z.infer<T>> {
+  let json: unknown;
+  try { json = await c.req.json(); } catch { throw new AppError('bad_request', 'Request body must be valid JSON'); }
+  return schema.parse(json);
+}
+
+export function page(c: C) {
+  const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') ?? 20) || 20));
+  const pageNo = Math.max(1, Number(c.req.query('page') ?? 1) || 1);
+  return { limit, offset: (pageNo - 1) * limit, page: pageNo };
+}
+
+export function param(c: C, name: string): string {
+  const v = c.req.param(name);
+  if (!v || !uuid.safeParse(v).success) throw new AppError('not_found', 'Not found');
+  return v;
+}
+
+export function inTx<T>(c: C, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return (c.get('db') as Sql).begin(fn as (tx: Tx) => Promise<T>) as Promise<T>;
+}
+
+/** Secret used to derive delivery/pickup confirmation codes (never stored). */
+export const codeSecret = (c: C) => `${c.get('env').JWT_SECRET}:delivery-codes`;
+
+export function toSlug(s: string): string {
+  return s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'item';
+}
+
+/** Serialises rows; bigint columns already arrive as JS numbers or bigint — normalise bigint to number. */
+export function j(v: unknown): unknown {
+  if (typeof v === 'bigint') return Number(v);
+  if (Array.isArray(v)) return v.map(j);
+  if (v && typeof v === 'object' && !(v instanceof Date)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, j(x)]));
+  return v;
+}

@@ -1,0 +1,512 @@
+// Marketplace operations for Super Admin, Admin staff, Finance, Support and City Managers.
+// City Managers are limited on the server to records of their assigned city (requirePerm with the record's city).
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { AppVars, Principal } from '../env';
+import { AppError, fail } from '../lib/errors';
+import { audit, can, citiesFor, enqueueJob, notify, requirePerm, requireReauth, requireUser } from '../services/core';
+import { transition, type SubStatus } from '../services/orders';
+import * as fin from '../services/finance';
+import { trialBalance } from '../services/ledger';
+import { bumpRevision } from '../services/config';
+import { body, inTx, page, param, paisa, slug, uuid, codeSecret, type C } from './util';
+
+export const adminOpsRoutes = new Hono<{ Variables: AppVars }>();
+adminOpsRoutes.use('*', async (c, next) => {
+  const p = requireUser(c.get('principal'));
+  if (!p.grants.some((g) => !g.sellerId && !['customer', 'rider'].includes(g.role))) throw new AppError('forbidden', 'Staff only');
+  await next();
+});
+const reason = z.string().trim().min(3).max(500);
+const scopeList = (c: C, perm: string) => { const s = citiesFor(c.get('principal'), perm); return s === 'all' ? null : s; };
+
+// ---------------------------------------------------------------- dashboard
+adminOpsRoutes.get('/dashboard', async (c) => {
+  const p = c.get('principal') as Principal;
+  const cities = scopeList(c, 'orders.view_all') ?? null;
+  if (cities && cities.length === 0 && !can(p, 'reports.view')) fail('forbidden', 'You do not have permission for this action');
+  const db = c.get('db');
+  const [o] = await db`SELECT count(*)::int AS orders_today, coalesce(sum(items_total),0)::bigint AS gmv_today,
+                              count(*) FILTER (WHERE status = 'pending')::int AS pending
+                         FROM seller_orders WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Karachi') AT TIME ZONE 'Asia/Karachi'
+                          AND (${cities}::uuid[] IS NULL OR origin_city_id = ANY(${cities}::uuid[]))`;
+  const [q] = await db`SELECT (SELECT count(*) FROM sellers WHERE status = 'pending_verification' AND (${cities}::uuid[] IS NULL OR city_id = ANY(${cities}::uuid[])))::int AS sellers_waiting,
+                              (SELECT count(*) FROM products p JOIN sellers s ON s.id = p.seller_id WHERE p.status = 'pending_review' AND p.deleted_at IS NULL
+                                 AND (${cities}::uuid[] IS NULL OR s.city_id = ANY(${cities}::uuid[])))::int AS products_waiting,
+                              (SELECT count(*) FROM return_requests WHERE status IN ('requested','support_review'))::int AS returns_open,
+                              (SELECT count(*) FROM support_tickets WHERE status IN ('open','assigned') AND (${cities}::uuid[] IS NULL OR city_id = ANY(${cities}::uuid[])))::int AS tickets_open,
+                              (SELECT count(*) FROM fraud_flags WHERE status = 'open')::int AS fraud_open,
+                              (SELECT count(*) FROM commission_payments WHERE status = 'submitted')::int AS commission_payments_waiting`;
+  return c.json({ ...o, ...q, scope: cities ?? 'all' });
+});
+
+// ---------------------------------------------------------------- cities, areas, zones
+const cityPatch = z.object({ nameEn: z.string().min(2).max(60).optional(), nameUr: z.string().max(60).optional(),
+  launchState: z.enum(['coming_soon', 'pilot_preparation', 'soft_launch', 'active', 'paused']).optional(), isVisible: z.boolean().optional(),
+  sellerRegistration: z.boolean().optional(), customerRegistration: z.boolean().optional(), localShopping: z.boolean().optional(),
+  sellerSelfDelivery: z.boolean().optional(), zahiRiderService: z.boolean().optional(), nationwideOutbound: z.boolean().optional(),
+  nationwideInbound: z.boolean().optional(), storePickup: z.boolean().optional(), checkoutEnabled: z.boolean().optional(),
+  sortOrder: z.number().int().optional(), reason: z.string().max(300).optional() }).strict();
+const CITY_COLS: Record<string, string> = { nameEn: 'name_en', nameUr: 'name_ur', launchState: 'launch_state', isVisible: 'is_visible',
+  sellerRegistration: 'seller_registration', customerRegistration: 'customer_registration', localShopping: 'local_shopping',
+  sellerSelfDelivery: 'seller_self_delivery', zahiRiderService: 'zahi_rider_service', nationwideOutbound: 'nationwide_outbound',
+  nationwideInbound: 'nationwide_inbound', storePickup: 'store_pickup', checkoutEnabled: 'checkout_enabled', sortOrder: 'sort_order' };
+
+adminOpsRoutes.get('/cities', async (c) => {
+  requireUser(c.get('principal'));
+  const cities = scopeList(c, 'city.manage');
+  return c.json({ cities: await c.get('db')`SELECT * FROM cities WHERE (${cities}::uuid[] IS NULL OR id = ANY(${cities}::uuid[])) ORDER BY sort_order` });
+});
+adminOpsRoutes.post('/cities', async (c) => {
+  const p = requirePerm(c.get('principal'), 'geo.manage');
+  const b = await body(c, z.object({ districtId: uuid, slug, nameEn: z.string().min(2).max(60), nameUr: z.string().max(60).optional() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [r] = await tx`INSERT INTO cities (district_id, slug, name_en, name_ur, launch_state) VALUES (${b.districtId}, ${b.slug}, ${b.nameEn}, ${b.nameUr ?? null}, 'coming_soon') RETURNING *`;
+    await audit(tx, p, 'city.created', 'city', r.id as string, { after: r, cityId: r.id as string });
+    return r;
+  }), 201);
+});
+adminOpsRoutes.patch('/cities/:id', async (c) => {
+  const id = param(c, 'id');
+  const b = await body(c, cityPatch);
+  const p = requirePerm(c.get('principal'), 'city.manage', id);
+  // launch state and visibility are platform decisions; city managers can only adjust operational switches
+  if ((b.launchState || b.isVisible !== undefined || b.nameEn) && !can(p, 'geo.manage')) fail('forbidden', 'Only Super Admin can change launch state, visibility or the city name');
+  return c.json(await inTx(c, async (tx) => {
+    const [old] = await tx`SELECT * FROM cities WHERE id = ${id} FOR UPDATE`;
+    if (!old) fail('not_found', 'City not found');
+    const set = Object.fromEntries(Object.entries(b).filter(([k, v]) => CITY_COLS[k] && v !== undefined).map(([k, v]) => [CITY_COLS[k], v]));
+    if (!Object.keys(set).length) return old;
+    const [r] = await tx`UPDATE cities SET ${tx(set)} WHERE id = ${id} RETURNING *`;
+    await audit(tx, p, 'city.updated', 'city', id, { before: old, after: r, cityId: id, reason: b.reason });
+    await bumpRevision(tx);
+    return r;
+  }));
+});
+adminOpsRoutes.post('/cities/:id/areas', async (c) => {
+  const cityId = param(c, 'id');
+  const p = requirePerm(c.get('principal'), 'geo.manage', cityId);
+  const b = await body(c, z.object({ nameEn: z.string().min(2).max(80), nameUr: z.string().max(80).optional(),
+    kind: z.enum(['area', 'village', 'colony', 'market', 'mohalla']).default('area'), postalCode: z.string().max(10).optional() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [r] = await tx`INSERT INTO areas (city_id, kind, name_en, name_ur, postal_code) VALUES (${cityId}, ${b.kind}, ${b.nameEn}, ${b.nameUr ?? null}, ${b.postalCode ?? null}) RETURNING *`;
+    await audit(tx, p, 'area.created', 'area', r.id as string, { after: r, cityId });
+    return r;
+  }), 201);
+});
+adminOpsRoutes.post('/cities/:id/zones', async (c) => {
+  const cityId = param(c, 'id');
+  const p = requirePerm(c.get('principal'), 'geo.manage', cityId);
+  const b = await body(c, z.object({ nameEn: z.string().min(2).max(80), nameUr: z.string().max(80).optional(), areaIds: z.array(uuid).max(500).default([]) }));
+  return c.json(await inTx(c, async (tx) => {
+    const [z1] = await tx`INSERT INTO delivery_zones (city_id, name_en, name_ur) VALUES (${cityId}, ${b.nameEn}, ${b.nameUr ?? null}) RETURNING *`;
+    for (const a of b.areaIds) {
+      const [ok] = await tx`SELECT 1 FROM areas WHERE id = ${a} AND city_id = ${cityId}`;
+      if (!ok) fail('validation_failed', 'Every area must belong to this city');
+      await tx`INSERT INTO delivery_zone_areas (zone_id, area_id) VALUES (${z1.id as string}, ${a})`;
+    }
+    await audit(tx, p, 'zone.created', 'delivery_zone', z1.id as string, { after: { ...z1, areaIds: b.areaIds }, cityId });
+    return z1;
+  }), 201);
+});
+
+// ---------------------------------------------------------------- sellers
+adminOpsRoutes.get('/sellers', async (c) => {
+  requirePerm(c.get('principal'), 'sellers.view', c.req.query('city') ?? null);
+  const cities = scopeList(c, 'sellers.view');
+  const { limit, offset } = page(c);
+  const rows = await c.get('db')`SELECT s.id, s.business_name, s.status, s.city_id, s.management_model, s.new_orders_restricted, s.created_at,
+                                        st.name AS store_name, st.slug AS store_slug, st.is_official
+                                   FROM sellers s LEFT JOIN stores st ON st.seller_id = s.id
+                                  WHERE (${c.req.query('status') ?? null}::text IS NULL OR s.status = ${c.req.query('status') ?? null})
+                                    AND (${cities}::uuid[] IS NULL OR s.city_id = ANY(${cities}::uuid[]))
+                                  ORDER BY s.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
+  return c.json({ sellers: rows });
+});
+adminOpsRoutes.get('/sellers/:id', async (c) => {
+  const id = param(c, 'id'); const db = c.get('db');
+  const [s] = await db`SELECT s.*, st.id AS store_id, st.slug AS store_slug, st.name AS store_name FROM sellers s LEFT JOIN stores st ON st.seller_id = s.id WHERE s.id = ${id}`;
+  if (!s) fail('not_found', 'Seller not found');
+  const p = requirePerm(c.get('principal'), 'sellers.view', s.city_id as string);
+  const docs = can(p, 'documents.view', s.city_id as string)
+    ? await db`SELECT id, doc_type, status, created_at, reviewed_at FROM seller_documents WHERE seller_id = ${id}` : [];
+  return c.json({ seller: s, documents: docs, balances: can(p, 'finance.view') ? await fin.sellerBalances(db, id) : null,
+    commission: can(p, 'finance.view', s.city_id as string) ? await fin.commissionStatus(db, id) : null });
+});
+adminOpsRoutes.post('/sellers/:id/decision', async (c) => {
+  const id = param(c, 'id');
+  const b = await body(c, z.object({ action: z.enum(['approve', 'reject', 'suspend', 'reinstate', 'close_temporarily']), reason: z.string().max(500).optional() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [s] = await tx`SELECT * FROM sellers WHERE id = ${id} FOR UPDATE`;
+    if (!s) fail('not_found', 'Seller not found');
+    const p = requirePerm(c.get('principal'), 'sellers.verify', s.city_id as string);
+    if (s.is_platform_owned && b.action !== 'reinstate') fail('forbidden', 'The official store is managed from Official Store settings');
+    if (b.action !== 'approve' && !b.reason) fail('validation_failed', 'Please give a reason the seller can read');
+    const to = { approve: 'approved', reject: 'rejected', suspend: 'suspended', reinstate: 'approved', close_temporarily: 'temporarily_closed' }[b.action];
+    const allowed: Record<string, string[]> = { approve: ['pending_verification', 'rejected'], reject: ['pending_verification'],
+      suspend: ['approved', 'temporarily_closed'], reinstate: ['suspended', 'temporarily_closed'], close_temporarily: ['approved'] };
+    if (!allowed[b.action].includes(s.status as string)) fail('invalid_transition', `A ${s.status} seller cannot be moved to ${to}`);
+    if (b.action === 'approve') {
+      const [missing] = await tx`SELECT count(*)::int AS n FROM verification_requirements vr
+         WHERE vr.is_required
+           AND NOT EXISTS (SELECT 1 FROM seller_documents d WHERE d.seller_id = ${id} AND d.doc_type = vr.doc_type AND d.status = 'accepted')`;
+      if ((missing?.n as number) > 0) fail('conflict', 'Required documents are not accepted yet');
+    }
+    await tx`UPDATE sellers SET status = ${to}, rejection_reason = ${b.action === 'reject' ? b.reason! : null},
+              approved_at = CASE WHEN ${to} = 'approved' AND approved_at IS NULL THEN now() ELSE approved_at END,
+              approved_by = CASE WHEN ${to} = 'approved' THEN ${p.userId}::uuid ELSE approved_by END WHERE id = ${id}`;
+    await audit(tx, p, `seller.${b.action}`, 'seller', id, { before: { status: s.status }, after: { status: to }, sellerId: id, cityId: s.city_id as string, reason: b.reason });
+    await notify(tx, s.owner_user_id as string, `seller.${b.action}`, 'Seller account update', b.action === 'approve'
+      ? 'Your store has been approved on Zahi Bazaar.' : `Your store status changed to ${to}. ${b.reason ?? ''}`.trim(), { sellerId: id });
+    return { id, status: to };
+  }));
+});
+adminOpsRoutes.post('/sellers/:id/documents/:docId', async (c) => {
+  const id = param(c, 'id'); const docId = param(c, 'docId');
+  const b = await body(c, z.object({ accept: z.boolean() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [s] = await tx`SELECT city_id FROM sellers WHERE id = ${id}`;
+    if (!s) fail('not_found', 'Seller not found');
+    const p = requirePerm(c.get('principal'), 'sellers.verify', s.city_id as string);
+    const [d] = await tx`UPDATE seller_documents SET status = ${b.accept ? 'accepted' : 'rejected'}, reviewed_by = ${p.userId}, reviewed_at = now()
+                          WHERE id = ${docId} AND seller_id = ${id} RETURNING id, doc_type, status`;
+    if (!d) fail('not_found', 'Document not found');
+    await audit(tx, p, 'seller.document_reviewed', 'seller_document', docId, { after: d, sellerId: id, cityId: s.city_id as string });
+    return d;
+  }));
+});
+adminOpsRoutes.post('/sellers/:id/restriction', async (c) => {
+  const id = param(c, 'id');
+  const b = await body(c, z.object({ restricted: z.boolean(), reason }));
+  return c.json(await inTx(c, async (tx) => {
+    const [s] = await tx`SELECT city_id FROM sellers WHERE id = ${id}`;
+    if (!s) fail('not_found', 'Seller not found');
+    const p = requirePerm(c.get('principal'), 'commission.manage', s.city_id as string);
+    return fin.setSellerRestriction(tx, p, id, b.restricted, b.reason);
+  }));
+});
+
+// ---------------------------------------------------------------- commission rules (new rule instead of editing history)
+adminOpsRoutes.get('/commission-rules', async (c) => {
+  requirePerm(c.get('principal'), 'commission.manage');
+  return c.json({ rules: await c.get('db')`SELECT * FROM commission_rules ORDER BY is_active DESC, scope, created_at DESC` });
+});
+adminOpsRoutes.post('/commission-rules', async (c) => {
+  const p = requirePerm(c.get('principal'), 'commission.manage'); requireReauth(p);
+  const b = await body(c, z.object({ scope: z.enum(['platform', 'city', 'category', 'seller', 'promotional']), cityId: uuid.optional(), categoryId: uuid.optional(),
+    sellerId: uuid.optional(), calcType: z.enum(['percentage', 'fixed']).describe('fixed = fixed amount per item'), rateBps: z.number().int().min(0).max(5000).default(0),
+    fixedAmount: paisa.default(0), includeShipping: z.boolean().default(false), priority: z.number().int().min(0).max(1000).default(0),
+    startsAt: z.string().datetime().optional(), endsAt: z.string().datetime().optional(), note: z.string().max(300).optional(), replaces: uuid.optional() }));
+  return c.json(await inTx(c, async (tx) => {
+    if (b.replaces) await tx`UPDATE commission_rules SET is_active = false, ends_at = coalesce(ends_at, now()) WHERE id = ${b.replaces}`;
+    const [r] = await tx`INSERT INTO commission_rules (scope, city_id, category_id, seller_id, calc_type, rate_bps, fixed_amount, include_shipping, priority, starts_at, ends_at, note, created_by)
+      VALUES (${b.scope}, ${b.cityId ?? null}, ${b.categoryId ?? null}, ${b.sellerId ?? null}, ${b.calcType}, ${b.rateBps}, ${b.fixedAmount}, ${b.includeShipping},
+              ${b.priority}, ${b.startsAt ?? new Date().toISOString()}, ${b.endsAt ?? null}, ${b.note ?? null}, ${p.userId}) RETURNING *`;
+    await audit(tx, p, 'commission_rule.created', 'commission_rule', r.id as string, { after: r, before: b.replaces ? { replaced: b.replaces } : undefined });
+    return { rule: r, note: 'Existing orders keep the commission recorded when they were placed.' };
+  }), 201);
+});
+
+// ---------------------------------------------------------------- categories
+const categorySchema = z.object({ parentId: uuid.nullable().optional(), slug, nameEn: z.string().min(2).max(80), nameUr: z.string().max(80).optional(),
+  iconKey: z.string().max(300).optional(), returnsAllowed: z.boolean().default(true), returnWindowDays: z.number().int().min(0).max(60).default(7),
+  isRestricted: z.boolean().default(false), isProhibited: z.boolean().default(false), isActive: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(10000).default(100), attributeSchema: z.array(z.record(z.unknown())).max(50).default([]) }).strict();
+adminOpsRoutes.get('/categories', async (c) => {
+  requirePerm(c.get('principal'), 'categories.manage');
+  return c.json({ categories: await c.get('db')`SELECT * FROM categories WHERE deleted_at IS NULL ORDER BY sort_order, name_en` });
+});
+adminOpsRoutes.post('/categories', async (c) => {
+  const p = requirePerm(c.get('principal'), 'categories.manage');
+  const b = await body(c, categorySchema);
+  return c.json(await inTx(c, async (tx) => {
+    const [r] = await tx`INSERT INTO categories (parent_id, slug, name_en, name_ur, icon_key, returns_allowed, return_window_days, is_restricted, is_prohibited, is_active, sort_order, attribute_schema)
+      VALUES (${b.parentId ?? null}, ${b.slug}, ${b.nameEn}, ${b.nameUr ?? null}, ${b.iconKey ?? null}, ${b.returnsAllowed}, ${b.returnWindowDays}, ${b.isRestricted},
+              ${b.isProhibited}, ${b.isActive}, ${b.sortOrder}, ${tx.json(b.attributeSchema as never)}) RETURNING *`;
+    await audit(tx, p, 'category.created', 'category', r.id as string, { after: r });
+    await bumpRevision(tx);
+    return r;
+  }), 201);
+});
+adminOpsRoutes.patch('/categories/:id', async (c) => {
+  const p = requirePerm(c.get('principal'), 'categories.manage');
+  const id = param(c, 'id');
+  const b = await body(c, categorySchema.partial());
+  return c.json(await inTx(c, async (tx) => {
+    const [old] = await tx`SELECT * FROM categories WHERE id = ${id} AND deleted_at IS NULL FOR UPDATE`;
+    if (!old) fail('not_found', 'Category not found');
+    if (b.parentId === id) fail('validation_failed', 'A category cannot be its own parent');
+    if (b.parentId) {
+      const [loop] = await tx`WITH RECURSIVE up AS (SELECT id, parent_id FROM categories WHERE id = ${b.parentId}
+                               UNION ALL SELECT c.id, c.parent_id FROM categories c JOIN up ON c.id = up.parent_id) SELECT 1 FROM up WHERE id = ${id}`;
+      if (loop) fail('validation_failed', 'That would put the category inside itself');
+    }
+    const map: Record<string, string> = { parentId: 'parent_id', slug: 'slug', nameEn: 'name_en', nameUr: 'name_ur', iconKey: 'icon_key', returnsAllowed: 'returns_allowed',
+      returnWindowDays: 'return_window_days', isRestricted: 'is_restricted', isProhibited: 'is_prohibited', isActive: 'is_active', sortOrder: 'sort_order' };
+    const set: Record<string, unknown> = Object.fromEntries(Object.entries(b).filter(([k, v]) => map[k] && v !== undefined).map(([k, v]) => [map[k], v]));
+    if (b.attributeSchema) set.attribute_schema = tx.json(b.attributeSchema as never);
+    if (!Object.keys(set).length) return old;
+    const [r] = await tx`UPDATE categories SET ${tx(set)} WHERE id = ${id} RETURNING *`;
+    await audit(tx, p, 'category.updated', 'category', id, { before: old, after: r });
+    await bumpRevision(tx);
+    return r;
+  }));
+});
+
+// ---------------------------------------------------------------- product moderation
+adminOpsRoutes.get('/products/review-queue', async (c) => {
+  requireUser(c.get('principal'));
+  const cities = scopeList(c, 'products.moderate');
+  const { limit, offset } = page(c);
+  return c.json({ products: await c.get('db')`SELECT p.id, p.slug, p.title_en, p.status, p.category_id, c.is_restricted, s.business_name, s.city_id, p.updated_at
+      FROM products p JOIN sellers s ON s.id = p.seller_id JOIN categories c ON c.id = p.category_id
+     WHERE p.status = 'pending_review' AND p.deleted_at IS NULL AND (${cities}::uuid[] IS NULL OR s.city_id = ANY(${cities}::uuid[]))
+     ORDER BY p.updated_at LIMIT ${limit} OFFSET ${offset}` });
+});
+adminOpsRoutes.post('/products/:id/moderate', async (c) => {
+  const id = param(c, 'id');
+  const b = await body(c, z.object({ action: z.enum(['approve', 'reject', 'unpublish']), note: z.string().max(500).optional() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [pr] = await tx`SELECT p.*, s.city_id, s.owner_user_id FROM products p JOIN sellers s ON s.id = p.seller_id WHERE p.id = ${id} AND p.deleted_at IS NULL FOR UPDATE OF p`;
+    if (!pr) fail('not_found', 'Product not found');
+    const p = requirePerm(c.get('principal'), 'products.moderate', pr.city_id as string);
+    if (b.action !== 'approve' && !b.note) fail('validation_failed', 'Please tell the seller what to fix');
+    const ok = { approve: ['pending_review'], reject: ['pending_review'], unpublish: ['published'] }[b.action];
+    if (!ok.includes(pr.status as string)) fail('invalid_transition', `A ${pr.status} product cannot be ${b.action}d`);
+    const to = b.action === 'approve' ? 'published' : b.action === 'reject' ? 'rejected' : 'draft';
+    await tx`UPDATE products SET status = ${to}, moderation_note = ${b.note ?? null},
+              published_at = CASE WHEN ${to} = 'published' THEN coalesce(published_at, now()) ELSE published_at END WHERE id = ${id}`;
+    await audit(tx, p, `product.${b.action}`, 'product', id, { before: { status: pr.status }, after: { status: to }, sellerId: pr.seller_id as string, cityId: pr.city_id as string, reason: b.note });
+    await notify(tx, pr.owner_user_id as string, `product.${b.action}`, `Product ${b.action === 'approve' ? 'approved' : 'needs changes'}`,
+      `${pr.title_en}: ${b.action === 'approve' ? 'now live on Zahi Bazaar' : b.note}`, { productId: id });
+    return { id, status: to };
+  }));
+});
+
+// ---------------------------------------------------------------- orders
+adminOpsRoutes.get('/orders', async (c) => {
+  requireUser(c.get('principal'));
+  const cities = scopeList(c, 'orders.view_all');
+  if (cities && cities.length === 0) fail('forbidden', 'You do not have permission for this action');
+  const { limit, offset } = page(c);
+  return c.json({ orders: await c.get('db')`SELECT so.id, so.sub_number, so.status, so.delivery_method, so.items_total, so.shipping_charge, so.cod_amount,
+        so.origin_city_id, so.created_at, o.order_number, o.payment_method, st.name AS store_name
+      FROM seller_orders so JOIN orders o ON o.id = so.order_id JOIN stores st ON st.id = so.store_id
+     WHERE (${c.req.query('status') ?? null}::text IS NULL OR so.status = ${c.req.query('status') ?? null})
+       AND (${cities}::uuid[] IS NULL OR so.origin_city_id = ANY(${cities}::uuid[]))
+     ORDER BY so.created_at DESC LIMIT ${limit} OFFSET ${offset}` });
+});
+adminOpsRoutes.get('/orders/:soId', async (c) => {
+  const soId = param(c, 'soId'); const db = c.get('db');
+  const [so] = await db`SELECT so.*, o.order_number, o.payment_method, o.address_snapshot, o.customer_id FROM seller_orders so JOIN orders o ON o.id = so.order_id WHERE so.id = ${soId}`;
+  if (!so) fail('not_found', 'Order not found');
+  requirePerm(c.get('principal'), 'orders.view_all', so.origin_city_id as string);
+  const { pickup_code_hash: _a, delivery_otp_hash: _b, ...safe } = so;
+  return c.json({ order: safe, items: await db`SELECT * FROM order_items WHERE seller_order_id = ${soId}`,
+    events: await db`SELECT * FROM order_events WHERE seller_order_id = ${soId} ORDER BY created_at`,
+    shipments: await db`SELECT * FROM shipments WHERE seller_order_id = ${soId}` });
+});
+adminOpsRoutes.post('/orders/:soId/override', async (c) => {
+  const soId = param(c, 'soId');
+  const b = await body(c, z.object({ to: z.string() as unknown as z.ZodType<SubStatus>, reason, failedReason: z.string().max(200).optional() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [so] = await tx`SELECT origin_city_id FROM seller_orders WHERE id = ${soId}`;
+    if (!so) fail('not_found', 'Order not found');
+    const p = requirePerm(c.get('principal'), 'orders.manage', so.origin_city_id as string);
+    requireReauth(p);
+    return transition(tx, codeSecret(c), soId, p, { to: b.to, note: b.reason, failedReason: b.failedReason, adminOverride: true });
+  }));
+});
+
+// ---------------------------------------------------------------- riders + shipments
+adminOpsRoutes.post('/riders', async (c) => {
+  const b = await body(c, z.object({ userId: uuid, cityId: uuid, vehicle: z.string().max(60).optional() }));
+  const p = requirePerm(c.get('principal'), 'riders.manage', b.cityId);
+  return c.json(await inTx(c, async (tx) => {
+    const [r] = await tx`INSERT INTO riders (user_id, city_id, status, vehicle) VALUES (${b.userId}, ${b.cityId}, 'active', ${b.vehicle ?? null}) RETURNING *`;
+    await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${b.userId}, 'rider', ${b.cityId}, ${p.userId}) ON CONFLICT DO NOTHING`;
+    await audit(tx, p, 'rider.created', 'rider', r.id as string, { after: r, cityId: b.cityId });
+    return r;
+  }), 201);
+});
+adminOpsRoutes.post('/shipments/:id/assign-rider', async (c) => {
+  const id = param(c, 'id');
+  const b = await body(c, z.object({ riderId: uuid }));
+  return c.json(await inTx(c, async (tx) => {
+    const [sh] = await tx`SELECT sh.*, so.origin_city_id, so.status AS so_status, so.delivery_method FROM shipments sh JOIN seller_orders so ON so.id = sh.seller_order_id WHERE sh.id = ${id} FOR UPDATE OF sh`;
+    if (!sh) fail('not_found', 'Shipment not found');
+    const p = requirePerm(c.get('principal'), 'shipments.manage', sh.origin_city_id as string);
+    if (sh.delivery_method !== 'zahi_rider') fail('validation_failed', 'Only Zahi rider deliveries are assigned to riders');
+    const [r] = await tx`SELECT * FROM riders WHERE id = ${b.riderId} AND status = 'active' AND city_id = ${sh.origin_city_id as string}`;
+    if (!r) fail('validation_failed', 'Choose an active rider in the same city');
+    await tx`UPDATE delivery_assignments SET status = 'reassigned', updated_at = now() WHERE shipment_id = ${id} AND status IN ('assigned','picked_up')`;
+    await tx`INSERT INTO delivery_assignments (shipment_id, assignee_type, assignee_user_id, status, assigned_by) VALUES (${id}, 'rider', ${r.user_id as string}, 'assigned', ${p.userId})`;
+    if (sh.so_status === 'preparing') await transition(tx, codeSecret(c), sh.seller_order_id as string, p, { to: 'assigned_for_delivery', note: 'Rider assigned' });
+    await audit(tx, p, 'shipment.rider_assigned', 'shipment', id, { after: { riderId: b.riderId }, cityId: sh.origin_city_id as string });
+    await notify(tx, r.user_id as string, 'delivery.assigned', 'New delivery', 'A delivery has been assigned to you', { shipmentId: id });
+    return { ok: true };
+  }));
+});
+adminOpsRoutes.post('/shipments/:id/courier-booking', async (c) => {
+  const id = param(c, 'id');
+  const b = await body(c, z.object({ providerId: uuid, bookingRef: z.string().min(3).max(60), trackingNumber: z.string().min(3).max(60), courierCost: paisa.optional() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [sh] = await tx`SELECT sh.*, so.origin_city_id, so.status AS so_status FROM shipments sh JOIN seller_orders so ON so.id = sh.seller_order_id WHERE sh.id = ${id} FOR UPDATE OF sh`;
+    if (!sh) fail('not_found', 'Shipment not found');
+    const p = requirePerm(c.get('principal'), 'shipments.manage', sh.origin_city_id as string);
+    if (sh.method !== 'courier') fail('validation_failed', 'This is not a courier shipment');
+    await tx`INSERT INTO courier_bookings (shipment_id, provider_id, booked_by, booking_ref, status_history)
+             VALUES (${id}, ${b.providerId}, ${p.userId}, ${b.bookingRef}, ${tx.json([{ status: 'booked', at: new Date().toISOString() }] as never)})`;
+    await tx`UPDATE shipments SET courier_provider_id = ${b.providerId}, tracking_number = ${b.trackingNumber}, courier_cost = coalesce(${b.courierCost ?? null}, courier_cost) WHERE id = ${id}`;
+    if (sh.so_status === 'preparing') await transition(tx, codeSecret(c), sh.seller_order_id as string, p, { to: 'shipped', note: `Booked with courier, tracking ${b.trackingNumber}` });
+    await audit(tx, p, 'shipment.courier_booked', 'shipment', id, { after: b, cityId: sh.origin_city_id as string });
+    return { ok: true, note: 'Manual booking recorded. Automatic courier integration needs a real courier account and API credentials.' };
+  }));
+});
+
+// ---------------------------------------------------------------- finance
+adminOpsRoutes.get('/finance/overview', async (c) => {
+  requirePerm(c.get('principal'), 'finance.view');
+  const db = c.get('db');
+  return c.json({ trialBalance: await trialBalance(db),
+    accounts: await db`SELECT a.code, a.name, a.type, coalesce(sum(e.debit),0)::bigint AS debit, coalesce(sum(e.credit),0)::bigint AS credit
+                         FROM financial_accounts a LEFT JOIN ledger_entries e ON e.account_id = a.id WHERE a.owner_type = 'platform' GROUP BY a.id ORDER BY a.code` });
+});
+adminOpsRoutes.get('/finance/commission-payments', async (c) => {
+  requirePerm(c.get('principal'), 'finance.view');
+  return c.json({ payments: await c.get('db')`SELECT cp.*, s.business_name FROM commission_payments cp JOIN sellers s ON s.id = cp.seller_id
+                                              WHERE (${c.req.query('status') ?? null}::text IS NULL OR cp.status = ${c.req.query('status') ?? null}) ORDER BY cp.created_at DESC LIMIT 200` });
+});
+adminOpsRoutes.post('/finance/commission-payments/:id/verify', async (c) => {
+  const p = requirePerm(c.get('principal'), 'settlements.manage');
+  const b = await body(c, z.object({ accept: z.boolean(), note: z.string().max(300).optional() }));
+  return c.json(await inTx(c, (tx) => fin.verifyCommissionPayment(tx, p, param(c, 'id'), b.accept, b.note)));
+});
+adminOpsRoutes.post('/finance/settlements', async (c) => {
+  const p = requirePerm(c.get('principal'), 'settlements.manage'); requireReauth(p);
+  const b = await body(c, z.object({ sellerId: uuid, frequency: z.enum(['daily', 'weekly', 'manual']).default('manual') }));
+  return c.json(await inTx(c, (tx) => fin.createSettlement(tx, p, b.sellerId, b.frequency)), 201);
+});
+adminOpsRoutes.post('/finance/settlements/:id/pay', async (c) => {
+  const p = requirePerm(c.get('principal'), 'settlements.manage'); requireReauth(p);
+  const b = await body(c, z.object({ reference: z.string().min(3).max(80) }));
+  return c.json(await inTx(c, (tx) => fin.paySettlement(tx, p, param(c, 'id'), b.reference)));
+});
+adminOpsRoutes.post('/finance/rider-handover', async (c) => {
+  const p = requirePerm(c.get('principal'), 'settlements.manage');
+  const b = await body(c, z.object({ riderId: uuid, amount: paisa.min(1) }));
+  return c.json(await inTx(c, (tx) => fin.riderCashHandover(tx, p, b.riderId, b.amount)));
+});
+adminOpsRoutes.post('/finance/courier-remittance', async (c) => {
+  const p = requirePerm(c.get('principal'), 'settlements.manage');
+  const b = await body(c, z.object({ providerId: uuid, amount: paisa.min(1), reference: z.string().min(3).max(80) }));
+  return c.json(await inTx(c, (tx) => fin.courierRemittance(tx, p, b.providerId, b.amount, b.reference)));
+});
+adminOpsRoutes.post('/finance/adjustments', async (c) => {
+  const p = requirePerm(c.get('principal'), 'finance.adjust.request');
+  const b = await body(c, z.object({ account: z.string().max(120), counter: z.string().max(120), amount: paisa.min(1), direction: z.enum(['debit', 'credit']), reason }));
+  return c.json({ id: await inTx(c, (tx) => fin.requestAdjustment(tx, p, b)) }, 201);
+});
+adminOpsRoutes.post('/finance/adjustments/:id/decision', async (c) => {
+  const p = requirePerm(c.get('principal'), 'finance.adjust.approve'); requireReauth(p);
+  const b = await body(c, z.object({ approve: z.boolean() }));
+  return c.json(await inTx(c, (tx) => fin.approveAdjustment(tx, p, param(c, 'id'), b.approve)));
+});
+
+// ---------------------------------------------------------------- returns + refunds
+adminOpsRoutes.get('/returns', async (c) => {
+  requirePerm(c.get('principal'), 'support.handle');
+  return c.json({ returns: await c.get('db')`SELECT r.*, so.sub_number, so.origin_city_id FROM return_requests r JOIN seller_orders so ON so.id = r.seller_order_id
+                                            WHERE (${c.req.query('status') ?? null}::text IS NULL OR r.status = ${c.req.query('status') ?? null}) ORDER BY r.created_at DESC LIMIT 200` });
+});
+adminOpsRoutes.post('/returns/:id/resolve', async (c) => {
+  const p = requirePerm(c.get('principal'), 'refunds.approve');
+  const b = await body(c, z.object({ approve: z.boolean(), note: z.string().max(500).optional(), restock: z.boolean().default(true),
+    refundMethod: z.enum(['manual', 'bank_transfer', 'jazzcash', 'easypaisa', 'cash']).default('bank_transfer'), fundedBy: z.enum(['seller', 'platform']).default('seller') }));
+  return c.json(await inTx(c, (tx) => fin.resolveReturn(tx, p, param(c, 'id'), b)));
+});
+adminOpsRoutes.post('/refunds/:id/pay', async (c) => {
+  const p = requirePerm(c.get('principal'), 'refunds.approve'); requireReauth(p);
+  return c.json(await inTx(c, (tx) => fin.payRefund(tx, p, param(c, 'id'))));
+});
+
+// ---------------------------------------------------------------- support
+adminOpsRoutes.get('/support/tickets', async (c) => {
+  requireUser(c.get('principal'));
+  const cities = scopeList(c, 'support.handle');
+  if (cities && cities.length === 0) fail('forbidden', 'You do not have permission for this action');
+  return c.json({ tickets: await c.get('db')`SELECT * FROM support_tickets WHERE (${c.req.query('status') ?? null}::text IS NULL OR status = ${c.req.query('status') ?? null})
+                                             AND (${cities}::uuid[] IS NULL OR city_id = ANY(${cities}::uuid[])) ORDER BY created_at DESC LIMIT 200` });
+});
+adminOpsRoutes.post('/support/tickets/:id/reply', async (c) => {
+  const id = param(c, 'id');
+  const b = await body(c, z.object({ body: z.string().trim().min(1).max(4000), internal: z.boolean().default(false),
+    status: z.enum(['open', 'assigned', 'waiting_customer', 'resolved', 'closed']).optional(), assignToMe: z.boolean().default(false) }));
+  return c.json(await inTx(c, async (tx) => {
+    const [t] = await tx`SELECT * FROM support_tickets WHERE id = ${id} FOR UPDATE`;
+    if (!t) fail('not_found', 'Ticket not found');
+    const p = requirePerm(c.get('principal'), 'support.handle', t.city_id as string);
+    await tx`INSERT INTO ticket_messages (ticket_id, author_id, body, is_internal) VALUES (${id}, ${p.userId}, ${b.body}, ${b.internal})`;
+    await tx`UPDATE support_tickets SET status = coalesce(${b.status ?? null}, status), assigned_to = CASE WHEN ${b.assignToMe} THEN ${p.userId}::uuid ELSE assigned_to END,
+              updated_at = now() WHERE id = ${id}`;
+    if (!b.internal) await notify(tx, t.opened_by as string, 'support.reply', `Ticket ${t.ticket_number}`, 'Zahi Bazaar support replied to your ticket', { ticketId: id });
+    await audit(tx, p, 'support.replied', 'support_ticket', id, { after: { internal: b.internal, status: b.status }, cityId: t.city_id as string });
+    return { ok: true };
+  }));
+});
+
+// ---------------------------------------------------------------- fraud review (flags never block automatically; humans decide)
+adminOpsRoutes.get('/fraud-flags', async (c) => {
+  requirePerm(c.get('principal'), 'fraud.review');
+  return c.json({ flags: await c.get('db')`SELECT * FROM fraud_flags WHERE status = coalesce(${c.req.query('status') ?? null}, 'open') ORDER BY created_at DESC LIMIT 200` });
+});
+adminOpsRoutes.post('/fraud-flags/:id', async (c) => {
+  const p = requirePerm(c.get('principal'), 'fraud.review');
+  const b = await body(c, z.object({ status: z.enum(['confirmed', 'dismissed']), note: z.string().max(300).optional() }));
+  const id = param(c, 'id');
+  return c.json(await inTx(c, async (tx) => {
+    const [f] = await tx`UPDATE fraud_flags SET status = ${b.status}, reviewed_by = ${p.userId} WHERE id = ${id} RETURNING *`;
+    if (!f) fail('not_found', 'Flag not found');
+    await audit(tx, p, `fraud.${b.status}`, 'fraud_flag', id, { after: f, reason: b.note });
+    return f;
+  }));
+});
+
+// ---------------------------------------------------------------- reports
+adminOpsRoutes.get('/reports/sales', async (c) => {
+  requireUser(c.get('principal'));
+  const cities = scopeList(c, 'reports.view');
+  if (cities && cities.length === 0) fail('forbidden', 'You do not have permission for this action');
+  const from = c.req.query('from') ?? new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const to = c.req.query('to') ?? new Date().toISOString();
+  const rows = await c.get('db')`SELECT date_trunc('day', so.created_at AT TIME ZONE 'Asia/Karachi')::date AS day, so.origin_city_id, so.delivery_method,
+        count(*)::int AS orders, sum(so.items_total)::bigint AS items_total, sum(so.shipping_charge)::bigint AS shipping, sum(so.commission_total)::bigint AS commission,
+        count(*) FILTER (WHERE so.status IN ('delivered','completed'))::int AS delivered, count(*) FILTER (WHERE so.status = 'cancelled')::int AS cancelled
+      FROM seller_orders so WHERE so.created_at >= ${from}::timestamptz AND so.created_at < ${to}::timestamptz
+        AND (${cities}::uuid[] IS NULL OR so.origin_city_id = ANY(${cities}::uuid[]))
+      GROUP BY 1, 2, 3 ORDER BY 1`;
+  return c.json({ from, to, rows });
+});
+
+// ---------------------------------------------------------------- system health + backups
+adminOpsRoutes.get('/system/health', async (c) => {
+  requirePerm(c.get('principal'), 'system.health.view');
+  const db = c.get('db');
+  const [j] = await db`SELECT count(*) FILTER (WHERE status = 'queued')::int AS queued, count(*) FILTER (WHERE status = 'failed')::int AS failed,
+                              count(*) FILTER (WHERE status = 'dead')::int AS dead FROM jobs`;
+  const [b] = await db`SELECT max(finished_at) FILTER (WHERE status = 'succeeded') AS last_backup, count(*) FILTER (WHERE status = 'failed' AND started_at > now() - interval '7 days')::int AS failed_7d FROM backup_records`;
+  const tb = await trialBalance(db);
+  return c.json({ db: 'ok', jobs: j, backups: b, ledgerBalanced: tb.debit === tb.credit, time: new Date().toISOString() });
+});
+adminOpsRoutes.get('/backups', async (c) => {
+  requirePerm(c.get('principal'), 'backups.view');
+  return c.json({ backups: await c.get('db')`SELECT * FROM backup_records ORDER BY started_at DESC LIMIT 100` });
+});
+adminOpsRoutes.post('/backups/request', async (c) => {
+  const p = requirePerm(c.get('principal'), 'backups.manage'); requireReauth(p);
+  await inTx(c, async (tx) => {
+    await enqueueJob(tx, 'backup.requested', { by: p.userId }, `backup:${new Date().toISOString().slice(0, 13)}`);
+    await audit(tx, p, 'backup.requested', 'backup', null, {});
+  });
+  return c.json({ queued: true, note: 'The backup runner (scripts/backup.sh) picks this up; results appear in the backup list.' }, 202);
+});

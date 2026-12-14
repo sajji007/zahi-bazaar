@@ -1,0 +1,271 @@
+// Multi-seller, multi-city checkout. Everything runs in ONE transaction:
+// prices, stock, seller status, delivery coverage and coupons are re-validated server-side
+// (client values are never trusted), stock is reserved with row locks, and an idempotency
+// key makes a repeated submit return the same order instead of creating a duplicate.
+import type { Db, Principal, Sql } from '../env';
+import { AppError, fail } from '../lib/errors';
+import { allocate, percentOf } from '../lib/money';
+import { randomDigits } from '../lib/crypto';
+import { allFlags, enqueueJob, notify } from './core';
+import { deliveryOptions, setting, type DeliveryMethod, type DeliveryOption } from './shipping';
+import { commissionAmount, resolveCommission } from './commission';
+import { addEvent } from './orders';
+
+export interface CheckoutItem { variantId: string; qty: number; method: DeliveryMethod }
+export interface CheckoutInput {
+  idempotencyKey: string;
+  addressId?: string;
+  guest?: { name: string; phone: string; cityId: string; areaId?: string | null; line1: string; landmark?: string };
+  items: CheckoutItem[];
+  paymentMethod: 'cod' | 'pay_at_pickup' | 'bank_transfer';
+  couponCode?: string | null;
+}
+
+interface Line {
+  variantId: string; productId: string; sellerId: string; storeId: string; categoryId: string; originCityId: string;
+  title: string; options: Record<string, unknown>; sku: string; unitPrice: number; qty: number; method: DeliveryMethod;
+  option: DeliveryOption;
+}
+
+function orderNumber(prefix: string) {
+  const d = new Date();
+  const ymd = `${d.getUTCFullYear() % 100}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+  return `${prefix}${ymd}-${randomDigits(6)}`;
+}
+
+export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: CheckoutInput, place: boolean) {
+  if (!inp.items.length) fail('validation_failed', 'Cart is empty');
+  if (inp.items.length > 50) fail('validation_failed', 'Too many items in one checkout');
+  const merged = new Map<string, CheckoutItem>();
+  for (const it of inp.items) {
+    const k = `${it.variantId}`;
+    const prev = merged.get(k);
+    if (prev && prev.method !== it.method) fail('validation_failed', 'The same item cannot use two delivery methods');
+    merged.set(k, { ...it, qty: (prev?.qty ?? 0) + it.qty });
+  }
+  const items = [...merged.values()].sort((a, b) => a.variantId.localeCompare(b.variantId));   // lock order = no deadlocks
+
+  const run = async (db: Db) => {
+    // ---------------------------------------------------------------- idempotency
+    const ownerKey = actor?.userId ?? inp.guest?.phone;
+    if (!ownerKey) fail('unauthenticated', 'Please log in to check out');
+    if (place) {
+      const [ex] = await db`SELECT id, order_number FROM orders WHERE coalesce(customer_id::text, guest_contact->>'phone') = ${ownerKey}
+                             AND idempotency_key = ${inp.idempotencyKey}`;
+      if (ex) return { duplicate: true, orderId: ex.id as string, orderNumber: ex.order_number as string };
+    }
+
+    // ---------------------------------------------------------------- destination
+    let dest: { cityId: string; areaId: string | null; snapshot: Record<string, unknown> };
+    if (inp.addressId) {
+      if (!actor) fail('unauthenticated', 'Please log in');
+      const [a] = await db`SELECT * FROM addresses WHERE id = ${inp.addressId} AND user_id = ${actor!.userId}`;
+      if (!a) fail('not_found', 'Address not found');
+      dest = { cityId: a.city_id as string, areaId: (a.area_id as string) ?? null,
+        snapshot: { name: a.recipient_name, phone: a.phone, cityId: a.city_id, areaId: a.area_id, line1: a.line1, landmark: a.landmark, label: a.label } };
+    } else if (inp.guest) {
+      const flags = await allFlags(db, inp.guest.cityId);
+      if (!flags.guest_checkout) fail('feature_disabled', 'Guest checkout is not available; please create an account');
+      dest = { cityId: inp.guest.cityId, areaId: inp.guest.areaId ?? null, snapshot: { ...inp.guest } };
+    } else {
+      fail('validation_failed', 'A delivery address is required'); throw 0;
+    }
+    if (dest.areaId) {
+      const [ar] = await db`SELECT 1 FROM areas WHERE id = ${dest.areaId} AND city_id = ${dest.cityId}`;
+      if (!ar) fail('validation_failed', 'The selected area does not belong to the selected city');
+    }
+
+    // ---------------------------------------------------------------- lines: live price + stock (locked)
+    const lines: Line[] = [];
+    for (const it of items) {
+      if (!Number.isInteger(it.qty) || it.qty < 1 || it.qty > 100) fail('validation_failed', 'Invalid quantity');
+      const [v] = await db`
+        SELECT v.id, v.sku, v.options, v.price, v.sale_price, p.id AS product_id, p.title_en, p.seller_id, p.store_id,
+               p.category_id, s.city_id AS origin_city_id, i.on_hand, i.reserved
+          FROM product_variants v JOIN products p ON p.id = v.product_id JOIN sellers s ON s.id = p.seller_id
+          JOIN inventory i ON i.variant_id = v.id
+         WHERE v.id = ${it.variantId} FOR UPDATE OF i`;
+      if (!v) fail('not_found', 'A product in your cart is no longer available');
+      const available = (v.on_hand as number) - (v.reserved as number);
+      if (available < it.qty) throw new AppError('out_of_stock', `Only ${Math.max(0, available)} left of ${v.title_en}`, { variantId: it.variantId, available });
+      const opts = await deliveryOptions(db, it.variantId, { cityId: dest.cityId, areaId: dest.areaId });
+      const option = opts.find((o) => o.method === it.method);
+      if (!option) throw new AppError('not_deliverable', `${v.title_en} cannot be delivered to this address by the chosen method`,
+        { variantId: it.variantId, available: opts.map((o) => o.method) });
+      const [origin] = await db`SELECT checkout_enabled, name_en FROM cities WHERE id = ${v.origin_city_id as string}`;
+      if (!origin.checkout_enabled) throw new AppError('checkout_disabled', `Checkout is not open yet for sellers in ${origin.name_en}`);
+      const [promo] = await db`SELECT promo_price FROM promotions WHERE kind = 'flash_sale' AND is_active AND variant_id = ${it.variantId}
+                                AND starts_at <= now() AND ends_at > now() ORDER BY promo_price ASC LIMIT 1`;
+      let unit = Number(v.sale_price ?? v.price);
+      if (promo?.promo_price && Number(promo.promo_price) < unit) unit = Number(promo.promo_price);
+      lines.push({ variantId: it.variantId, productId: v.product_id as string, sellerId: v.seller_id as string, storeId: v.store_id as string,
+        categoryId: v.category_id as string, originCityId: v.origin_city_id as string, title: v.title_en as string,
+        options: v.options as Record<string, unknown>, sku: v.sku as string, unitPrice: unit, qty: it.qty, method: it.method, option });
+    }
+
+    // ---------------------------------------------------------------- payment method rules
+    const flags = await allFlags(db, dest.cityId);
+    for (const l of lines) {
+      if (inp.paymentMethod === 'cod' && (!flags.cod || !l.option.codAllowed)) fail('validation_failed', `Cash on Delivery is not available for ${l.title}`);
+      if (inp.paymentMethod === 'pay_at_pickup' && l.method !== 'pickup') fail('validation_failed', 'Pay at pickup is only for store pickup orders');
+    }
+    if (inp.paymentMethod === 'bank_transfer' && !flags.bank_transfer) fail('feature_disabled', 'Bank transfer is not available');
+
+    // ---------------------------------------------------------------- group into seller orders (one shipment each)
+    const groups = new Map<string, Line[]>();
+    for (const l of lines) {
+      const k = `${l.sellerId}|${l.method}`;
+      groups.set(k, [...(groups.get(k) ?? []), l]);
+    }
+    const subs = [...groups.values()].map((ls) => {
+      const itemsTotal = ls.reduce((a, l) => a + l.unitPrice * l.qty, 0);
+      const opt = ls[0].option;
+      if (opt.minimumOrder && itemsTotal < opt.minimumOrder)
+        fail('validation_failed', `Minimum order for this store is Rs. ${opt.minimumOrder / 100}`);
+      const ship = opt.freeAbove != null && itemsTotal >= opt.freeAbove ? 0 : opt.charge;
+      return { lines: ls, sellerId: ls[0].sellerId, storeId: ls[0].storeId, originCityId: ls[0].originCityId, method: ls[0].method,
+        itemsTotal, shipping: ship, sellerDiscount: 0, platformDiscount: 0, lineDiscounts: ls.map(() => 0) };
+    });
+
+    // ---------------------------------------------------------------- coupon
+    let coupon: Record<string, unknown> | null = null;
+    if (inp.couponCode) {
+      if (!flags.coupons) fail('feature_disabled', 'Coupons are not available');
+      const [c] = await db`SELECT * FROM coupons WHERE code = ${inp.couponCode} AND is_active
+                            AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now()) FOR UPDATE`;
+      if (!c) fail('validation_failed', 'This coupon is not valid');
+      if (c.city_id && c.city_id !== dest.cityId) fail('validation_failed', 'This coupon is not valid in your city');
+      if (c.usage_limit != null && (c.used_count as number) >= (c.usage_limit as number)) fail('validation_failed', 'This coupon has been fully used');
+      if (actor) {
+        const [u] = await db`SELECT count(*)::int AS n FROM coupon_redemptions WHERE coupon_id = ${c.id as string} AND user_id = ${actor.userId}`;
+        if (u.n >= (c.per_user_limit as number)) fail('validation_failed', 'You have already used this coupon');
+        if (c.is_welcome) {
+          const [prev] = await db`SELECT count(*)::int AS n FROM orders WHERE customer_id = ${actor.userId} AND status <> 'cancelled'`;
+          if (prev.n > 0) fail('validation_failed', 'Welcome coupons are for the first order only');
+        }
+      } else fail('unauthenticated', 'Please log in to use a coupon');
+      const eligible = subs.filter((s) => !c.seller_id || s.sellerId === c.seller_id);
+      const eligibleTotal = eligible.reduce((a, s) => a + s.itemsTotal, 0);
+      if (eligibleTotal === 0) fail('validation_failed', 'No items in your cart qualify for this coupon');
+      if (eligibleTotal < Number(c.min_order)) fail('validation_failed', `Minimum order for this coupon is Rs. ${Number(c.min_order) / 100}`);
+      let discount = 0;
+      if (c.kind === 'free_delivery') {
+        for (const s of eligible) { const d = s.shipping; if (c.funded_by === 'seller') s.sellerDiscount += d; else s.platformDiscount += d; discount += d; }
+      } else {
+        discount = c.kind === 'percentage' ? percentOf(eligibleTotal, c.value_bps as number) : Number(c.value_amount);
+        if (c.max_discount != null) discount = Math.min(discount, Number(c.max_discount));
+        discount = Math.min(discount, eligibleTotal);
+        const perSub = allocate(discount, eligible.map((s) => s.itemsTotal));
+        eligible.forEach((s, i) => {
+          if (c.funded_by === 'seller') s.sellerDiscount += perSub[i]; else s.platformDiscount += perSub[i];
+          s.lineDiscounts = allocate(perSub[i], s.lines.map((l) => l.unitPrice * l.qty));
+        });
+      }
+      coupon = { ...c, discount };
+    }
+
+    // ---------------------------------------------------------------- commission, tax, COD
+    const taxBps = Number(await setting(db, 'tax_bps', 0, { cityId: dest.cityId }));
+    for (const s of subs) {
+      let commissionTotal = 0;
+      const lineComm: { ruleId: string | null; type: string; bps: number; amount: number }[] = [];
+      for (let i = 0; i < s.lines.length; i++) {
+        const l = s.lines[i];
+        const rule = await resolveCommission(db, { sellerId: l.sellerId, categoryId: l.categoryId, cityId: l.originCityId });
+        // seller-funded discounts reduce the commissionable value; platform-funded ones do not
+        const sellerShare = coupon && coupon.funded_by === 'seller' && coupon.kind !== 'free_delivery' ? s.lineDiscounts[i] : 0;
+        const amount = commissionAmount(rule, l.unitPrice * l.qty - sellerShare, l.qty);
+        commissionTotal += amount;
+        lineComm.push({ ruleId: rule.ruleId, type: rule.calcType, bps: rule.rateBps, amount });
+      }
+      Object.assign(s, { commissionTotal, lineComm, tax: percentOf(s.itemsTotal, taxBps) });
+    }
+    const itemsTotal = subs.reduce((a, s) => a + s.itemsTotal, 0);
+    const shippingTotal = subs.reduce((a, s) => a + s.shipping, 0);
+    const discountTotal = subs.reduce((a, s) => a + s.sellerDiscount + s.platformDiscount, 0);
+    const taxTotal = subs.reduce((a, s) => a + (s as unknown as { tax: number }).tax, 0);
+    const grandTotal = itemsTotal + shippingTotal + taxTotal - discountTotal;
+
+    const quote = {
+      destination: dest.snapshot, paymentMethod: inp.paymentMethod,
+      shipments: subs.map((s) => ({
+        sellerId: s.sellerId, method: s.method, itemsTotal: s.itemsTotal, shipping: s.shipping,
+        discount: s.sellerDiscount + s.platformDiscount, payable: s.itemsTotal + s.shipping + (s as unknown as { tax: number }).tax - s.sellerDiscount - s.platformDiscount,
+        eta: s.lines[0].option.etaMinutes ? { minutes: s.lines[0].option.etaMinutes } : { days: s.lines[0].option.etaDays },
+        items: s.lines.map((l) => ({ variantId: l.variantId, title: l.title, qty: l.qty, unitPrice: l.unitPrice })),
+      })),
+      itemsTotal, shippingTotal, discountTotal, taxTotal, grandTotal, couponApplied: coupon ? coupon.code : null,
+    };
+    if (!place) return { quote };
+
+    // ---------------------------------------------------------------- write order
+    const reserveMinutes = Number(await setting(db, 'reservation_minutes', 2880, { cityId: dest.cityId }));
+    const [order] = await db`INSERT INTO orders (order_number, customer_id, guest_contact, idempotency_key, address_snapshot, dest_city_id,
+        dest_area_id, payment_method, items_total, shipping_total, discount_total, tax_total, grand_total, coupon_code)
+      VALUES (${orderNumber('ZB')}, ${actor?.userId ?? null}, ${actor ? null : db.json({ name: inp.guest!.name, phone: inp.guest!.phone } as never)},
+              ${inp.idempotencyKey}, ${db.json(dest.snapshot as never)}, ${dest.cityId}, ${dest.areaId}, ${inp.paymentMethod},
+              ${itemsTotal}, ${shippingTotal}, ${discountTotal}, ${taxTotal}, ${grandTotal}, ${(coupon?.code as string) ?? null})
+      RETURNING id, order_number`;
+    let n = 0;
+    for (const s of subs) {
+      n++;
+      const tax = (s as unknown as { tax: number }).tax;
+      const payable = s.itemsTotal + s.shipping + tax - s.sellerDiscount - s.platformDiscount;
+      const prepaid = inp.paymentMethod === 'bank_transfer';
+      const collector = prepaid ? 'platform' : s.method === 'zahi_rider' ? 'rider' : s.method === 'courier' ? 'courier' : 'seller';
+      const lc = (s as unknown as { lineComm: { ruleId: string | null; type: string; bps: number; amount: number }[] }).lineComm;
+      const [so] = await db`INSERT INTO seller_orders (order_id, sub_number, seller_id, store_id, origin_city_id, delivery_method,
+          items_total, shipping_charge, seller_discount, platform_discount, commission_total, cod_amount, cod_collector, tax_amount)
+        VALUES (${order.id as string}, ${`${order.order_number}-${n}`}, ${s.sellerId}, ${s.storeId}, ${s.originCityId}, ${s.method},
+                ${s.itemsTotal}, ${s.shipping}, ${s.sellerDiscount}, ${s.platformDiscount},
+                ${(s as unknown as { commissionTotal: number }).commissionTotal}, ${prepaid ? 0 : payable}, ${collector}, ${tax})
+        RETURNING id`;
+      for (let i = 0; i < s.lines.length; i++) {
+        const l = s.lines[i];
+        const [oi] = await db`INSERT INTO order_items (seller_order_id, product_id, variant_id, title_snapshot, options_snapshot, sku_snapshot,
+            unit_price, qty, line_total, discount_amount, commission_rule_id, commission_type, commission_rate_bps, commission_amount)
+          VALUES (${so.id as string}, ${l.productId}, ${l.variantId}, ${l.title}, ${db.json(l.options as never)}, ${l.sku},
+                  ${l.unitPrice}, ${l.qty}, ${l.unitPrice * l.qty}, ${s.lineDiscounts[i] ?? 0}, ${lc[i].ruleId}, ${lc[i].type}, ${lc[i].bps}, ${lc[i].amount})
+          RETURNING id`;
+        await db`UPDATE inventory SET reserved = reserved + ${l.qty}, updated_at = now() WHERE variant_id = ${l.variantId}`;
+        await db`INSERT INTO inventory_reservations (variant_id, order_item_id, qty, expires_at)
+                 VALUES (${l.variantId}, ${oi.id as string}, ${l.qty}, now() + make_interval(mins => ${reserveMinutes}))`;
+        await db`INSERT INTO inventory_movements (variant_id, kind, qty_delta, reason, ref_type, ref_id, actor_id)
+                 VALUES (${l.variantId}, 'reserve', ${l.qty}, 'checkout', 'order_item', ${oi.id as string}, ${actor?.userId ?? null})`;
+      }
+      await db`INSERT INTO shipments (seller_order_id, method, cod_amount, courier_provider_id, courier_cost, weight_grams)
+               VALUES (${so.id as string}, ${s.method}, ${prepaid ? 0 : payable}, ${s.lines[0].option.courierProviderId ?? null},
+                       ${s.lines[0].option.courierCost ?? 0}, NULL)`;
+      await db`INSERT INTO payments (order_id, seller_order_id, method, amount, status)
+               VALUES (${order.id as string}, ${so.id as string}, ${inp.paymentMethod}, ${payable}, ${prepaid ? 'awaiting_verification' : 'pending'})`;
+      await addEvent(db, order.id as string, so.id as string, null, 'pending', 'order_placed', actor);
+      const owners = await db`SELECT user_id FROM user_roles WHERE seller_id = ${s.sellerId} AND role_code IN ('seller_owner','seller_manager')`;
+      for (const o of owners) await notify(db, o.user_id as string, 'order.new', 'New order', `New order ${order.order_number}-${n}`, { sellerOrderId: so.id });
+    }
+    if (coupon) {
+      await db`INSERT INTO coupon_redemptions (coupon_id, user_id, order_id, amount) VALUES (${coupon.id as string}, ${actor!.userId}, ${order.id as string}, ${coupon.discount as number})`;
+      await db`UPDATE coupons SET used_count = used_count + 1 WHERE id = ${coupon.id as string}`;
+    }
+    if (actor) {
+      await db`DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id = ${actor.userId})
+                AND variant_id = ANY(${lines.map((l) => l.variantId)}::uuid[])`;
+      await notify(db, actor.userId, 'order.placed', 'Order placed', `Your order ${order.order_number} was placed`, { orderId: order.id });
+    }
+    await enqueueJob(db, 'fraud.check_order', { orderId: order.id }, `fraud:${order.id}`);
+    return { duplicate: false, orderId: order.id as string, orderNumber: order.order_number as string, quote };
+  };
+
+  if (!place) return run(sql);
+  try {
+    return await sql.begin((tx) => run(tx as unknown as Db));
+  } catch (e) {
+    // two identical submits racing: the unique index rejects the second; return the first order
+    if ((e as { code?: string }).code === '23505' && String((e as Error).message).includes('orders_idem')) {
+      const ownerKey = actor?.userId ?? inp.guest?.phone;
+      const [ex] = await sql`SELECT id, order_number FROM orders WHERE coalesce(customer_id::text, guest_contact->>'phone') = ${ownerKey!}
+                              AND idempotency_key = ${inp.idempotencyKey}`;
+      if (ex) return { duplicate: true, orderId: ex.id as string, orderNumber: ex.order_number as string };
+    }
+    throw e;
+  }
+}

@@ -1,0 +1,114 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { AppVars } from '../env';
+import { fail } from '../lib/errors';
+import * as auth from '../services/auth';
+import { audit, requireUser, securityEvent } from '../services/core';
+import { rateLimit } from '../middleware';
+import { body, type C } from './util';
+
+export const authRoutes = new Hono<{ Variables: AppVars }>();
+
+const ua = (c: C) => c.req.header('user-agent');
+
+authRoutes.post('/register', rateLimit('register', 10, 3600), async (c) => {
+  const b = await body(c, z.object({
+    fullName: z.string().trim().min(2).max(80), phone: z.string().max(20).optional(), email: z.string().email().max(120).optional(),
+    password: z.string().min(8).max(128), locale: z.enum(['ur', 'en']).optional(), cityId: z.string().uuid().optional(),
+  }));
+  const db = c.get('db');
+  const userId = await db.begin((tx) => auth.registerUser(tx, b));
+  const tokens = await auth.issueSession(db, c.get('env'), userId, false, ua(c));
+  return c.json({ userId, ...tokens }, 201);
+});
+
+authRoutes.post('/login', rateLimit('login', 20, 900), async (c) => {
+  const b = await body(c, z.object({ identifier: z.string().min(3).max(120), password: z.string().min(1).max(128) }));
+  return c.json(await auth.login(c.get('db'), c.get('env'), b.identifier, b.password, ua(c)));
+});
+
+authRoutes.post('/refresh', rateLimit('refresh', 60, 900), async (c) => {
+  const b = await body(c, z.object({ refreshToken: z.string().min(10).max(200) }));
+  return c.json(await c.get('db').begin((tx) => auth.refresh(tx, c.get('env'), b.refreshToken)));
+});
+
+authRoutes.post('/logout', async (c) => {
+  const p = requireUser(c.get('principal'));
+  await c.get('db')`UPDATE sessions SET revoked_at = now() WHERE id = ${p.sessionId}`;
+  return c.json({ ok: true });
+});
+
+authRoutes.post('/logout-all', async (c) => {
+  const p = requireUser(c.get('principal'));
+  await auth.revokeAllSessions(c.get('db'), p.userId);
+  await securityEvent(c.get('db'), p.userId, 'logout_all');
+  return c.json({ ok: true });
+});
+
+authRoutes.get('/me', async (c) => {
+  const p = requireUser(c.get('principal'));
+  const [u] = await c.get('db')`SELECT id, full_name, phone, email, preferred_locale, mfa_enabled, phone_verified_at, created_at FROM users WHERE id = ${p.userId}`;
+  return c.json({
+    user: u, mfaVerified: p.mfaVerified, mfaRequired: p.grants.some((g) => g.requiresMfa),
+    roles: p.grants.map((g) => ({ role: g.role, cityId: g.cityId, sellerId: g.sellerId })),
+  });
+});
+
+authRoutes.patch('/me', async (c) => {
+  const p = requireUser(c.get('principal'));
+  const b = await body(c, z.object({ fullName: z.string().trim().min(2).max(80).optional(), locale: z.enum(['ur', 'en']).optional() }));
+  await c.get('db')`UPDATE users SET full_name = coalesce(${b.fullName ?? null}, full_name), preferred_locale = coalesce(${b.locale ?? null}, preferred_locale) WHERE id = ${p.userId}`;
+  return c.json({ ok: true });
+});
+
+authRoutes.post('/otp/request', rateLimit('otp', 5, 900), async (c) => {
+  const b = await body(c, z.object({ destination: z.string().min(5).max(120), purpose: z.enum(['register', 'login', 'password_reset']) }));
+  const dest = b.destination.includes('@') ? b.destination.toLowerCase() : auth.normalizePhone(b.destination);
+  const r = await auth.requestOtp(c.get('db'), c.get('env'), dest, b.purpose);
+  // never reveal whether an account exists
+  return c.json({ sent: r.sent, ...(r._devCode ? { _testCode: r._devCode } : {}) });
+});
+
+authRoutes.post('/otp/verify-phone', async (c) => {
+  const p = requireUser(c.get('principal'));
+  const b = await body(c, z.object({ code: z.string().regex(/^\d{6}$/) }));
+  const [u] = await c.get('db')`SELECT phone FROM users WHERE id = ${p.userId}`;
+  if (!u.phone) fail('bad_request', 'No mobile number on this account');
+  const ok = await c.get('db').begin((tx) => auth.verifyOtp(tx, u.phone as string, 'register', b.code));
+  if (!ok) fail('unauthenticated', 'Code is not correct or has expired');
+  await c.get('db')`UPDATE users SET phone_verified_at = now() WHERE id = ${p.userId}`;
+  return c.json({ verified: true });
+});
+
+authRoutes.post('/password/reset', rateLimit('reset', 10, 3600), async (c) => {
+  const b = await body(c, z.object({ identifier: z.string().min(5).max(120), code: z.string().regex(/^\d{6}$/), newPassword: z.string().min(8).max(128) }));
+  return c.json(await c.get('db').begin((tx) => auth.resetPassword(tx, b.identifier, b.code, b.newPassword)));
+});
+
+authRoutes.post('/mfa/setup', async (c) => {
+  const p = requireUser(c.get('principal'));
+  return c.json(await auth.mfaSetup(c.get('db'), c.get('env'), p));
+});
+
+authRoutes.post('/mfa/verify', rateLimit('mfa', 10, 900), async (c) => {
+  const p = requireUser(c.get('principal'));
+  const b = await body(c, z.object({ code: z.string().regex(/^\d{6}$/) }));
+  return c.json(await auth.mfaVerify(c.get('db'), c.get('env'), p, b.code));
+});
+
+authRoutes.post('/reauth', rateLimit('reauth', 10, 900), async (c) => {
+  const p = requireUser(c.get('principal'));
+  const b = await body(c, z.object({ password: z.string().min(1).max(128), code: z.string().regex(/^\d{6}$/).optional() }));
+  return c.json(await auth.reauthenticate(c.get('db'), c.get('env'), p, b.password, b.code));
+});
+
+authRoutes.post('/deletion-request', async (c) => {
+  const p = requireUser(c.get('principal'));
+  const b = await body(c, z.object({ reason: z.string().max(500).optional() }));
+  const db = c.get('db');
+  const [r] = await db`INSERT INTO account_deletion_requests (user_id, reason) VALUES (${p.userId}, ${b.reason ?? null}) RETURNING id`;
+  await db`UPDATE users SET status = 'deletion_requested' WHERE id = ${p.userId}`;
+  await auth.revokeAllSessions(db, p.userId);
+  await audit(db, p, 'account.deletion_requested', 'user', p.userId);
+  return c.json({ requestId: r.id, message: 'Deletion request received. Order and financial records are kept as required by law.' });
+});

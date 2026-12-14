@@ -1,0 +1,27 @@
+// Local development server (Node). Production runs on Cloudflare Workers (worker.ts).
+import { serve } from '@hono/node-server';
+import { createApp } from './app';
+import { assertEnv, type Env } from './env';
+import { createSql } from './db/client';
+import { housekeeping, runJobs } from './services/jobs';
+import { fsBucket } from './lib/fs-bucket';
+
+const env: Env = {
+  APP_ENV: (process.env.APP_ENV as Env['APP_ENV']) ?? 'development',
+  DATABASE_URL: process.env.DATABASE_URL,
+  JWT_SECRET: process.env.JWT_SECRET ?? '',
+  DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY ?? '',
+  CORS_ORIGINS: process.env.CORS_ORIGINS ?? 'http://localhost:3000',
+  OTP_PROVIDER: process.env.OTP_PROVIDER ?? 'none',
+  PUBLIC_MEDIA_BASE_URL: process.env.PUBLIC_MEDIA_BASE_URL,
+  // local disk storage for development only (MEDIA_DIR); production binds R2 buckets in worker.ts
+  MEDIA_PUBLIC: process.env.MEDIA_DIR ? fsBucket(`${process.env.MEDIA_DIR}/public-bucket`) : undefined,
+  MEDIA_PRIVATE: process.env.MEDIA_DIR ? fsBucket(`${process.env.MEDIA_DIR}/private-bucket`) : undefined,
+};
+assertEnv(env);
+const sql = createSql(env.DATABASE_URL!);
+const app = createApp({ env, sql: () => sql });
+const port = Number(process.env.PORT ?? 8787);
+serve({ fetch: app.fetch, port });
+console.log(`Zahi Bazaar API listening on http://localhost:${port}`);
+setInterval(() => { runJobs(sql).then(() => housekeeping(sql)).catch((e) => console.error('jobs', e)); }, 30_000);
