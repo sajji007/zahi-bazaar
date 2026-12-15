@@ -1,6 +1,6 @@
 # Play Store release (Android app)
 
-The app and the website use the same server (`https://bazaar-api.zahi.pk`), so products, prices, shops,
+The app and the website use the same server (`https://bazaar.zahi.pk`, which also carries the API under `/v1`), so products, prices, shops,
 banners, cities and settings changed in the Super Admin panel show in both at once, with no app update.
 Only new screens or app features need a new Play Store version.
 

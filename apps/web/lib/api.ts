@@ -54,8 +54,14 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   if (city && !path.includes('city=')) headers['x-city'] = city;
   const cityId = typeof window === 'undefined' ? null : localStorage.getItem('zb_city_id');
   if (cityId) headers['x-city-id'] = cityId; // used by server-side feature switches
-  const r = await fetch(`${API_URL}/v1${path}`, { method: opts.method ?? 'GET', headers,
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+  let r: Response;
+  try {
+    r = await fetch(`${API_URL}/v1${path}`, { method: opts.method ?? 'GET', headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+  } catch {
+    // the browser could not reach the server at all (no internet, blocked address); "Failed to fetch" tells nobody anything
+    throw new ApiError(0, 'network', 'Could not reach the Zahi Bazaar server. Check your internet connection and try again.');
+  }
   const text = await r.text();
   let json: any = {};
   try { json = text ? JSON.parse(text) : {}; } catch { json = {}; }

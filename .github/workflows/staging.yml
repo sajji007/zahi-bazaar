@@ -50,6 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       api_url: ${{ steps.cf.outputs.api_url }}
+      app_api_url: ${{ steps.cf.outputs.app_api_url }}
       web_url: ${{ steps.cf.outputs.web_url }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -104,6 +105,7 @@ jobs:
           ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WEB_DOMAIN: ${{ inputs.web_domain }}
           API_DOMAIN: ${{ inputs.api_domain }}
+          DOMAIN_LINE: ${{ inputs.domain_line }}
         run: |
           api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1"; }
           if [ -z "$ACCOUNT_ID" ]; then
@@ -126,6 +128,10 @@ jobs:
           # Public addresses: the own domain when given, else workers.dev.
           if [ -n "$API_DOMAIN" ]; then echo "api_url=https://$API_DOMAIN"; else echo "api_url=$api_dev"; fi >> "$GITHUB_OUTPUT"
           if [ -n "$WEB_DOMAIN" ]; then echo "web_url=https://$WEB_DOMAIN"; else echo "web_url=$web_dev"; fi >> "$GITHUB_OUTPUT"
+          # Pages line: the website's own address also carries the API (/v1, /media), so a browser or the app
+          # needs only one address. Some home networks reset other Cloudflare addresses ("Failed to fetch").
+          if [ -n "$WEB_DOMAIN" ] && [ "$DOMAIN_LINE" != zone ]; then echo "app_api_url=https://$WEB_DOMAIN"
+          elif [ -n "$API_DOMAIN" ]; then echo "app_api_url=https://$API_DOMAIN"; else echo "app_api_url=$api_dev"; fi >> "$GITHUB_OUTPUT"
 
       - name: Database tables (migrations)
         run: pnpm --filter ./apps/api migrate
@@ -207,7 +213,7 @@ jobs:
       - name: Build and deploy the website (free workers.dev address)
         working-directory: apps/web
         env:
-          NEXT_PUBLIC_API_URL: ${{ steps.cf.outputs.api_url }}
+          NEXT_PUBLIC_API_URL: ${{ steps.cf.outputs.app_api_url }}
           NEXT_PUBLIC_SITE_URL: ${{ steps.cf.outputs.web_url }}
         run: |
           npx opennextjs-cloudflare build
@@ -303,7 +309,7 @@ jobs:
           base=https://api.cloudflare.com/client/v4
           acct="$base/accounts/$CLOUDFLARE_ACCOUNT_ID"
           front() {
-            host=$1; script=$2; proj=$3
+            host=$1; script=$2; proj=$3; api_script=${4:-}
             zone=${host#*.}
             zid=$(cf "$base/zones?name=$zone" | jq -r '.result[0].id // empty')
             [ -n "$zid" ] || { echo "::error::Zone $zone is not visible to the token"; exit 1; }
@@ -316,8 +322,20 @@ jobs:
             fi
             target=$(echo "$got" | jq -r '.result.subdomain')
             dir=$(mktemp -d)
-            printf 'export default { fetch(request, env) { return env.TARGET.fetch(request); } };\n' > "$dir/_worker.js"
             printf 'name = "%s"\npages_build_output_dir = "."\ncompatibility_date = "2026-11-01"\n\n[[services]]\nbinding = "TARGET"\nservice = "%s"\n' "$proj" "$script" > "$dir/wrangler.toml"
+            if [ -n "$api_script" ]; then
+              # Same address for the API: /v1/... and /media/... go to the API Worker, everything else to the website.
+              printf '%s\n' \
+                'export default { fetch(request, env) {' \
+                '  const p = new URL(request.url).pathname;' \
+                '  const api = p === "/v1" || p.startsWith("/v1/") || p.startsWith("/media/") || p === "/api-health";' \
+                '  if (p === "/api-health") return env.API.fetch(new Request(new URL("/health", request.url), request));' \
+                '  return (api ? env.API : env.TARGET).fetch(request);' \
+                '} };' > "$dir/_worker.js"
+              printf '\n[[services]]\nbinding = "API"\nservice = "%s"\n' "$api_script" >> "$dir/wrangler.toml"
+            else
+              printf 'export default { fetch(request, env) { return env.TARGET.fetch(request); } };\n' > "$dir/_worker.js"
+            fi
             (cd "$dir" && "$GITHUB_WORKSPACE/apps/web/node_modules/.bin/wrangler" pages deploy . --project-name "$proj" --branch main --commit-dirty=true)
             # 2. Own name on the Pages project.
             if ! cf "$acct/pages/projects/$proj/domains" | jq -e --arg h "$host" '.result[]? | select(.name==$h)' >/dev/null; then
@@ -349,19 +367,21 @@ jobs:
             fi
           }
           [ -z "$API_DOMAIN" ] || front "$API_DOMAIN" zahi-bazaar-api-staging zahi-bazaar-api-front
-          [ -z "$WEB_DOMAIN" ] || front "$WEB_DOMAIN" zahi-bazaar-web-staging zahi-bazaar-web-front
+          [ -z "$WEB_DOMAIN" ] || front "$WEB_DOMAIN" zahi-bazaar-web-staging zahi-bazaar-web-front zahi-bazaar-api-staging
 
       - name: Check the own domains (new certificates can take a few minutes)
         if: inputs.web_domain != '' || inputs.api_domain != ''
         env:
           API_DOMAIN: ${{ inputs.api_domain }}
           WEB_DOMAIN: ${{ inputs.web_domain }}
+          DOMAIN_LINE: ${{ inputs.domain_line }}
         run: |
           ok=0
           for i in $(seq 1 60); do
             a=1; w=1
             [ -z "$API_DOMAIN" ] || curl -sf "https://$API_DOMAIN/health" >/dev/null || a=0
             [ -z "$WEB_DOMAIN" ] || [ "$(curl -s -o /dev/null -w '%{http_code}' "https://$WEB_DOMAIN/")" = 200 ] || w=0
+            [ -z "$WEB_DOMAIN" ] || [ "$DOMAIN_LINE" = zone ] || curl -sf "https://$WEB_DOMAIN/v1/cities" | jq -e '.cities | length > 0' >/dev/null || w=0
             echo "try $i: api=$a web=$w $(getent ahostsv4 "${WEB_DOMAIN:-$API_DOMAIN}" | awk 'NR==1{print $1}')"
             [ $a = 1 ] && [ $w = 1 ] && { ok=1; break; }
             sleep 15
@@ -404,7 +424,7 @@ jobs:
       - working-directory: apps/mobile
         run: |
           flutter pub get
-          flutter build apk --debug --dart-define=API_URL=${{ needs.deploy.outputs.api_url }}
+          flutter build apk --debug --dart-define=API_URL=${{ needs.deploy.outputs.app_api_url }}
           cp build/app/outputs/flutter-apk/app-debug.apk build/zahi-bazaar-demo.apk
       - uses: actions/upload-artifact@v4
         with: { name: zahi-bazaar-demo-apk, path: apps/mobile/build/zahi-bazaar-demo.apk }
