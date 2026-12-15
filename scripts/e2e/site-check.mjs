@@ -1,6 +1,7 @@
 // Real-browser check of the live test site: the same clicks a person makes (Chromium via Playwright).
 // Uses one throwaway customer (phone E2E_PHONE, random password made for this run only); cleanup.mjs removes it after.
 import { chromium } from 'playwright';
+import postgres from 'postgres';
 
 const BASE = (process.env.SITE_URL ?? 'https://bazaar.zahi.pk').replace(/\/$/, '');
 const PHONE = process.env.E2E_PHONE;
@@ -105,6 +106,90 @@ await step('Move the shop location and see it saved', async () => {
   if (r.status() !== 200) throw new Error(`location save answered ${r.status()}`);
   await page.getByText(/29\.60000, 72\.25000/).first().waitFor({ timeout: 15000 });
 });
+
+// ---- seller → item → cart. Approval is the admin's job; this check stands in for the admin with two database
+// updates on its own test shop only (the Super Admin login needs his authenticator app). Stock is set the same way,
+// so no stock-history rows are made and cleanup.mjs can remove everything afterwards.
+const db = process.env.DATABASE_URL ? postgres(process.env.DATABASE_URL, { max: 1, prepare: false }) : null;
+let sellerId = null; let productSlug = null;
+const myShop = async () => (await db`SELECT s.id FROM sellers s JOIN users u ON u.id = s.owner_user_id
+  WHERE u.full_name = 'E2E check (auto removed)' AND u.phone = ${'+92' + PHONE.replace(/^0/, '')}`)[0]?.id;
+
+await step('Test shop approved (stand-in for the admin, test shop only)', async () => {
+  if (!db) throw new Error('no database address for this check');
+  sellerId = await myShop();
+  if (!sellerId) throw new Error('test shop not found');
+  await db`UPDATE sellers SET status = 'approved', approved_at = now() WHERE id = ${sellerId}`;
+});
+
+await step('Add an item with a photo (Seller Center → Products)', async () => {
+  await page.goto(BASE + '/seller', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /^products$/i }).click();
+  const field = (label) => page.locator(`label:text-is("${label}") + input`);
+  await field('Title (English)').waitFor({ timeout: 15000 });
+  await field('Title (English)').fill('E2E test item (auto removed)');
+  const cat = page.locator('label:text-is("Category") + select');
+  await cat.locator('option').nth(1).waitFor({ state: 'attached', timeout: 15000 });
+  await cat.selectOption({ index: 1 });
+  await page.locator('label:text-is("Description") + textarea').fill('Made by the automatic site check.');
+  await page.locator('label:text-is("Price (Rs)") + input').fill('450');
+  await page.locator('label:text-is("Stock") + input').fill('0');
+  await field('SKU').fill('E2E-' + Date.now());
+  const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 240;
+    const g = c.getContext('2d'); g.fillStyle = '#1649A5'; g.fillRect(0, 0, 240, 240); g.fillStyle = '#E87918'; g.fillRect(60, 60, 120, 120);
+    return c.toDataURL('image/png').split(',')[1]; });
+  await page.locator('input[type=file]').setInputFiles({ name: 'e2e.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  const created = page.waitForResponse((r) => /\/v1\/seller\/[^/]+\/products$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST', { timeout: 20000 });
+  const media = page.waitForResponse((r) => /\/products\/[^/]+\/media$/.test(new URL(r.url()).pathname), { timeout: 30000 });
+  await page.getByRole('button', { name: /save product/i }).click();
+  const r = await created;
+  if (r.status() !== 201) throw new Error(`save product answered ${r.status()}: ${(await r.text()).slice(0, 200)}`);
+  const m = await media;
+  if (m.status() >= 300) throw new Error(`photo answered ${m.status()}: ${(await m.text()).slice(0, 200)}`);
+  const row = page.locator('tr', { hasText: 'E2E test item' });
+  await row.waitFor({ timeout: 15000 });
+  const sub = page.waitForResponse((x) => x.url().includes('/submit'), { timeout: 20000 });
+  await row.getByRole('button', { name: /submit/i }).click();
+  const s2 = await sub;
+  if (s2.status() !== 200) throw new Error(`submit for review answered ${s2.status()}`);
+});
+
+await step('Item goes live (stand-in for the admin) and its page opens with the photo', async () => {
+  const [p] = await db`UPDATE products SET status = 'published', published_at = now()
+                        WHERE seller_id = ${sellerId} AND status = 'pending_review' RETURNING id, slug`;
+  if (!p) throw new Error('item was not waiting for review');
+  await db`UPDATE inventory SET on_hand = 5 WHERE variant_id IN (SELECT id FROM product_variants WHERE product_id = ${p.id})`;
+  productSlug = p.slug;
+  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  const pick = page.locator('select[aria-label]').first();
+  if (await pick.count()) await pick.selectOption({ label: 'Khairpur Tamewali' }).catch(() => {});
+  await page.goto(`${BASE}/p/${productSlug}`, { waitUntil: 'networkidle' });
+  await page.getByText('E2E test item (auto removed)').first().waitFor({ timeout: 15000 });
+  const img = page.locator('main img[alt="E2E test item (auto removed)"]').first();
+  await img.waitFor({ timeout: 15000 });
+  const ok = await img.evaluate((el) => el.complete && el.naturalWidth > 0);
+  if (!ok) throw new Error('product photo did not load');
+});
+
+await step('Add to cart, and the cart shows the item', async () => {
+  const radio = page.locator('main input[type=radio]').first();
+  if (await radio.count()) await radio.check();
+  const btn = page.getByRole('button', { name: /add to cart/i });
+  await btn.waitFor({ timeout: 10000 });
+  if (await btn.isDisabled()) throw new Error('Add to cart button is disabled (no delivery option for this city?)');
+  await btn.click();
+  await page.getByText(/added to cart/i).first().waitFor({ timeout: 10000 });
+  await page.goto(BASE + '/cart', { waitUntil: 'networkidle' });
+  await page.getByText('E2E test item (auto removed)').first().waitFor({ timeout: 15000 });
+  const q = page.waitForResponse((r) => r.url().includes('/v1/checkout/quote'), { timeout: 8000 }).catch(() => null);
+  const quoteBtn = page.locator('main button.secondary').first();
+  if (await quoteBtn.count()) {
+    await quoteBtn.click().catch(() => {});
+    const r = await q;
+    if (r) console.log(`      checkout price check answered ${r.status()}: ${(await r.text()).slice(0, 160)}`);
+  }
+});
+await db?.end();
 
 console.log('\nAPI calls seen:'); for (const c of [...new Set(apiCalls)]) console.log('  ' + c);
 if (failed.length) { console.log('\nFailed requests:'); for (const f of failed) console.log('  ' + f); }

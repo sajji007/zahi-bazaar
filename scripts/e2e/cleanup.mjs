@@ -9,8 +9,13 @@ try {
       for (const t of ['sessions', 'security_events', 'notification_preferences', 'notifications', 'user_roles', 'carts', 'addresses'])
         await tx.savepoint((sp) => sp.unsafe(`DELETE FROM ${t} WHERE user_id = $1`, [id])).catch(() => {});
       await tx.savepoint((sp) => sp`DELETE FROM audit_logs WHERE actor_id = ${id}`).catch(() => {});
-      // the test shop this account added (pending, no orders or products)
+      // the test shop this account added (no orders)
       for (const { id: sid } of await tx`SELECT id FROM sellers WHERE owner_user_id = ${id}`) {
+        // its test items (no orders, no stock history) and their photos
+        await tx.savepoint((sp) => sp`DELETE FROM products WHERE seller_id = ${sid}`).catch((e) => console.log('items:', e.message));
+        for (const { storage_key: k } of await tx`SELECT storage_key FROM media_assets WHERE owner_seller_id = ${sid}`)
+          await tx.savepoint((sp) => sp`DELETE FROM media_blobs WHERE storage_key = ${k}`).catch(() => {});
+        await tx.savepoint((sp) => sp`DELETE FROM media_assets WHERE owner_seller_id = ${sid}`).catch((e) => console.log('photos:', e.message));
         for (const t of ['stores', 'seller_delivery_settings', 'seller_documents', 'user_roles'])
           await tx.savepoint((sp) => sp.unsafe(`DELETE FROM ${t} WHERE seller_id = $1`, [sid])).catch(() => {});
         await tx.savepoint((sp) => sp`DELETE FROM audit_logs WHERE seller_id = ${sid}`).catch(() => {});
