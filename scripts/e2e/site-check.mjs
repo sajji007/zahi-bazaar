@@ -14,7 +14,8 @@ const step = async (name, fn) => {
 };
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext();
+// A phone standing at a shop in Khairpur Tamewali (made-up point) for the shop-location buttons.
+const ctx = await browser.newContext({ geolocation: { latitude: 29.581234, longitude: 72.237654 }, permissions: ['geolocation'] });
 const page = await ctx.newPage();
 const failed = [];
 page.on('requestfailed', (r) => failed.push(`${r.method()} ${r.url()} ${r.failure()?.errorText}`));
@@ -72,6 +73,37 @@ await step('Signed-in page (My orders) loads', async () => {
   await page.goto(BASE + '/orders', { waitUntil: 'networkidle' });
   const text = await page.locator('main').innerText();
   if (/failed to fetch|log in to/i.test(text) && !/order/i.test(text)) throw new Error('orders page did not load: ' + text.slice(0, 120));
+});
+
+await step('Add a shop with its map location (Seller Center)', async () => {
+  await page.goto(BASE + '/seller', { waitUntil: 'networkidle' });
+  const form = page.locator('main form');
+  await form.waitFor({ timeout: 20000 });
+  const inputs = form.locator('input');
+  await inputs.nth(0).fill('E2E Test Shop');
+  await inputs.nth(1).fill('E2E check (auto removed)');
+  await inputs.nth(2).fill(PHONE);
+  await form.locator('select').selectOption({ label: 'Khairpur Tamewali' });
+  await inputs.nth(3).fill('Main Bazaar, Khairpur Tamewali (test)');
+  await form.getByRole('button', { name: /use my current location/i }).click();
+  await form.getByText(/29\.58123/).waitFor({ timeout: 10000 });
+  await inputs.last().fill('E2E Test Shop');
+  const resp = page.waitForResponse((r) => r.url().includes('/v1/seller/register'), { timeout: 20000 });
+  await form.getByRole('button', { name: /submit application/i }).click();
+  const r = await resp;
+  if (r.status() !== 201) throw new Error(`seller register answered ${r.status()}: ${(await r.text()).slice(0, 200)}`);
+  await page.getByText(/Shop on map/).first().waitFor({ timeout: 15000 });
+});
+
+await step('Move the shop location and see it saved', async () => {
+  await ctx.setGeolocation({ latitude: 29.6, longitude: 72.25 });
+  await page.getByRole('button', { name: /update location/i }).click();
+  await page.getByRole('button', { name: /use my current location/i }).click();
+  const resp = page.waitForResponse((r) => r.url().includes('/location') && r.request().method() === 'PUT', { timeout: 20000 });
+  await page.getByRole('button', { name: /save location/i }).click();
+  const r = await resp;
+  if (r.status() !== 200) throw new Error(`location save answered ${r.status()}`);
+  await page.getByText(/29\.60000, 72\.25000/).first().waitFor({ timeout: 15000 });
 });
 
 console.log('\nAPI calls seen:'); for (const c of [...new Set(apiCalls)]) console.log('  ' + c);
