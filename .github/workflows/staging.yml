@@ -244,7 +244,8 @@ jobs:
               [ "$(echo "$row" | jq -r .hostname)" = "$host" ] || continue
               svc=$(echo "$row" | jq -r .service)
               [ "$svc" = "$script" ] || { echo "::error::$host is attached to another Worker ($svc); not touching it"; exit 1; }
-              cf -X DELETE "$base/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains/$(echo "$row" | jq -r .id)" | jq -e .success >/dev/null
+              code=$(cf -o /dev/null -w '%{http_code}' -X DELETE "$base/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains/$(echo "$row" | jq -r .id)")
+              case "$code" in 2*) ;; *) echo "::error::Could not remove the old custom domain for $host (HTTP $code)"; exit 1;; esac
               echo "$host: removed the old custom domain"
             done
             # 2. Proxied placeholder record (AAAA 100::), created only if this name has no record.
@@ -269,7 +270,8 @@ jobs:
             [ "$(echo "$routes" | jq -r .success)" = true ] || { echo "::error::Routes: $(echo "$routes" | jq -c .errors)"; exit 1; }
             cur=$(echo "$routes" | jq -r --arg p "$host/*" '.result[] | select(.pattern==$p) | .script')
             if [ -z "$cur" ]; then
-              cf -X POST "$base/zones/$zid/workers/routes" --data "$(jq -nc --arg p "$host/*" --arg s "$script" '{pattern:$p,script:$s}')" | jq -e .success >/dev/null
+              res=$(cf -X POST "$base/zones/$zid/workers/routes" --data "$(jq -nc --arg p "$host/*" --arg s "$script" '{pattern:$p,script:$s}')")
+              [ "$(echo "$res" | jq -r .success)" = true ] || { echo "::error::Route for $host: $(echo "$res" | jq -c .errors)"; exit 1; }
               echo "$host: route created → $script"
             elif [ "$cur" = "$script" ]; then
               echo "$host: route already → $script"
