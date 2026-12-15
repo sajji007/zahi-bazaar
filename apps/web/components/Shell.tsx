@@ -7,67 +7,117 @@ import { api, getCity, isLoggedIn, setCity, setSession } from '@/lib/api';
 
 type City = { id: string; slug: string; name_en: string; name_ur: string; launch_state: string };
 
+export const CAT_ICON: Record<string, string> = {
+  grocery: '🛒', 'drinking-water': '💧', food: '🍲', mobiles: '📱', electronics: '💡', fashion: '👕', 'home-kitchen': '🍳',
+  'health-beauty': '🧴', 'baby-kids': '🧸', 'books-stationery': '📚',
+};
+type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null };
+
 function Header() {
   const { t, locale, setLocale } = useI18n();
   const router = useRouter();
   const [q, setQ] = useState('');
   const [cities, setCities] = useState<City[]>([]);
+  const [cats, setCats] = useState<Cat[]>([]);
   const [city, setCityState] = useState<string | null>(null);
   const [authed, setAuthed] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
   useEffect(() => {
     setCityState(getCity()); setAuthed(isLoggedIn());
+    const readCart = () => { try { setCartCount((JSON.parse(localStorage.getItem('zb_cart') ?? '[]') as { qty: number }[]).reduce((n, i) => n + (i.qty || 0), 0)); } catch { setCartCount(0); } };
+    readCart();
     const on = () => setAuthed(isLoggedIn());
-    window.addEventListener('zb-auth', on);
+    window.addEventListener('zb-auth', on); window.addEventListener('zb-cart', readCart); window.addEventListener('storage', readCart);
     api<{ cities: City[] }>('/cities').then((r) => setCities(r.cities)).catch(() => {});
-    return () => window.removeEventListener('zb-auth', on);
+    api<{ categories: Cat[] }>('/categories').then((r) => setCats(r.categories.filter((c) => !c.parent_id))).catch(() => {});
+    return () => { window.removeEventListener('zb-auth', on); window.removeEventListener('zb-cart', readCart); window.removeEventListener('storage', readCart); };
   }, []);
+  const ur = locale === 'ur';
   return (
     <header className="header">
-      <div className="container row">
+      <div className="topbar">
+        <div className="container row between">
+          <span>{ur ? 'مقامی خریدیں، پاکستانی خریدیں · کیش آن ڈیلیوری' : 'Shop Local. Shop Pakistan. · Cash on Delivery'}</span>
+          <span className="nav">
+            <Link href="/seller">{ur ? 'دکان کھولیں' : 'Sell on Zahi Bazaar'}</Link>
+            <Link href="/rider">{t('rider')}</Link>
+            <button className="linkbtn" onClick={() => setLocale(ur ? 'en' : 'ur')}>{ur ? 'English' : 'اردو'}</button>
+          </span>
+        </div>
+      </div>
+      <div className="container row mainbar">
         <Link href="/" className="brand" aria-label="Zahi Bazaar home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/brand/logo-header.png" alt="Zahi Bazaar logo" />
-          <span>ZAHI BAZAAR<small>{t('tagline')}</small></span>
+          <span>ZAHI BAZAAR<small>{ur ? 'زاہی بازار' : 'A Product of Zahi Tech'}</small></span>
         </Link>
-        <form className="search" onSubmit={(e) => { e.preventDefault(); router.push(`/search?q=${encodeURIComponent(q)}`); }}>
+        <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); router.push(`/search?q=${encodeURIComponent(q)}`); }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} aria-label={t('search')} />
-          <button className="btn" type="submit">⌕</button>
+          <button className="btn" type="submit" aria-label={t('search')}>{ur ? 'تلاش' : 'Search'}</button>
         </form>
-        <nav className="nav">
-          <select aria-label={t('chooseCity')} value={city ?? ''} style={{ width: 'auto', padding: '6px' }}
-            onChange={(e) => { setCity(e.target.value, cities.find((c) => c.slug === e.target.value)?.id); setCityState(e.target.value); window.location.reload(); }}>
-            <option value="" disabled>{t('chooseCity')}</option>
-            {cities.map((c) => <option key={c.id} value={c.slug}>{locale === 'ur' ? c.name_ur : c.name_en}{c.launch_state === 'coming_soon' ? ` (${t('comingSoon')})` : ''}</option>)}
-          </select>
-          <Link href="/cart">{t('cart')}</Link>
+        <nav className="nav icons">
+          <label className="citysel">
+            <span aria-hidden>📍</span>
+            <select aria-label={t('chooseCity')} value={city ?? ''}
+              onChange={(e) => { setCity(e.target.value, cities.find((c) => c.slug === e.target.value)?.id); setCityState(e.target.value); window.location.reload(); }}>
+              <option value="" disabled>{t('chooseCity')}</option>
+              {cities.map((c) => <option key={c.id} value={c.slug}>{ur ? c.name_ur : c.name_en}{c.launch_state === 'coming_soon' ? ` (${t('comingSoon')})` : ''}</option>)}
+            </select>
+          </label>
           {authed ? <>
-            <Link href="/orders">{t('orders')}</Link>
+            <Link href="/orders">📦 <span>{t('orders')}</span></Link>
             <a href="#" onClick={(e) => { e.preventDefault(); api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/'); }); }}>{t('logout')}</a>
-          </> : <Link href="/login">{t('login')}</Link>}
-          <button className="btn ghost" style={{ color: '#fff', padding: '6px 10px' }} onClick={() => setLocale(locale === 'ur' ? 'en' : 'ur')}>
-            {locale === 'ur' ? 'English' : 'اردو'}
-          </button>
+          </> : <Link href="/login">👤 <span>{t('login')}</span></Link>}
+          <Link href="/cart" className="cartlink">🛍️ <span>{t('cart')}</span>{cartCount > 0 && <b className="count">{cartCount}</b>}</Link>
         </nav>
       </div>
+      {cats.length > 0 && (
+        <div className="catbar">
+          <div className="container">
+            {cats.map((c) => <Link key={c.id} href={`/search?category=${c.slug}`}>{CAT_ICON[c.slug] ?? '🏷️'} {ur ? c.name_ur ?? c.name_en : c.name_en}</Link>)}
+          </div>
+        </div>
+      )}
     </header>
   );
 }
 
 function Footer() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const ur = locale === 'ur';
   return (
     <footer className="footer">
-      <div className="container row between">
-        <div><b>ZAHI BAZAAR</b> · زاہی بازار<br />{t('product')}</div>
-        <div className="nav">
+      <div className="container fgrid">
+        <div>
+          <div className="brand">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo-header.png" alt="" />
+            <span>ZAHI BAZAAR<small>زاہی بازار</small></span>
+          </div>
+          <p>{ur ? 'اپنے شہر کی دکانوں سے خریدیں، کیش آن ڈیلیوری کے ساتھ۔' : 'Shop from the shops of your own city, with cash on delivery.'}</p>
+          <p><b>Shop Local. Shop Pakistan.</b></p>
+        </div>
+        <div>
+          <h4>{ur ? 'خریدار' : 'Shopping'}</h4>
+          <Link href="/search">{ur ? 'تمام مصنوعات' : 'All products'}</Link>
+          <Link href="/store/official">{t('officialStore')}</Link>
+          <Link href="/orders">{t('orders')}</Link>
+          <Link href="/cart">{t('cart')}</Link>
+        </div>
+        <div>
+          <h4>{ur ? 'کاروبار' : 'Business'}</h4>
           <Link href="/seller">{t('seller')}</Link>
-          <Link href="/legal/terms">Terms</Link>
-          <Link href="/legal/privacy">Privacy</Link>
-          <Link href="/legal/returns">Returns</Link>
           <Link href="/rider">{t('rider')}</Link>
           <Link href="/admin">{t('admin')}</Link>
         </div>
+        <div>
+          <h4>{ur ? 'معلومات' : 'Help & policies'}</h4>
+          <Link href="/legal/terms">{ur ? 'شرائط' : 'Terms'}</Link>
+          <Link href="/legal/privacy">{ur ? 'رازداری' : 'Privacy'}</Link>
+          <Link href="/legal/returns">{ur ? 'واپسی کی پالیسی' : 'Returns'}</Link>
+        </div>
       </div>
+      <div className="container fbottom">© {new Date().getFullYear()} Zahi Bazaar · {t('product')}</div>
     </footer>
   );
 }

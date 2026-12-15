@@ -31,8 +31,14 @@ export default function ProductPage() {
   return (
     <div className="two">
       <div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={mediaUrl(data.media[0]?.storage_key)} alt={p.title_en} style={{ borderRadius: 12, background: '#fff', width: '100%' }} />
+        {data.media.length
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={mediaUrl(data.media[0]?.storage_key)} alt={p.title_en} style={{ borderRadius: 12, background: '#fff', width: '100%' }} />
+          : <div className="noimgbig">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/zahi-bazaar-logo-transparent.png" alt="" />
+              <span>{locale === 'ur' ? 'تصویر جلد آ رہی ہے' : 'Photo coming soon'}</span>
+            </div>}
         <div className="row" style={{ marginTop: 8 }}>
           {data.media.slice(1, 6).map((m) => (
             // eslint-disable-next-line @next/next/no-img-element

@@ -10,7 +10,7 @@ function Results() {
   const q = sp.get('q') ?? '';
   const [mode, setMode] = useState('all');
   const [sort, setSort] = useState(q ? 'relevance' : 'popular');
-  const [cat, setCat] = useState('');
+  const [cat, setCat] = useState(sp.get('category') ?? '');
   const cats = useApi<{ categories: { id: string; slug: string; name_en: string; parent_id: string | null }[] }>('/categories');
   const { data, error, loading } = useApi<{ items: Card[] }>(`/search?q=${encodeURIComponent(q)}&mode=${mode}&sort=${sort}${cat ? `&category=${cat}` : ''}`);
   return (

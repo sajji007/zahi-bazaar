@@ -46,14 +46,21 @@ export type Card = { id: string; slug: string; title_en: string; title_ur?: stri
 
 export function ProductCard({ p }: { p: Card }) {
   const { locale } = useI18n();
+  const off = Number(p.list_price) > Number(p.price) ? Math.round((1 - Number(p.price) / Number(p.list_price)) * 100) : 0;
   return (
     <Link href={`/p/${p.slug}`} className="pcard">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={mediaUrl(p.image_key)} alt={p.title_en} loading="lazy" />
+      <div className="pimg">
+        {p.image_key
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={mediaUrl(p.image_key)} alt={p.title_en} loading="lazy" />
+          // eslint-disable-next-line @next/next/no-img-element
+          : <img className="noimg" src="/brand/zahi-bazaar-logo-transparent.png" alt="" loading="lazy" />}
+        {off > 0 && <span className="off">-{off}%</span>}
+      </div>
       <div className="b">
-        <div>{pick(locale, p.title_en, p.title_ur)}</div>
-        <div className="price">{rs(p.price)} {Number(p.list_price) > Number(p.price) && <span className="strike">{rs(p.list_price)}</span>}</div>
-        <div className="muted">{p.store_name}{p.is_local ? ' · Local' : ''}</div>
+        <div className="title">{pick(locale, p.title_en, p.title_ur)}</div>
+        <div className="price">{rs(p.price)} {off > 0 && <span className="strike">{rs(p.list_price)}</span>}</div>
+        <div className="muted">{p.store_name}{p.is_local ? (locale === 'ur' ? ' · مقامی' : ' · Local') : ''}</div>
       </div>
     </Link>
   );
