@@ -2,7 +2,9 @@
 # Runs ONLY when started by hand (Actions → "Staging (test site)" → Run workflow). Nothing here buys anything.
 #
 # Repository secrets the owner adds (Settings → Secrets and variables → Actions):
-#   STAGING_DATABASE_URL    Supabase "Session pooler" connection string (with the database password)
+#   STAGING_DATABASE_URL    Supabase "Session pooler" connection string (with the database password), OR instead:
+#     variable STAGING_DB_URL (the same string without the password, it may keep "[YOUR-PASSWORD]")
+#     + secret STAGING_DB_PASSWORD (the database password the owner chose in Supabase)
 #   CLOUDFLARE_API_TOKEN    Cloudflare API token: "Edit Cloudflare Workers" template + Account / Hyperdrive / Edit
 #   STAGING_ADMIN_PASSWORD  password for the first Super Admin login on the test site (12+ characters)
 #   STAGING_DEMO_PASSWORD   one password for all demo shop and demo customer accounts (10+ characters)
@@ -51,6 +53,20 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
 
+      - name: Database address (from the secret, or the variable + the password secret)
+        if: env.DATABASE_URL == ''
+        env:
+          DB_URL: ${{ vars.STAGING_DB_URL }}
+          DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+        run: |
+          [ -n "$DB_URL" ] && [ -n "$DB_PASSWORD" ] || exit 0
+          url=$(node -e '
+            const u = new URL(process.env.DB_URL.replace("[YOUR-PASSWORD]", "x"));
+            u.password = encodeURIComponent(process.env.DB_PASSWORD);
+            process.stdout.write(u.toString());')
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+
       - name: Check that the secrets are set
         env:
           ADMIN_PASSWORD: ${{ secrets.STAGING_ADMIN_PASSWORD }}
@@ -59,7 +75,7 @@ jobs:
           WANT_DEMO: ${{ inputs.demo_data }}
         run: |
           missing=0
-          [ -n "$DATABASE_URL" ] || { echo "::error::Secret STAGING_DATABASE_URL is missing"; missing=1; }
+          [ -n "$DATABASE_URL" ] || { echo "::error::Database address missing: add secret STAGING_DATABASE_URL, or variable STAGING_DB_URL + secret STAGING_DB_PASSWORD"; missing=1; }
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Secret CLOUDFLARE_API_TOKEN is missing"; missing=1; }
           if [ "$WANT_ADMIN" = true ] && [ -z "$ADMIN_PASSWORD" ]; then echo "::error::Secret STAGING_ADMIN_PASSWORD is missing"; missing=1; fi
           if [ "$WANT_DEMO" = true ] && [ -z "$DEMO_PASSWORD" ]; then echo "::error::Secret STAGING_DEMO_PASSWORD is missing"; missing=1; fi
