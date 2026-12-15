@@ -28,6 +28,14 @@ on:
         description: Keep photos in Cloudflare R2 (tick only after a payment method is added in Cloudflare; until then photos stay in the database, free)
         type: boolean
         default: false
+      web_domain:
+        description: Own address for the website, e.g. bazaar.zahi.pk (its zone must be in this Cloudflare account; empty = only workers.dev)
+        required: false
+        default: ''
+      api_domain:
+        description: Own address for the API, e.g. bazaar-api.zahi.pk (one level under the zone, so the free certificate covers it)
+        required: false
+        default: ''
 concurrency: staging
 permissions:
   contents: read
@@ -89,6 +97,8 @@ jobs:
         id: cf
         env:
           ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WEB_DOMAIN: ${{ inputs.web_domain }}
+          API_DOMAIN: ${{ inputs.api_domain }}
         run: |
           api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1"; }
           if [ -z "$ACCOUNT_ID" ]; then
@@ -101,8 +111,16 @@ jobs:
           sub=$(api "/accounts/$ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
           [ -n "$sub" ] || { echo "::error::This Cloudflare account has no workers.dev subdomain yet. Open Workers & Pages once in the dashboard to create it."; exit 1; }
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
-          echo "api_url=https://zahi-bazaar-api-staging.$sub.workers.dev" >> "$GITHUB_OUTPUT"
-          echo "web_url=https://zahi-bazaar-web-staging.$sub.workers.dev" >> "$GITHUB_OUTPUT"
+          api_dev="https://zahi-bazaar-api-staging.$sub.workers.dev"
+          web_dev="https://zahi-bazaar-web-staging.$sub.workers.dev"
+          for d in "$WEB_DOMAIN" "$API_DOMAIN"; do
+            [ -z "$d" ] || echo "$d" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$' || { echo "::error::Not a valid domain name: $d"; exit 1; }
+          done
+          echo "api_dev=$api_dev" >> "$GITHUB_OUTPUT"
+          echo "web_dev=$web_dev" >> "$GITHUB_OUTPUT"
+          # Public addresses: the own domain when given, else workers.dev.
+          if [ -n "$API_DOMAIN" ]; then echo "api_url=https://$API_DOMAIN"; else echo "api_url=$api_dev"; fi >> "$GITHUB_OUTPUT"
+          if [ -n "$WEB_DOMAIN" ]; then echo "web_url=https://$WEB_DOMAIN"; else echo "web_url=$web_dev"; fi >> "$GITHUB_OUTPUT"
 
       - name: Database tables (migrations)
         run: pnpm --filter ./apps/api migrate
@@ -148,6 +166,8 @@ jobs:
         env:
           HYPERDRIVE_ID: ${{ steps.hd.outputs.id }}
           WEB_URL: ${{ steps.cf.outputs.web_url }}
+          WEB_DEV: ${{ steps.cf.outputs.web_dev }}
+          API_DOMAIN: ${{ inputs.api_domain }}
           USE_R2: ${{ inputs.use_r2 }}
         run: |
           sed -i "s/REPLACE_WITH_STAGING_HYPERDRIVE_ID/$HYPERDRIVE_ID/" wrangler.toml
@@ -163,14 +183,17 @@ jobs:
           else
             echo "Photos: kept in the database (free). Switch on R2 later for more space."
           fi
-          npx wrangler deploy --env staging --var "CORS_ORIGINS:$WEB_URL" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS"
+          origins="$WEB_DEV"; [ "$WEB_URL" = "$WEB_DEV" ] || origins="$WEB_URL,$WEB_DEV"
+          domain=(); [ -z "$API_DOMAIN" ] || domain=(--domain "$API_DOMAIN")
+          npx wrangler deploy --env staging "${domain[@]}" --var "CORS_ORIGINS:$origins" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS" \
+            || { [ -z "$API_DOMAIN" ] || echo "::error::If the message above is about the domain: the Cloudflare token needs Zone → Workers Routes → Edit for that zone, and the name must not already have a DNS record."; exit 1; }
           have=$(npx wrangler secret list --env staging 2>/dev/null | jq -r '.[].name' || true)
           if ! echo "$have" | grep -qx JWT_SECRET; then openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put JWT_SECRET --env staging; fi
           if ! echo "$have" | grep -qx DATA_ENCRYPTION_KEY; then openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' | npx wrangler secret put DATA_ENCRYPTION_KEY --env staging; fi
 
       - name: Check the API answers
         env:
-          API_URL: ${{ steps.cf.outputs.api_url }}
+          API_URL: ${{ steps.cf.outputs.api_dev }}
         run: |
           for i in $(seq 1 20); do
             if curl -sf "$API_URL/health" && curl -sf "$API_URL/v1/cities" | jq -e '.cities | length > 0' >/dev/null; then echo; echo "API OK"; exit 0; fi
@@ -182,13 +205,16 @@ jobs:
         working-directory: apps/web
         env:
           NEXT_PUBLIC_API_URL: ${{ steps.cf.outputs.api_url }}
+          NEXT_PUBLIC_SITE_URL: ${{ steps.cf.outputs.web_url }}
+          WEB_DOMAIN: ${{ inputs.web_domain }}
         run: |
           npx opennextjs-cloudflare build
-          npx wrangler deploy --env staging
+          domain=(); [ -z "$WEB_DOMAIN" ] || domain=(--domain "$WEB_DOMAIN")
+          npx wrangler deploy --env staging "${domain[@]}"
 
       - name: Check the website answers
         env:
-          WEB_URL: ${{ steps.cf.outputs.web_url }}
+          WEB_URL: ${{ steps.cf.outputs.web_dev }}
         run: |
           for i in $(seq 1 20); do
             ok=1
@@ -199,16 +225,36 @@ jobs:
           done
           echo "::error::The website did not answer at $WEB_URL"; exit 1
 
+      - name: Check the own domains (new certificates can take a few minutes)
+        if: inputs.web_domain != '' || inputs.api_domain != ''
+        env:
+          API_DOMAIN: ${{ inputs.api_domain }}
+          WEB_DOMAIN: ${{ inputs.web_domain }}
+        run: |
+          ok=0
+          for i in $(seq 1 30); do
+            a=1; w=1
+            [ -z "$API_DOMAIN" ] || curl -sf "https://$API_DOMAIN/health" >/dev/null || a=0
+            [ -z "$WEB_DOMAIN" ] || [ "$(curl -s -o /dev/null -w '%{http_code}' "https://$WEB_DOMAIN/")" = 200 ] || w=0
+            echo "try $i: api=$a web=$w"
+            [ $a = 1 ] && [ $w = 1 ] && { ok=1; break; }
+            sleep 10
+          done
+          [ $ok = 1 ] && echo "Own domains OK" || echo "::warning::The own domains did not answer yet (the certificate may still be on its way). Try again in a few minutes."
+
       - name: Summary
         env:
           API_URL: ${{ steps.cf.outputs.api_url }}
           WEB_URL: ${{ steps.cf.outputs.web_url }}
+          API_DEV: ${{ steps.cf.outputs.api_dev }}
+          WEB_DEV: ${{ steps.cf.outputs.web_dev }}
         run: |
           {
             echo "## Zahi Bazaar test site"
             echo "- Website: $WEB_URL"
             echo "- Admin: $WEB_URL/admin"
             echo "- API: $API_URL"
+            [ "$WEB_URL" = "$WEB_DEV" ] || echo "- Also on: $WEB_DEV (website), $API_DEV (API)"
             echo "- Demo customers: 03000000001, 03000000002"
             echo "- Demo shop owners: 03000000011 (Kiryana), 03000000012 (Mobile), 03000000013 (Fashion), 03000000014 (Home)"
             echo "- Demo password: the STAGING_DEMO_PASSWORD secret you set"
