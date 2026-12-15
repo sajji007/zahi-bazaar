@@ -3,7 +3,7 @@
 //   ACTION=reset-admin   sets the Super Admin's password to the STAGING_ADMIN_PASSWORD secret, clears the failed-login lock
 //                        and logs out its sessions. RESET_MFA=true also removes its authenticator link (set up again at next login).
 //   ACTION=refresh       removes every NON-staff account (customers, sellers, riders) with its shop, items and photos.
-//                        Staff accounts (Super Admin etc.) and their Official Store stay. Stops without removing anything
+//                        Staff accounts (Super Admin etc.) and the system account of the Official Store stay. Stops without removing anything
 //                        if any order exists, because orders are kept as records.
 // Passwords are read from the environment only and never printed.
 import { createSql } from './client';
@@ -19,8 +19,10 @@ configurePasswordHashing(process.env.APP_ENV ?? 'production', process.env.PASSWO
 const maskPhone = (p?: string | null) => (p ? `${p.slice(0, 3)}*******${p.slice(-3)}` : '');
 const maskEmail = (e?: string | null) => { if (!e) return ''; const [a, d] = e.split('@'); return `${a.slice(0, 2)}***@${d}`; };
 
+// Staff accounts, plus the platform's own system account that owns the Official Store: these always stay.
 async function staffIds(): Promise<Set<string>> {
-  const rows = await sql`SELECT DISTINCT user_id FROM user_roles WHERE role_code <> ALL(${NON_STAFF})`;
+  const rows = await sql`SELECT DISTINCT user_id FROM user_roles WHERE role_code <> ALL(${NON_STAFF})
+    UNION SELECT s.owner_user_id FROM sellers s JOIN stores st ON st.seller_id = s.id WHERE st.is_official`;
   return new Set(rows.map((r) => r.user_id as string));
 }
 
@@ -32,11 +34,12 @@ async function list() {
   const [orders] = await sql`SELECT count(*)::int AS n FROM orders`;
   const [products] = await sql`SELECT count(*)::int AS n FROM products`;
   console.log(`Accounts: ${users.length}   Orders: ${orders.n}   Items: ${products.n}`);
+  const keep = await staffIds();
   for (const u of users) {
     const roles = (u.roles as string[]).join(', ') || 'customer';
-    const staff = (u.roles as string[]).some((r) => !NON_STAFF.includes(r));
+    const staff = keep.has(u.id as string);
     const shop = shops.filter((s) => s.owner_user_id === u.id).map((s) => `shop "${s.store ?? s.business_name}" (${s.status})`).join('; ');
-    console.log(`- ${staff ? 'STAFF (stays)' : 'non-staff'} | ${roles} | ${u.full_name} | ${maskPhone(u.phone as string)} ${maskEmail(u.email as string)} | made ${(u.created_at as Date).toISOString().slice(0, 16)} | authenticator ${u.mfa_enabled ? 'linked' : 'not linked'}${u.locked_until ? ' | locked' : ''}${shop ? ' | ' + shop : ''}`);
+    console.log(`- ${staff ? 'STAYS (staff/system)' : 'non-staff'} | ${roles} | ${u.full_name} | ${maskPhone(u.phone as string)} ${maskEmail(u.email as string)} | made ${(u.created_at as Date).toISOString().slice(0, 16)} | authenticator ${u.mfa_enabled ? 'linked' : 'not linked'}${u.locked_until ? ' | locked' : ''}${shop ? ' | ' + shop : ''}`);
   }
 }
 
