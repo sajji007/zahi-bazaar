@@ -5,6 +5,11 @@ import { api, isLoggedIn, rs } from '@/lib/api';
 import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
 
+const TAB_LABEL: Record<string, string> = { dashboard: 'Dashboard', products: 'Products', orders: 'Orders', documents: 'Documents' };
+const DASH_LABEL: Record<string, string> = {
+  new_orders: 'New orders', in_progress: 'In progress', delivered_30d: 'Delivered (30 days)', sales_30d: 'Sales (30 days)',
+  payable: 'Owed to you', commissionReceivable: 'Commission due', net: 'Balance',
+};
 type Mine = { id: string; business_name: string; status: string; city_id: string; new_orders_restricted: boolean; restriction_reason: string | null; rejection_reason: string | null };
 const NEXT: Record<string, string[]> = {
   pending: ['confirmed', 'cancelled'], confirmed: ['preparing', 'cancelled'], preparing: ['ready_for_pickup', 'assigned_for_delivery', 'shipped'],
@@ -124,11 +129,11 @@ export default function SellerCenter() {
         {mine.data.sellers.length > 1 && <select style={{ width: 'auto' }} value={seller.id} onChange={(e) => setSel(e.target.value)}>{mine.data.sellers.map((s) => <option key={s.id} value={s.id}>{s.business_name}</option>)}</select>}</div>
       {seller.status !== 'approved' && <div className="alert info">Status: <b>{seller.status.replaceAll('_', ' ')}</b>. {seller.rejection_reason ?? 'Upload your CNIC (front and back) below. Our team will review your application.'}</div>}
       {seller.new_orders_restricted && <div className="alert err">New orders are paused: {seller.restriction_reason}</div>}
-      <div className="tabs">{['dashboard', 'products', 'orders', 'documents'].map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
+      <div className="tabs">{['dashboard', 'products', 'orders', 'documents'].map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>)}</div>
       {tab === 'dashboard' && (dash.data ? <div className="kpi">
-        {Object.entries(dash.data.counts ?? {}).map(([k, v]) => <div key={k} className="card">{k.replaceAll('_', ' ')}<b>{v}</b></div>)}
+        {Object.entries(dash.data.counts ?? {}).map(([k, v]) => <div key={k} className="card">{DASH_LABEL[k] ?? k.replaceAll('_', ' ')}<b>{k === 'sales_30d' ? rs(Number(v)) : v}</b></div>)}
         <div className="card">Low stock items<b>{dash.data.lowStock}</b></div>
-        {Object.entries(dash.data.balances ?? {}).map(([k, v]) => <div key={k} className="card">{k.replaceAll('_', ' ')}<b>{rs(v)}</b></div>)}
+        {Object.entries(dash.data.balances ?? {}).map(([k, v]) => <div key={k} className="card">{DASH_LABEL[k] ?? k.replaceAll('_', ' ')}<b>{rs(v)}</b></div>)}
       </div> : <p className="muted">The dashboard opens after approval.</p>)}
       {tab === 'products' && <Products sellerId={seller.id} />}
       {tab === 'orders' && <Orders sellerId={seller.id} />}

@@ -187,3 +187,29 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--z
 .noimgbig { aspect-ratio: 1; border-radius: 16px; background: linear-gradient(135deg, #f5f8ff, #e9eef7); display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 10px; color: var(--zb-muted); border: 1px solid var(--zb-border); }
 .noimgbig img { width: 40%; opacity: .45; }
+
+/* ------------------------------------------------------------------ design v2.1: mobile header and product rails */
+.header .container.row { padding-left: 16px; padding-right: 16px; }
+.cats { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+@media (max-width: 860px) {
+  .citysel select { max-width: 150px; }
+  .nav.icons { gap: 10px; }
+}
+@media (max-width: 640px) {
+  /* Homepage rows scroll sideways on phones, like other shopping apps, instead of one very long page. */
+  .grid.rail, .cats.rail { display: grid; grid-auto-flow: column; grid-template-columns: none; overflow-x: auto;
+    scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; margin: 0 -16px; padding-inline: 16px; }
+  .grid.rail::-webkit-scrollbar, .cats.rail::-webkit-scrollbar { display: none; }
+  .grid.rail { grid-auto-columns: 42%; gap: 10px; }
+  .cats.rail { grid-auto-columns: 92px; gap: 10px; }
+  .grid.rail > *, .cats.rail > * { scroll-snap-align: start; }
+  .cat { padding: 10px 6px; font-size: 12px; }
+  .cat .ico { width: 46px; height: 46px; font-size: 22px; }
+  .trust > div { padding: 10px; grid-template-columns: 30px 1fr; }
+  .trust span { font-size: 22px; }
+  .trust b { font-size: 13px; }
+  .trust small { font-size: 11px; }
+  .header .mainbar { padding: 8px 0 10px; }
+  .brand img { width: 38px; height: 38px; }
+  .brand small { display: none; }
+}

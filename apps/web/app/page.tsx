@@ -66,7 +66,7 @@ function Categories({ ur }: { ur: boolean }) {
   return (
     <section className="section">
       <h2>{ur ? 'کیٹیگریز' : 'Shop by category'}</h2>
-      <div className="cats">
+      <div className="cats rail">
         {top.map((c) => (
           <Link key={c.id} href={`/search?category=${c.slug}`} className="cat">
             <span className="ico">{CAT_ICON[c.slug] ?? '🏷️'}</span>
@@ -85,11 +85,13 @@ function Trust({ ur }: { ur: boolean }) {
   return <section className="trust">{items.map(([i, h, d]) => <div key={h}><span>{i}</span><b>{h}</b><small>{d}</small></div>)}</section>;
 }
 
-function Showcase({ source, limit }: { source?: string; limit?: number }) {
+/** A homepage product row. Hidden when it has nothing to show, so the page never shows empty sections. */
+function Showcase({ title, source, limit, onSale }: { title: string; source?: string; limit?: number; onSale?: boolean }) {
   const mode = source === 'local' ? 'local' : source === 'nationwide' ? 'nationwide' : 'all';
   const sort = source === 'new_arrivals' ? 'newest' : 'popular';
-  const { data } = useApi<{ items: Card[] }>(`/search?mode=${mode}&sort=${sort}&limit=${limit ?? 12}`);
-  return <Grid items={data?.items ?? []} />;
+  const { data } = useApi<{ items: Card[] }>(`/search?mode=${mode}&sort=${sort}&limit=${limit ?? 12}${onSale ? '&onSale=1' : ''}`);
+  if (!data?.items?.length) return null;
+  return <section className="section"><h2>{title}</h2><Grid items={data.items} rail /></section>;
 }
 
 export default function HomePage() {
@@ -153,7 +155,7 @@ export default function HomePage() {
           );
         }
         if (s.template === 'product_showcase' || s.template === 'flash_sale' || s.template === 'free_delivery') {
-          return <section key={s.id} className="section"><h2>{title}</h2><Showcase source={s.source} limit={s.limit} /></section>;
+          return <Showcase key={s.id} title={title} source={s.source} limit={s.limit} onSale={s.template === 'flash_sale'} />;
         }
         if (s.template === 'promo_block' || s.template === 'custom_html_free_text') {
           return <section key={s.id} className="section card"><h2>{title}</h2><p>{pick(locale, s.textEn, s.textUr)}</p></section>;
@@ -161,7 +163,7 @@ export default function HomePage() {
         return null;
       })}
       {!home.sections.some((s) => s.template === 'product_showcase') && (
-        <section className="section"><h2>{locale === 'ur' ? 'مقبول مصنوعات' : 'Popular products'}</h2><Showcase /></section>
+        <Showcase title={locale === 'ur' ? 'مقبول مصنوعات' : 'Popular products'} />
       )}
     </div>
   );

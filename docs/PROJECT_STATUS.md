@@ -23,6 +23,15 @@ not executed end-to-end here (reason given). **Pending** = not built yet, or wai
 | Backups | `scripts/backup.sh` (pg_dump, AES-256 encryption, SHA-256, off-site copy verified) and `scripts/restore-test.sh` (restore into scratch DB, table count, ledger balance, migration count) | Real runs: backup OK, restore test PASSED, tampered file and wrong key correctly FAILED |
 | Branding assets | Approved ZB cart logo kept as master; favicons, PWA icons, Play Store 512 icon, adaptive launcher icons (with safe-zone padding, round/square/squircle masks previewed), monochrome icon, Android 12+ splash | Files in `brand/generated`, `apps/web/public/brand`, `apps/mobile/android/app/src/main/res` |
 
+## Added 2026-12-15
+| Area | What exists | Evidence |
+|---|---|---|
+| Demo data | `pnpm --filter ./apps/api seed-demo`: KPT soft launch, 5 areas, 4 demo shops, 20 products (incl. 2 Official Store), 2 demo customers with addresses, 3 orders; idempotent; refused in production | run locally on a fresh DB |
+| Staging workflow | `.github/workflows/staging.yml` (manual only): migrations, first admin, demo data, Hyperdrive, API + website Workers on free `workers.dev`, demo APK and Windows app pointed at staging | YAML checked; not run (needs owner secrets) |
+| App offline message | Android app shows a bilingual "could not reach the server" card with Try again instead of a raw exception | Flutter test on CI |
+| Windows admin app | `apps/desktop` Electron app (installer + portable exe), server address setting, opens Super Admin / Settings / Seller Center, offline page, same-origin navigation only | built on windows-latest, self-test passed |
+| Website design v2 | New header (top bar, search, city, cart), category bar, hero, category tiles, trust strip, store cards, product cards with placeholders, footer | `tsc` clean; CI screenshots job `web-preview` |
+
 ## Built, unverified
 | Area | Status | Why unverified |
 |---|---|---|
@@ -37,7 +46,9 @@ not executed end-to-end here (reason given). **Pending** = not built yet, or wai
 - First Super Admin is created with `pnpm --filter ./apps/api create-super-admin` (tested on a fresh database: creates once, refuses a second time).
 
 ## Pending / needs the owner
-- Approval to push to a private GitHub repo, and to create Cloudflare Workers, R2 buckets, Hyperdrive and a Supabase project (see COST_ESTIMATE.md).
+- Staging on free plans: the owner adds four GitHub secrets (Supabase Session pooler URL, Cloudflare API token, admin and
+  demo passwords) and gives the go-ahead to run "Staging (test site)" (see STAGING_SETUP.md). R2 (image uploads) needs a
+  payment method on Cloudflare, so it stays off until he decides.
 - Credentials: Supabase connection string, Cloudflare account, R2 keys, SMS/OTP provider, Firebase (FCM), courier API accounts, payment gateways (later), Play Console account and upload keystore.
 - Lawyer review of legal templates (terms, privacy, seller agreement, returns) before launch.
 - Not built yet: push notifications delivery (FCM), SMS sending, courier API integrations, online payments, live GPS, chat, referral/loyalty, sponsored products, seller and rider native apps (rider uses the web page), automated email. Feature flags for these exist and stay OFF.

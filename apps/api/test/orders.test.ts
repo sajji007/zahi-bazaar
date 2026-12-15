@@ -20,6 +20,15 @@ describe('Catalog and city rules', () => {
     expect(r.status).toBe(200);
     const search = await h.call('GET', `/v1/search?q=charger&city=${h.ids.kpt}`);
     expect(search.status).toBe(200);
+    // The Flash Sale filter only returns products whose price is below the list price.
+    await h.sql`UPDATE product_variants SET sale_price = price - 100 WHERE id = ${s.variantId}`;
+    const sale = await h.call('GET', `/v1/search?onSale=1&city=${h.ids.kpt}`);
+    expect(sale.status).toBe(200);
+    expect(sale.json.items.length).toBeGreaterThan(0);
+    for (const it of sale.json.items) expect(Number(it.price)).toBeLessThan(Number(it.list_price));
+    await h.sql`UPDATE product_variants SET sale_price = NULL WHERE id = ${s.variantId}`;
+    const none = await h.call('GET', `/v1/search?onSale=1&city=${h.ids.kpt}`);
+    expect(none.json.items.find((it: { slug: string }) => it.slug === s.productSlug)).toBeUndefined();
   });
   it('checkout stays closed while the pilot city is not open for orders', async () => {
     const s = await sellerWithProduct(h, admin);

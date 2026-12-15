@@ -66,10 +66,10 @@ export function ProductCard({ p }: { p: Card }) {
   );
 }
 
-export function Grid({ items }: { items: Card[] }) {
+export function Grid({ items, rail }: { items: Card[]; rail?: boolean }) {
   const { t } = useI18n();
   if (!items.length) return <p className="muted">{t('empty')}</p>;
-  return <div className="grid">{items.map((p) => <ProductCard key={p.id} p={p} />)}</div>;
+  return <div className={rail ? 'grid rail' : 'grid'}>{items.map((p) => <ProductCard key={p.id} p={p} />)}</div>;
 }
 
 export function Json({ v }: { v: unknown }) { return <pre className="json">{JSON.stringify(v, null, 2)}</pre>; }

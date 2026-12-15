@@ -1,9 +1,15 @@
 # Known Limitations
 
-- **Not deployed.** Code is in the private GitHub repo only. Runs only locally. Cloudflare, Supabase, R2 and the domain need owner credentials and approval.
+- **Not deployed.** Code is in the private GitHub repo only. A free-plan staging workflow is ready (docs/STAGING_SETUP.md)
+  but has not run: it needs the owner's Supabase and Cloudflare secrets and his go-ahead. The domain comes later.
+- **Demo APK before staging:** the APK built by CI points at `api.bazaar.zahi.pk`, which does not exist yet, so it shows a
+  "could not reach the server" message with a Try again button. The staging workflow builds a demo APK pointed at the test API.
+- **Staging uses 10,000 PBKDF2 rounds** for new passwords (Workers free plan CPU limit). Production is fixed at 100,000.
+- **Windows admin app** is an unsigned Electron shell that opens the website's admin pages; SmartScreen warns until a
+  code-signing certificate is bought.
 - **Android app** builds on GitHub CI (debug APK) but has not been run on a phone yet; release signing needs the owner's keystore. Seller and
   rider use the website (rider page is a mobile web page, not a separate native app).
-- **UI not browser-tested.** Website builds and serves; click-through testing still to do.
+- **UI:** CI takes website screenshots with demo data (job `web-preview`); full click-through testing on real devices still to do.
 - **OTP/SMS:** provider is configurable; only a development console provider exists. Real OTP must not be simulated in
   production, so phone OTP stays off until a provider is approved.
 - **Push notifications (FCM)** not wired to a Firebase project. In-app notification records exist.

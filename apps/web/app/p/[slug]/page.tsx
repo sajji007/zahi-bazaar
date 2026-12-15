@@ -67,6 +67,11 @@ export default function ProductPage() {
               {!o.codAllowed && <span className="badge gray">No COD</span>}
             </label>
           ))}
+          {opts.length > 0 && !opts.some((o) => o.method !== 'pickup') && (
+            <p className="muted" style={{ margin: '6px 0 0' }}>{locale === 'ur'
+              ? 'گھر پر ڈیلیوری کے اختیارات آپ کے پتے کے علاقے سے طے ہوتے ہیں۔ چیک آؤٹ پر پتہ دینے کے بعد نظر آئیں گے۔'
+              : 'Home delivery depends on your area. You will see it at checkout after you add your address.'}</p>
+          )}
         </div>
         <div className="row">
           <input type="number" min={1} max={Math.max(1, v?.available ?? 1)} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value)))} style={{ width: 80 }} />

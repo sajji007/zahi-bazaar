@@ -6,17 +6,26 @@ migrations and seeds applied.
 ## Summary
 | Suite | Passed | Failed | Skipped |
 |---|---|---|---|
-| API unit (`test/unit.test.ts`) | 13 | 0 | 0 |
+| API unit (`test/unit.test.ts`) | 14 | 0 | 0 |
 | API orders/finance (`test/orders.test.ts`) | 20 | 0 | 0 |
 | API admin control (`test/control.test.ts`) | 22 | 0 | 0 |
 | API media (`test/media.test.ts`) | 4 | 0 | 0 |
-| Flutter app (`apps/mobile/test`, on GitHub CI) | 2 | 0 | 0 |
-| **Total automated** | **61** | **0** | **0** |
+| Flutter app (`apps/mobile/test`, on GitHub CI) | 3 | 0 | 0 |
+| Windows admin app self-test (GitHub CI, windows-latest) | 1 | 0 | 0 |
+| **Total automated** | **64** | **0** | **0** |
 
 GitHub Actions CI (run 49461186693, commit 21c6d5d): job `api` (install, API typecheck, 59 API tests against Postgres 16, web
 typecheck, web build) **passed**; job `android` (flutter analyze, flutter test, debug APK build, APK inspection) **passed**.
 
-Command: `cd apps/api && npx vitest run` → `Test Files 4 passed (4) · Tests 59 passed (59)`.
+Latest (2026-12-15): `cd apps/api && npx vitest run` → `Test Files 4 passed (4) · Tests 60 passed (60)` (new: the Flash Sale filter returns only discounted items; lowering the
+password-hashing cost is allowed only outside production, never below 10,000, and old hashes still verify).
+CI run 49466145402 (commit 42ca88b): `api` passed; `android` passed (flutter analyze, 3 Flutter tests incl. the new friendly
+offline-message test, debug APK). Windows run 49466145459: installer and portable exe built; self-test printed
+`SELF-TEST OK: title="Zahi Bazaar Admin – Server address" bridge=function`.
+
+Demo data (`seed-demo`), run locally on a fresh database: "Demo data ready: 4 shops, 20 products, 2 customers, 3 orders"; a
+second run stops with "already exists"; `APP_ENV=production` is refused. The API was then run with `wrangler dev --env staging`
+against that database: `/health` OK, KPT shows `soft_launch`, search returns demo products, demo customer login returns a token.
 Type checks: `apps/api` and `apps/web` `tsc --noEmit` pass. `apps/web` `next build` succeeds.
 
 ## What the tests cover

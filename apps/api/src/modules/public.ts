@@ -151,6 +151,7 @@ publicRoutes.get('/search', async (c) => {
   const category = c.req.query('category') ?? null;
   const min = Number(c.req.query('minPrice') ?? '') || null, max = Number(c.req.query('maxPrice') ?? '') || null;
   const sort = c.req.query('sort') ?? (q ? 'relevance' : 'popular');
+  const onSale = c.req.query('onSale') === '1';
   const { limit, offset, page: pg } = page(c);
   const deliverable = deliverableSql(db, { cityId: city!.id as string, areaId }, flags, city!, mode);
   const text = q
@@ -174,6 +175,7 @@ publicRoutes.get('/search', async (c) => {
                       WHERE v.product_id = p.id AND v.is_active AND i.on_hand - i.reserved > 0)
     ) p
      WHERE (${min}::bigint IS NULL OR p.price >= ${min}) AND (${max}::bigint IS NULL OR p.price <= ${max})
+       AND (NOT ${onSale}::boolean OR p.price < p.list_price)
      ORDER BY ${order} LIMIT ${limit + 1} OFFSET ${offset}`;
   const items = rows.slice(0, limit).map(({ search_vector: _sv, ...r }) => r);
   return c.json({ items, page: pg, hasMore: rows.length > limit, mode, city: city!.slug });
