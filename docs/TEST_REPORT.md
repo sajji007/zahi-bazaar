@@ -11,11 +11,12 @@ migrations and seeds applied.
 | API admin control (`test/control.test.ts`) | 22 | 0 | 0 |
 | API media (`test/media.test.ts`) | 4 | 0 | 0 |
 | API shop server (`test/shop-server.test.ts`: first Super Admin, open city) | 3 | 0 | 0 |
+| API cloud backup (`test/backup.test.ts`: alerts, backup with the Windows app's code, restore, photos in database then R2) | 5 | 0 | 0 |
 | Flutter app (`apps/mobile/test`, on GitHub CI; offline demo + shop-server address tests) | 8 | 0 | 0 |
 | Windows admin app self-test (GitHub CI, windows-latest) | 1 | 0 | 0 |
 | Windows offline demo self-test (GitHub CI, windows-latest) | 1 | 0 | 0 |
 | Windows shop server self-test over the network address (GitHub CI, windows-latest) | 1 | 0 | 0 |
-| **Total automated** | **74** | **0** | **0** |
+| **Total automated** | **79** | **0** | **0** |
 
 Latest (2026-12-15, commit 86cc3cb): CI run 49482953235: `api` 63/63 API tests passed, `web-preview` 13 screenshots with product
 pictures and cart, `android` analyze (13 infos, no warnings or errors), 8 Flutter tests passed, debug APK built. Windows run 49482953352:

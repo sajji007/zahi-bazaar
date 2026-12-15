@@ -1,5 +1,7 @@
 # Staging (test site) setup — free plans only
 
+For the full cloud + Windows control room set-up (backups, notifications, photos), see CLOUD_SETUP.md.
+
 The test site runs on free plans: a Supabase free database and Cloudflare Workers free `*.workers.dev` addresses.
 Nothing here buys anything. Anyone who has the link can open a `*.workers.dev` address, so the owner gives a clear
 go-ahead before the first deploy. The proper domain `bazaar.zahi.pk` comes later.
@@ -54,7 +56,8 @@ suspended at the end (no roles, no sessions, no password). The seeder refuses to
 
 - Workers free plan: 10 ms CPU per request, so the staging API uses `PASSWORD_HASH_ITERATIONS=10000` for new passwords.
   Production always uses 100,000 and ignores this setting.
-- **R2 is not enabled** (Cloudflare asks for a payment method even for the free tier). Without it, image upload on staging
-  does not work; products show a "Photo coming soon" placeholder. Enabling R2 is the owner's decision.
+- **R2 is not enabled** (Cloudflare asks for a payment method even for the free tier). Until then photos are kept in the
+  database (300 MB, 2 MB per photo), demo pictures included. Enabling R2 is the owner's decision; then run the workflow with
+  `use_r2` ticked and move the photos from the Windows app (see CLOUD_SETUP.md).
 - No SMS/OTP provider is set (`OTP_PROVIDER=none`): sign-up and login are by phone + password on staging.
 - The Windows app is not code-signed, so Windows SmartScreen shows a warning ("More info" → "Run anyway").

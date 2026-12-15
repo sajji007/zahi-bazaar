@@ -18,6 +18,8 @@ export interface Env {
   PUBLIC_MEDIA_BASE_URL?: string;
   MEDIA_PUBLIC?: ObjectBucket;            // R2 public product images
   MEDIA_PRIVATE?: ObjectBucket;           // R2 private documents (seller CNIC, receipts)
+  MEDIA_FALLBACK?: string;                // 'database': without R2, keep uploads in PostgreSQL (media_blobs), see lib/db-bucket.ts
+  MEDIA_DB_MAX_MB?: string;               // total size cap for that fallback (default 300 MB of the free 500 MB database)
   PASSWORD_HASH_ITERATIONS?: string;      // staging only (free Workers CPU limit); production always uses 100k
 }
 

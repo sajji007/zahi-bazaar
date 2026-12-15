@@ -20,6 +20,7 @@ import QRCode from 'qrcode';
 import { createApp } from './app';
 import { createSql } from './db/client';
 import { DB_DIR, migrate } from './db/migrate';
+import { folderSource, restoreBackup, restoreFiles } from './db/restore-backup';
 import { seedDemo, DEMO_PHONES } from './db/seed-demo';
 import { createFirstSuperAdmin, hasSuperAdmin, openCityForOrders } from './db/first-admin';
 import { randomBytes, toB64Url, totpAt } from './lib/crypto';
@@ -74,6 +75,15 @@ async function main() {
   await migrate(sql, { seed: true });
 
   const media = { public: fsBucket(join(dataDir, 'media-public')), private: fsBucket(join(dataDir, 'media-private')) };
+  // Shop server only: bring a cloud backup into this computer's database (the Windows app keeps a copy of the old data first).
+  const restoreFrom = mode === 'server' ? process.env.ZB_RESTORE_FROM : undefined;
+  if (restoreFrom) {
+    say({ step: 'restore' });
+    const src = folderSource(restoreFrom);
+    const r = await restoreBackup(sql, src, () => {}, { resetMfa: true });
+    const f = restoreFiles(restoreFrom, src.manifest, join(dataDir, 'media-public'), join(dataDir, 'media-private'));
+    say({ restored: { ...r, counts: undefined, files: f.copied, filesMissing: f.missing, from: src.manifest.createdAt } });
+  }
   if (mode === 'demo') {
     say({ step: 'demo-data' });
     const seeded = await seedDemo({ url, password: DEMO_PASSWORD, appEnv: 'development', hashIterations: '10000', offlineAdmin: true,

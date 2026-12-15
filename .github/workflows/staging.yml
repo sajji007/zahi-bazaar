@@ -19,9 +19,13 @@ on:
         required: false
         default: ''
       demo_data:
-        description: Add demo shops, products, customers and orders (only the first time)
+        description: Add demo shops, products, customers and orders (only the first time; leave off for the real shop)
         type: boolean
-        default: true
+        default: false
+      use_r2:
+        description: Keep photos in Cloudflare R2 (tick only after a payment method is added in Cloudflare; until then photos stay in the database, free)
+        type: boolean
+        default: false
 concurrency: staging
 permissions:
   contents: read
@@ -99,6 +103,7 @@ jobs:
         if: inputs.demo_data
         env:
           DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
+          MEDIA_FALLBACK: ${{ inputs.use_r2 && 'none' || 'database' }}
         run: set -o pipefail; pnpm --silent --filter ./apps/api seed-demo 2>&1 | grep -v '"msg":"request"'
 
       - name: Database connection for Workers (Hyperdrive, free plan)
@@ -124,9 +129,21 @@ jobs:
         env:
           HYPERDRIVE_ID: ${{ steps.hd.outputs.id }}
           WEB_URL: ${{ steps.cf.outputs.web_url }}
+          USE_R2: ${{ inputs.use_r2 }}
         run: |
           sed -i "s/REPLACE_WITH_STAGING_HYPERDRIVE_ID/$HYPERDRIVE_ID/" wrangler.toml
           sed -i '/localConnectionString/d' wrangler.toml
+          if [ "$USE_R2" = true ]; then
+            # Private buckets (no public access); the API serves the photos. Fails clearly if R2 is not switched on yet.
+            for b in zahi-bazaar-staging-media-public zahi-bazaar-staging-media-private; do
+              npx wrangler r2 bucket info "$b" >/dev/null 2>&1 || npx wrangler r2 bucket create "$b" \
+                || { echo "::error::Could not create R2 bucket $b. Switch on R2 in the Cloudflare dashboard first (it needs a payment method)."; exit 1; }
+            done
+            printf '\n[[env.staging.r2_buckets]]\nbinding = "MEDIA_PUBLIC"\nbucket_name = "zahi-bazaar-staging-media-public"\n\n[[env.staging.r2_buckets]]\nbinding = "MEDIA_PRIVATE"\nbucket_name = "zahi-bazaar-staging-media-private"\n' >> wrangler.toml
+            echo "Photos: Cloudflare R2. Photos already in the database can be moved with the Windows app (Backups and photos → Photo storage)."
+          else
+            echo "Photos: kept in the database (free). Switch on R2 later for more space."
+          fi
           npx wrangler deploy --env staging --var "CORS_ORIGINS:$WEB_URL" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS"
           have=$(npx wrangler secret list --env staging 2>/dev/null | jq -r '.[].name' || true)
           if ! echo "$have" | grep -qx JWT_SECRET; then openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put JWT_SECRET --env staging; fi

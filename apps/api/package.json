@@ -10,6 +10,7 @@
     "migrate": "tsx src/db/migrate-cli.ts",
     "create-super-admin": "tsx src/db/create-super-admin.ts",
     "seed-demo": "tsx src/db/seed-demo-cli.ts",
+    "restore-backup": "tsx src/db/restore-backup-cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

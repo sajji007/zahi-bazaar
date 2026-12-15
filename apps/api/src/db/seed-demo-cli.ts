@@ -1,13 +1,21 @@
 // CLI for the demo data: DATABASE_URL=... DEMO_PASSWORD=... pnpm --filter ./apps/api seed-demo (see seed-demo.ts).
-// With MEDIA_DIR set (local disk storage, development only) the demo products also get their illustrated pictures.
+// Pictures: with MEDIA_DIR set (local disk storage, development only) they go to that folder; with
+// MEDIA_FALLBACK=database (the free cloud set-up without R2) they go into the database's photo table.
 import { join } from 'node:path';
 import { seedDemo } from './seed-demo';
 import { DB_DIR } from './migrate';
+import { createSql } from './client';
 import { fsBucket } from '../lib/fs-bucket';
+import { dbBucket } from '../lib/db-bucket';
 
 const dir = process.env.MEDIA_DIR;
-seedDemo({ url: process.env.DATABASE_URL, password: process.env.DEMO_PASSWORD ?? '', appEnv: process.env.APP_ENV,
+const url = process.env.DATABASE_URL;
+const photoDb = !dir && process.env.MEDIA_FALLBACK === 'database' && url ? createSql(url, { max: 2 }) : null;
+const cap = Number(process.env.MEDIA_DB_MAX_MB ?? '300') * 1048576;
+const media = dir ? { public: fsBucket(join(dir, 'public-bucket')), private: fsBucket(join(dir, 'private-bucket')) }
+  : photoDb ? { public: dbBucket(photoDb, 'public', cap), private: dbBucket(photoDb, 'private', cap) } : undefined;
+seedDemo({ url, password: process.env.DEMO_PASSWORD ?? '', appEnv: process.env.APP_ENV,
   hashIterations: process.env.PASSWORD_HASH_ITERATIONS, offlineAdmin: process.env.DEMO_OFFLINE_ADMIN === '1',
-  media: dir ? { public: fsBucket(join(dir, 'public-bucket')), private: fsBucket(join(dir, 'private-bucket')) } : undefined,
-  imagesDir: join(DB_DIR, 'seed', 'demo-images') })
+  media, imagesDir: join(DB_DIR, 'seed', 'demo-images') })
+  .then(() => photoDb?.end({ timeout: 5 }))
   .catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

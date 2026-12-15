@@ -74,3 +74,16 @@ export function rs(paisa: number | string | null | undefined): string {
 }
 export const mediaUrl = (key?: string | null) => (key ? `${API_URL}/media/${key}` : '/brand/zahi-bazaar-logo-256.png');
 export const newIdempotencyKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+
+/** A working access token (refreshed when it has expired), or null when nobody is signed in.
+ *  The Windows control room asks the open page for it, so only the page ever refreshes the session. */
+export async function freshToken(): Promise<string | null> {
+  const at = store.get('zb_access');
+  if (at) {
+    const r = await fetch(`${API_URL}/v1/auth/me`, { headers: { authorization: `Bearer ${at}` } }).catch(() => null);
+    if (r?.ok) return at;
+    if (r && r.status !== 401) return at; // server busy: keep the token, try again later
+  }
+  return (await tryRefresh()) ? store.get('zb_access') : null;
+}
+if (typeof window !== 'undefined') (window as unknown as { zbSession?: unknown }).zbSession = { token: freshToken, api: API_URL };

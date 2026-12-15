@@ -22,14 +22,21 @@
 - **Courier:** manual booking and tracking numbers only; no courier API integration.
 - **Online payments** (JazzCash, Easypaisa, cards) not integrated; flag OFF. COD and pay-at-pickup only.
 - **Live GPS tracking, chat, referrals, loyalty, sponsored products, franchise** have flags (OFF) but no full features.
-- **Media storage:** on the cloud, uploads need R2 buckets (`MEDIA_PUBLIC`, `MEDIA_PRIVATE`); without them the API answers
-  `storage_unavailable` instead of pretending. The Windows shop server and demo keep photos on the computer's disk.
+- **Media storage:** on the cloud without R2, photos are kept in the database (`MEDIA_FALLBACK=database`, 300 MB in total,
+  2 MB per photo; the website shrinks big photos first). When it is full, uploads answer `storage_unavailable` and the owner
+  switches on R2 (needs a card) and moves the photos there from the Windows app. The shop server and demo keep photos on disk.
+- **Daily backup to the PC (docs/CLOUD_SETUP.md):** runs only while the Windows app is open and the Super Admin is signed in.
+  It copies table by table, so it is not one frozen moment: an order placed during the copy may be in one table and not yet
+  in another (the next day's backup has it). After restoring on the PC, staff set up their authenticator again, and sellers'
+  encrypted bank details cannot be read on the PC (the cloud's key never leaves the cloud). Not tried yet against a real cloud.
+- **Windows notifications** come from the app checking every minute; they are not instant push messages.
 - **Search** uses Postgres full-text search; no typo tolerance or Urdu stemming yet.
 - **Product listing** respects city and global flags; seller- and category-level overrides are enforced at checkout and in
   admin, not yet in every listing query.
 - **TOTP** codes are not blocked from reuse within their 30-second window (replay protection still to add).
 - **Legal pages** are draft templates, not legal advice; a lawyer must review them.
 - **Tax:** rate defaults to 0% and is configurable; confirm with a tax adviser.
-- **Backups:** scripts are tested locally; scheduling and off-site storage need the production host and storage credentials.
+- **Backups:** `scripts/backup.sh` (encrypted pg_dump) is tested locally; on the free cloud the daily copy is done by the
+  Windows app instead. Supabase free keeps no point-in-time recovery.
 - **Account deletion:** requests are recorded but anonymisation is done by staff; no automatic job yet.
 - **Rate limiting** is in memory per server instance; on Cloudflare Workers it should move to a shared store (Durable Object or KV) before launch. Login lockout and OTP limits are stored in the database and are not affected.

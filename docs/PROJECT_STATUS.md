@@ -10,7 +10,7 @@ not executed end-to-end here (reason given). **Pending** = not built yet, or wai
 ## Done (built and tested)
 | Area | What exists | Evidence |
 |---|---|---|
-| Database | 8 SQL migrations, 98 tables, RLS lock-down, seeds (roles, permissions, PK geography, Khairpur Tamewali pilot, Bahawalpur and Hasilpur coming soon, flags, categories, chart of accounts, legal templates, settings registry) | Applied to fresh Postgres 16; restore test counts 98 tables |
+| Database | 9 SQL migrations, 98 tables, RLS lock-down, seeds (roles, permissions, PK geography, Khairpur Tamewali pilot, Bahawalpur and Hasilpur coming soon, flags, categories, chart of accounts, legal templates, settings registry) | Applied to fresh Postgres 16; restore test counts 98 tables |
 | Backend API | Hono/TypeScript, Workers-compatible (`src/worker.ts`) plus Node server; 207 routes across public, auth, customer, seller, media, rider, admin | `tsc --noEmit` clean; 59/59 tests |
 | Auth & security | Phone/email + password (PBKDF2), JWT access + rotating refresh tokens, TOTP MFA required for Super Admin and Finance, re-auth for sensitive actions, lockout after failed logins, field encryption (AES-GCM), RBAC with city-scoped grants, security headers, CORS allow-list, CSV formula neutralising | unit + control tests |
 | Cities | City launch states, checkout and seller-registration switches per city; KPT `pilot_preparation` with seller registration ON; Bahawalpur/Hasilpur coming soon | orders test "checkout stays closed while the pilot city is not open" |
@@ -33,6 +33,7 @@ not executed end-to-end here (reason given). **Pending** = not built yet, or wai
 | Offline demo mode | Android: Start demo on the first screen, browse/cart/checkout/orders offline from captured demo data, DEMO strip, Leave demo. Windows: Demo mode runs the real API + PGlite + website on 127.0.0.1 with the demo data and a demo Super Admin; Reset/Leave demo (docs/DEMO_MODE.md) | Flutter tests + Windows demo self-test on CI |
 | Shop server (WiFi) | Windows app "Shop server" mode: real API + PGlite database + website on the owner's PC, shared on the WiFi at `http://<PC address>:47810` (QR code, firewall help), first Super Admin setup page, open KPT for orders with areas, photos stored on the PC, data folder + backup note (docs/SHOP_SERVER.md). Android app: Account → Shop server (WiFi), blue strip, debug APK allows http on the WiFi only | API tests (first admin, open city), local run over the LAN address, Windows shop self-test on CI |
 | Product pictures | 20 illustrated demo pictures (`db/seed/demo-images`), uploaded through the real media API by seed-demo; shown on web cards/product pages and in the Android demo | local run: every upload 201, `/media/...` 200 image/jpeg |
+| Cloud + PC control room | Lounge-POS way of working (docs/CLOUD_SETUP.md): cloud (Workers + Supabase free) holds website, app server, photos, orders; Windows app is the control room with notifications every minute for new orders/sellers/products, daily full backup (data + photos) to `D:\Zahi Bazaar Backup`, restore into the PC shop server, and moving photos to R2 later. Photos without R2 are kept in the database (migration 0009); website shrinks big photos before upload; edge cache for photos | 5 API tests (alerts, backup with the Windows app's own backup code, restore into a fresh database, photos in the database then moved to R2); restore also run into PGlite (the Windows runtime's database) locally |
 | Website design v2 | New header (top bar, search, city, cart), category bar, hero, category tiles, trust strip, store cards, product cards with placeholders, footer | `tsc` clean; CI screenshots job `web-preview` |
 
 ## Built, unverified
@@ -49,9 +50,9 @@ not executed end-to-end here (reason given). **Pending** = not built yet, or wai
 - First Super Admin is created with `pnpm --filter ./apps/api create-super-admin` (tested on a fresh database: creates once, refuses a second time).
 
 ## Pending / needs the owner
-- Staging on free plans: the owner adds four GitHub secrets (Supabase Session pooler URL, Cloudflare API token, admin and
-  demo passwords) and gives the go-ahead to run "Staging (test site)" (see STAGING_SETUP.md). R2 (image uploads) needs a
-  payment method on Cloudflare, so it stays off until he decides.
+- Online site on free plans: the owner adds the GitHub secrets (Supabase Session pooler URL, Cloudflare API token, admin
+  password, and demo password if demo shops are wanted) and runs "Staging (test site)" (see CLOUD_SETUP.md). Photos stay in
+  the database until he decides on R2 (needs a payment method on Cloudflare).
 - Credentials: Supabase connection string, Cloudflare account, R2 keys, SMS/OTP provider, Firebase (FCM), courier API accounts, payment gateways (later), Play Console account and upload keystore.
 - Lawyer review of legal templates (terms, privacy, seller agreement, returns) before launch.
 - Not built yet: push notifications delivery (FCM), SMS sending, courier API integrations, online payments, live GPS, chat, referral/loyalty, sponsored products, seller and rider native apps (rider uses the web page), automated email. Feature flags for these exist and stay OFF.

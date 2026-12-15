@@ -10,6 +10,7 @@ const { app, BrowserWindow, Menu, shell, ipcMain, session, dialog, clipboard } =
 const path = require('node:path');
 const fs = require('node:fs');
 const { fork } = require('node:child_process');
+const { createControlRoom } = require('./control');
 
 const PAGES = path.join(__dirname, 'pages');
 const configFile = () => path.join(app.getPath('userData'), 'config.json');
@@ -81,7 +82,7 @@ function ask(cmd, args) {
 }
 
 /** Starts the database + backend + website on this computer. Resolves with the runtime's status when all answer. */
-function bootLocal(m) {
+function bootLocal(m, extraEnv = {}) {
   const runtime = path.join(resDir(), 'demo', 'runtime', 'runtime.mjs');
   const webServer = path.join(resDir(), 'demo', 'web', 'apps', 'web', 'server.js');
   if (!fs.existsSync(runtime) || !fs.existsSync(webServer)) return Promise.reject(new Error('This copy of the app was built without the local server files.'));
@@ -89,7 +90,7 @@ function bootLocal(m) {
     const rt = fork(runtime, [], {
       execPath: process.execPath, cwd: path.dirname(runtime), stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_ENV: 'production', ZB_MODE: m === 'shop' ? 'server' : 'demo',
-        ZB_DATA_DIR: dataDir(m), ZB_DB_DIR: path.join(path.dirname(runtime), 'db'), ZB_WEB_SERVER: webServer, ...PORTS },
+        ZB_DATA_DIR: dataDir(m), ZB_DB_DIR: path.join(path.dirname(runtime), 'db'), ZB_WEB_SERVER: webServer, ...PORTS, ...extraEnv },
     });
     local.child = rt;
     local.mode = m;
@@ -106,6 +107,7 @@ function bootLocal(m) {
       if (!msg) return;
       if (msg.reply) { const w = local.wait.get(msg.reply); if (w) { local.wait.delete(msg.reply); w(msg); } return; }
       if (msg.step) sendStatus({ step: msg.step });
+      if (msg.restored) local.restored = msg.restored;
       if (msg.error) { sendStatus({ error: String(msg.error) }); reject(new Error(String(msg.error))); }
       if (msg.ready) { local.status = msg; resolve(msg); }
     });
@@ -113,12 +115,12 @@ function bootLocal(m) {
 }
 
 /** Opens the demo or the shop server (starting it first if needed). */
-function startLocal(m, section = '/') {
+function startLocal(m, section = '/', extraEnv) {
   if (local.mode && local.mode !== m) stopLocal();
   writeConfig({ mode: m });
   if (local.ready) return afterReady(section);
   page('demo.html', { mode: m });
-  local.starting ??= bootLocal(m).then((s) => { local.ready = true; return s; }, (e) => { stopLocal(); throw e; });
+  local.starting ??= bootLocal(m, extraEnv).then((s) => { local.ready = true; return s; }, (e) => { stopLocal(); throw e; });
   return local.starting.then(() => afterReady(section))
     .catch((e) => { sendStatus({ error: `Could not start: ${e.message}` }); });
 }
@@ -142,11 +144,34 @@ function resetDemo() {
   }, 4500);
 }
 
+/** Puts a backup from the online server into the shop server on this PC. The old shop data is moved aside, never deleted. */
+function restoreIntoShop(dir) {
+  stopLocal();
+  page('demo.html', { mode: 'shop' });
+  setTimeout(() => {
+    const cur = dataDir('shop');
+    if (fs.existsSync(cur)) {
+      const aside = `${cur}-before-restore-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`;
+      try { fs.renameSync(cur, aside); } catch (e) { return sendStatus({ error: `Could not move the old shop data aside: ${e.message}` }); }
+    }
+    local.restored = null;
+    startLocal('shop', 'phones', { ZB_RESTORE_FROM: dir })?.then(() => {
+      const r = local.restored;
+      if (r) dialog.showMessageBox(win, { type: 'info', title: 'Backup restored', message: 'The backup is now in the shop server on this PC.',
+        detail: `${r.rows} rows and ${r.files} files restored${r.filesMissing ? ` (${r.filesMissing} files were missing in the backup)` : ''}.\n` +
+          'Sign in to Super Admin and set up the authenticator app again (scan the new QR code).' });
+    });
+  }, 4500);
+}
+
 function useOnlineServer() {
   stopLocal();
   writeConfig({ mode: 'server' });
   openSection('/admin');
 }
+
+const control = createControlRoom({ getWin: () => win, readConfig: () => readJson(configFile()), writeConfig, mode, activeOrigin, sameServer,
+  openSection: (s) => openSection(s), restoreIntoShop });
 
 function createWindow(start = true) {
   win = new BrowserWindow({
@@ -189,6 +214,8 @@ function createWindow(start = true) {
       { label: 'Reset demo data…', click: () => resetDemo() },
       { label: 'Shop server on this PC (real data)', click: () => startLocal('shop', 'phones') },
       { label: 'Use the online server', click: () => useOnlineServer() },
+      { type: 'separator' },
+      { label: 'Backups and photos', submenu: control.menu() },
       { type: 'separator' },
       { role: 'quit', label: 'Exit' },
     ] },
@@ -247,12 +274,14 @@ ipcMain.handle('zb:open-data', (e) => { if (fromLocalPage(e)) shell.openPath(dat
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+if (process.platform === 'win32') app.setAppUserModelId('pk.zahi.bazaar.admin'); // Windows notifications need it
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false)); // no camera, mic, location, notifications
   if (selfTestArg && selfTestArg.startsWith('--self-test-demo')) return selfTestLocal('demo', selfTestArg.split('=')[1]);
   if (selfTestArg && selfTestArg.startsWith('--self-test-shop')) return selfTestLocal('shop', selfTestArg.split('=')[1]);
   if (selfTestArg) return selfTest(selfTestArg.split('=')[1]);
   createWindow();
+  control.start();
 });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', stopLocal);

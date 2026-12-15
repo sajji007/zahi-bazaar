@@ -11,6 +11,7 @@ import { mediaPublicRoutes, mediaRoutes } from './modules/media';
 import { riderRoutes } from './modules/rider';
 import { adminControlRoutes } from './modules/admin-control';
 import { adminOpsRoutes } from './modules/admin-ops';
+import { backupRoutes } from './modules/backup';
 
 export function createApp(deps: { env: Env; sql: () => Sql }) {
   configurePasswordHashing(deps.env.APP_ENV, deps.env.PASSWORD_HASH_ITERATIONS);
@@ -28,6 +29,7 @@ export function createApp(deps: { env: Env; sql: () => Sql }) {
   app.route('/v1/rider', riderRoutes);
   app.route('/v1/admin', adminControlRoutes);
   app.route('/v1/admin', adminOpsRoutes);
+  app.route('/v1/admin', backupRoutes);
   app.notFound((c) => c.json({ error: { code: 'not_found', message: 'Not found' } }, 404));
   app.onError(onError);
   return app;

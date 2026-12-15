@@ -1,7 +1,7 @@
 {
   "name": "zahi-bazaar-admin",
   "productName": "Zahi Bazaar Admin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Zahi Bazaar Admin for Windows: Super Admin and Seller Center on the same Zahi Bazaar backend. A Product of Zahi Tech.",
   "author": "Zahi Tech",
@@ -26,6 +26,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "backup.js",
+      "control.js",
       "pages/**",
       "build/icon.png",
       "default-server.json",

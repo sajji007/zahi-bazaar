@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Db, ObjectBucket } from '../env';
 import { fail } from '../lib/errors';
+import { dbBucket } from '../lib/db-bucket';
 import { sha256Hex } from '../lib/crypto';
 import { audit, can, requirePerm, requireSeller, requireUser } from '../services/core';
 import { body, param, type C } from './util';
@@ -36,11 +37,25 @@ export function sniff(b: Uint8Array, allowPdf: boolean): { mime: string; ext: st
   return null;
 }
 
+/** Largest single file kept in the database fallback (photos are resized by the website before upload). */
+const DB_FILE_MAX = 2 << 20;
+
+/** The R2 bucket, or (cloud without R2) the database fallback, or null when neither is set up. */
+export function storageFor(c: C, which: 'public' | 'private'): ObjectBucket | null {
+  const env = c.get('env');
+  const b = which === 'public' ? env.MEDIA_PUBLIC : env.MEDIA_PRIVATE;
+  if (b) return b;
+  if (env.MEDIA_FALLBACK === 'database') return dbBucket(c.get('db'), which, Math.max(1, Number(env.MEDIA_DB_MAX_MB ?? '300')) * 1048576);
+  return null;
+}
+
 function bucketFor(c: C, which: 'public' | 'private'): ObjectBucket {
-  const b = which === 'public' ? c.get('env').MEDIA_PUBLIC : c.get('env').MEDIA_PRIVATE;
+  const b = storageFor(c, which);
   if (!b) fail('storage_unavailable', 'File storage is not configured yet. The owner must connect the storage bucket first.');
   return b!;
 }
+const usesDbFallback = (c: C, which: 'public' | 'private') =>
+  !(which === 'public' ? c.get('env').MEDIA_PUBLIC : c.get('env').MEDIA_PRIVATE) && c.get('env').MEDIA_FALLBACK === 'database';
 
 mediaRoutes.post('/media/upload', async (c) => {
   const purpose = c.req.query('purpose') as Purpose;
@@ -63,6 +78,8 @@ mediaRoutes.post('/media/upload', async (c) => {
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (bytes.byteLength === 0) fail('bad_request', 'Empty file');
   if (bytes.byteLength > spec.max) fail('payload_too_large', `File is too large (max ${Math.round(spec.max / 1048576)} MB)`);
+  if (usesDbFallback(c, spec.bucket) && bytes.byteLength > DB_FILE_MAX)
+    fail('payload_too_large', 'Photo is too large for the free storage (max 2 MB). Please use a smaller photo.');
   const type = sniff(bytes, spec.pdf);
   if (!type) fail('validation_failed', spec.pdf ? 'Only JPG, PNG, WEBP or PDF files are allowed' : 'Only JPG, PNG or WEBP images are allowed');
   const sha = await sha256Hex(bytes);
@@ -132,9 +149,15 @@ mediaPublicRoutes.get('/media/*', async (c) => {
   if (!/^public\/[a-z0-9_/-]+\.(jpg|png|webp)$/.test(key) || key.includes('..')) return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
   const base = c.get('env').PUBLIC_MEDIA_BASE_URL;
   if (base) return c.redirect(`${base.replace(/\/$/, '')}/${key}`, 302);
-  const b = c.get('env').MEDIA_PUBLIC;
+  // On Cloudflare, photos are kept in the edge cache after the first view, so the database (or R2) is read once.
+  const edge = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+  const hit = edge ? await edge.match(c.req.url).catch(() => undefined) : undefined;
+  if (hit) return hit;
+  const b = storageFor(c, 'public');
   const obj = b ? await b.get(key) : null;
   if (!obj) return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
-  return new Response(await obj.arrayBuffer(), { headers: { 'content-type': obj.httpMetadata?.contentType ?? 'application/octet-stream',
+  const res = new Response(await obj.arrayBuffer(), { headers: { 'content-type': obj.httpMetadata?.contentType ?? 'application/octet-stream',
     'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
+  if (edge) { const put = edge.put(c.req.url, res.clone()).catch(() => {}); try { c.executionCtx.waitUntil(put); } catch { /* not in Workers */ } }
+  return res;
 });
