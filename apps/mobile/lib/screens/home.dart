@@ -5,6 +5,7 @@ import '../main.dart';
 import 'account.dart';
 import 'cart_screen.dart';
 import 'product.dart';
+import 'shop_server.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -26,12 +27,14 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     Demo.instance.on.addListener(_load);
+    Api.instance.shopServer.addListener(_load);
     _load();
   }
 
   @override
   void dispose() {
     Demo.instance.on.removeListener(_load);
+    Api.instance.shopServer.removeListener(_load);
     super.dispose();
   }
 
@@ -59,6 +62,44 @@ class _HomeScreenState extends State<HomeScreen> {
           FilledButton.icon(onPressed: _startDemo, icon: const Icon(Icons.play_arrow_rounded), label: Text(ur ? 'ڈیمو شروع کریں' : 'Start demo')),
         ])),
       );
+
+  Widget _shopCard() => Card(
+        color: const Color(0xFFEEF3FC),
+        margin: const EdgeInsets.only(top: 12),
+        child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(ur ? 'اپنے کمپیوٹر کے سرور سے جڑیں (وائی فائی)' : 'Connect to your shop server (WiFi)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 4),
+          Text(ur ? 'اصل دکانیں، پروڈکٹس اور آرڈرز، آپ کے کمپیوٹر پر۔' : 'Real shops, products and orders, running on your own computer.'),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShopServerScreen())),
+              icon: const Icon(Icons.wifi_rounded), label: Text(ur ? 'پتہ لکھیں' : 'Enter address')),
+        ])),
+      );
+
+  /// Welcome banner at the top of the shop.
+  Widget _banner() {
+    final cityName = (home?['city'] as Map?)?[ur ? 'name_ur' : 'name_en'];
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16),
+          gradient: const LinearGradient(colors: [zbNavy, zbBlue], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+      child: Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(ur ? 'مقامی خریدیں، پاکستان سے خریدیں' : 'Shop Local. Shop Pakistan.',
+              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(ur ? '${cityName ?? ''} کی دکانوں سے، گھر تک ڈیلیوری' : 'From shops in ${cityName ?? 'your city'}, delivered home',
+              style: const TextStyle(color: Colors.white70)),
+          const SizedBox(height: 8),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(color: zbOrange, borderRadius: BorderRadius.circular(20)),
+              child: Text(ur ? 'کیش آن ڈیلیوری' : 'Cash on delivery', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12))),
+        ])),
+        const Icon(Icons.storefront_rounded, color: Colors.white, size: 56),
+      ]),
+    );
+  }
 
   Future<void> _load() async {
     setState(() { loading = true; error = null; });
@@ -116,6 +157,8 @@ class _HomeScreenState extends State<HomeScreen> {
             FilledButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: Text(ur ? 'دوبارہ کوشش کریں' : 'Try again')),
           ]))),
           if (!Demo.instance.on.value && (error != null || Api.instance.city == null)) _demoCard(),
+          if (!Demo.instance.on.value && Api.instance.shopServer.value == null && (error != null || Api.instance.city == null)) _shopCard(),
+          if (items.isNotEmpty && home?['comingSoon'] != true) _banner(),
           if (home?['comingSoon'] == true)
             Card(color: zbBlue, child: Padding(padding: const EdgeInsets.all(16),
                 child: Text(ur ? 'آپ کے شہر میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to your city.', style: const TextStyle(color: Colors.white, fontSize: 16)))),
@@ -144,9 +187,7 @@ class _ProductTile extends StatelessWidget {
     return InkWell(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProductScreen(slug: p['slug'] as String))),
       child: Card(clipBehavior: Clip.antiAlias, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        AspectRatio(aspectRatio: 1, child: p['image_key'] == null
-            ? Image.asset('assets/brand/zahi-bazaar-logo-256.png', fit: BoxFit.contain)
-            : Image.network(mediaUrl(p['image_key'] as String), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported))),
+        AspectRatio(aspectRatio: 1, child: ProductImage(p['image_key'] as String?)),
         Padding(padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${isUrdu(context) && p['title_ur'] != null ? p['title_ur'] : p['title_en']}', maxLines: 2, overflow: TextOverflow.ellipsis),
           Text(rs(p['price'] as num?), style: const TextStyle(color: zbOrange, fontWeight: FontWeight.bold)),

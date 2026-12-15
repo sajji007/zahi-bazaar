@@ -27,3 +27,31 @@ footer { margin-top: 22px; font-size: 12px; color: #8a93a8; }
 .spinner { width: 34px; height: 34px; border: 4px solid #e8edf6; border-top-color: var(--orange); border-radius: 50%; margin: 18px auto 0; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 [hidden] { display: none !important; }
+.card.wide { width: min(860px, 94vw); }
+.card.left { text-align: left; }
+.head { display: flex; gap: 18px; align-items: center; }
+.head h1 { margin-top: 0; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; text-align: left; }
+.choice { border-radius: 14px; padding: 18px; position: relative; }
+.choice.shop { background: #eef3fc; border: 1.5px solid #b9cbea; }
+.choice.demo { background: #fff6ee; border: 1.5px solid #f6c89f; }
+.choice h2 { font-size: 18px; margin: 6px 0; }
+.choice button { margin-top: 10px; width: 100%; }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; background: var(--blue); color: #fff; border-radius: 999px; padding: 2px 10px; }
+.tag.orange-tag { background: var(--orange); }
+textarea { width: 100%; padding: 10px 14px; border: 1.5px solid #c9d2e3; border-radius: 10px; font: inherit; font-size: 14px; }
+textarea:disabled { opacity: .5; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+label.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; }
+label.check input { width: auto; margin-top: 4px; }
+.note { background: #f3f5f8; border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #43506b; margin-top: 16px; line-height: 1.5; }
+.phones { display: grid; grid-template-columns: 220px 1fr; gap: 22px; margin-top: 18px; align-items: start; }
+.qrbox { background: #fff; border: 1.5px solid #dce3ee; border-radius: 14px; padding: 10px; min-height: 220px; display: flex; align-items: center; justify-content: center; }
+.addr-label { font-size: 13px; color: #6b7690; }
+.addr { font-size: 30px; font-weight: 800; color: var(--blue); letter-spacing: .5px; user-select: all; }
+.row.start { justify-content: flex-start; margin-top: 12px; }
+button.small { padding: 7px 14px; font-size: 13px; }
+.how { padding-left: 20px; line-height: 1.6; color: #43506b; font-size: 14px; }
+.fw { background: #fff6ee; border: 1.5px solid #f6c89f; border-radius: 12px; padding: 14px 16px; margin-top: 16px; font-size: 14px; }
+.fw p { font-size: 13.5px; }
+.counts { margin-top: 14px; font-size: 14px; color: #43506b; }

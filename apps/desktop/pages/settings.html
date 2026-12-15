@@ -3,28 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
-  <title>Zahi Bazaar Admin – Server address</title>
+  <title>Zahi Bazaar Admin – Start</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main class="card">
+  <main class="card wide">
     <img src="logo.png" alt="Zahi Bazaar">
     <h1>Zahi Bazaar Admin</h1>
-    <p>Enter the address of your Zahi Bazaar website. The app opens its Super Admin and Seller Center.</p>
-    <p class="ur">اپنی زاہی بازار ویب سائٹ کا ایڈریس لکھیں۔</p>
-    <section class="demo-box">
-      <h2>Try the demo (no internet needed)</h2>
-      <p>Opens Zahi Bazaar with test shops, products, customers and orders that live only on this computer. Nothing is sent anywhere and no real orders are made.</p>
-      <p class="ur">ڈیمو: ٹیسٹ دکانیں، پروڈکٹس اور آرڈرز، صرف اسی کمپیوٹر پر۔ انٹرنیٹ کی ضرورت نہیں۔</p>
-      <div class="row"><button class="orange" type="button" id="demo">Start demo</button></div>
-    </section>
-    <div class="or">or connect to your server</div>
+    <p>How do you want to use Zahi Bazaar on this computer?</p>
+    <p class="ur">آپ زاہی بازار کو اس کمپیوٹر پر کیسے چلانا چاہتے ہیں؟</p>
+    <div class="choices">
+      <section class="choice shop">
+        <div class="tag">Real data</div>
+        <h2>Shop server on this PC</h2>
+        <p>Runs the full Zahi Bazaar on this computer with <b>your real shops, products, photos and orders</b>. Phones on the same WiFi open it in the Android app or in Chrome.</p>
+        <p class="ur">اصل ڈیٹا: یہی کمپیوٹر سرور، فون وائی فائی سے جڑیں گے</p>
+        <button class="primary" type="button" id="shop">Start shop server</button>
+      </section>
+      <section class="choice demo">
+        <div class="tag orange-tag">Test data</div>
+        <h2>Try the demo</h2>
+        <p>Test shops, products, customers and orders on this computer only. Nothing is sent anywhere and no real orders are made.</p>
+        <p class="ur">ڈیمو: صرف ٹیسٹ ڈیٹا، اسی کمپیوٹر پر</p>
+        <button class="orange" type="button" id="demo">Start demo</button>
+      </section>
+    </div>
+    <div class="or">or connect to your online server</div>
     <form id="f">
       <label for="url">Website address</label>
       <input id="url" type="url" placeholder="https://bazaar.zahi.pk" required autocomplete="off" spellcheck="false">
       <div class="hint">Test site example: https://zahi-bazaar-web-staging.&lt;name&gt;.workers.dev</div>
       <div class="error" id="err"></div>
-      <div class="row"><button class="primary" type="submit">Save and open</button></div>
+      <div class="row"><button class="ghost" type="submit">Save and open</button></div>
     </form>
     <footer>A Product of Zahi Tech</footer>
   </main>

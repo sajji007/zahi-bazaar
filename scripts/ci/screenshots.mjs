@@ -39,6 +39,12 @@ await shot('03-home-mobile', '/', { mobile: true });
 await shot('04-home-urdu-mobile', '/', { mobile: true, locale: 'ur' });
 await shot('05-search', '/search?category=grocery');
 if (product) await shot('06-product', `/p/${product}`);
+if (product) await shot('06b-product-mobile', `/p/${product}`, { mobile: true });
+if (product) await shot('06c-cart', '/cart', { before: async (page) => {
+  await page.goto(WEB + `/p/${product}`, { waitUntil: 'networkidle' });
+  await page.locator('button', { hasText: /add to cart/i }).first().click();
+  await page.waitForTimeout(800);
+} });
 if (store) await shot('07-store', `/store/${store}`);
 await shot('08-official-store', '/store/official');
 await shot('09-login', '/login');

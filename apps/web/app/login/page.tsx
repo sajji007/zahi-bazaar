@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { api, setAccessToken, setSession } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Msg, useAction } from '@/components/ui';
-import { IS_DEMO, DEMO_ACCOUNTS, DEMO_PASSWORD, demoCode } from '@/lib/demo';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, demoCode, useIsDemo } from '@/lib/demo';
+import QRCode from 'qrcode';
 
 function Login() {
   const { t } = useI18n();
@@ -14,10 +15,12 @@ function Login() {
   const [id, setId] = useState(''); const [pw, setPw] = useState(''); const [code, setCode] = useState('');
   const [stage, setStage] = useState<'login' | 'mfa' | 'enrol'>('login');
   const [secret, setSecret] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const IS_DEMO = useIsDemo();
   const act = useAction();
   const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
   // Demo build: fill in the demo Super Admin's two-step code from the demo runtime on this computer.
-  useEffect(() => { if (IS_DEMO && stage !== 'login') demoCode().then((c) => { if (c) setCode(c); }); }, [stage]);
+  useEffect(() => { if (IS_DEMO && stage !== 'login') demoCode().then((c) => { if (c) setCode(c); }); }, [stage, IS_DEMO]);
   return (
     <div className="card stack" style={{ maxWidth: 420, margin: '0 auto' }}>
       <h1>{t('login')}</h1>
@@ -30,7 +33,10 @@ function Login() {
       {stage === 'login' && <form onSubmit={(e) => { e.preventDefault(); act.run(async () => {
         const r = await api<{ accessToken: string; refreshToken: string; mfaRequired: boolean; mfaEnrolled: boolean }>('/auth/login', { method: 'POST', body: { identifier: id, password: pw } });
         setSession(r);
-        if (r.mfaRequired && !r.mfaEnrolled) { const s = await api<{ secret: string; otpauthUrl?: string }>('/auth/mfa/setup', { method: 'POST' }); setSecret(s.secret); setStage('enrol'); }
+        if (r.mfaRequired && !r.mfaEnrolled) { const s = await api<{ secret: string; otpauthUrl?: string }>('/auth/mfa/setup', { method: 'POST' }); setSecret(s.secret);
+          // QR code drawn in the browser from the key: nothing is sent anywhere
+          if (s.otpauthUrl) setQr(await QRCode.toDataURL(s.otpauthUrl, { margin: 1, width: 220 }).catch(() => null));
+          setStage('enrol'); }
         else if (r.mfaRequired) setStage('mfa');
         else router.push(safeNext);
       }); }}>
@@ -41,7 +47,10 @@ function Login() {
       {stage !== 'login' && <form onSubmit={(e) => { e.preventDefault(); act.run(async () => {
         setAccessToken((await api<{ accessToken: string }>('/auth/mfa/verify', { method: 'POST', body: { code } })).accessToken); router.push(safeNext);
       }); }}>
-        {stage === 'enrol' && <div className="alert info">Your role needs two-step verification. Add this key to an authenticator app (Google Authenticator, Microsoft Authenticator), then enter the 6-digit code.<br /><code style={{ wordBreak: 'break-all' }}>{secret}</code></div>}
+        {stage === 'enrol' && <div className="alert info stack">
+          <span>Your role needs two-step verification. In an authenticator app (Google Authenticator, Microsoft Authenticator) tap <b>+</b>, scan this code (or type the key), then enter the 6-digit code it shows.</span>
+          {qr && <img src={qr} alt="QR code for your authenticator app" width={180} height={180} style={{ background: '#fff', padding: 6, borderRadius: 8 }} />}
+          <code style={{ wordBreak: 'break-all' }}>{secret}</code></div>}
         {IS_DEMO && <div className="alert info">Demo: the code is filled in for you. On a real server it comes from your authenticator app.</div>}
         <label>Authenticator code</label><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} autoComplete="one-time-code" required />
         <p><button className="btn" disabled={act.busy}>Verify</button></p>

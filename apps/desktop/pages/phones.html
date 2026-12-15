@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>Zahi Bazaar Admin – Phones on WiFi</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card wide left">
+    <div class="head"><img src="logo.png" alt="Zahi Bazaar"><div><h1>Shop server is running</h1>
+      <p>Phones on the <b>same WiFi</b> as this computer can now use Zahi Bazaar with your real data.</p>
+      <p class="ur">اسی وائی فائی پر فون سے زاہی بازار کھولیں</p></div></div>
+    <div class="phones">
+      <div class="qrbox"><img id="qr" alt="QR code of the shop address" width="200" height="200" hidden><div id="noip" class="hint" hidden>No WiFi address found. Connect this computer to your WiFi, then press Refresh.</div></div>
+      <div>
+        <div class="addr-label">Address for phones</div>
+        <div class="addr" id="addr">…</div>
+        <div class="row start"><button class="ghost small" id="copy" type="button">Copy</button><button class="ghost small" id="refresh" type="button">Refresh</button></div>
+        <div id="more" class="hint"></div>
+        <ol class="how">
+          <li><b>Android app:</b> open Zahi Bazaar → <b>Account</b> → <b>Shop server (WiFi)</b> → type the address above → <b>Connect</b>.</li>
+          <li><b>Chrome on the phone:</b> scan the QR code with the camera, or type the address.</li>
+          <li><b>Sellers</b> sign up from the phone (Sell on Zahi Bazaar); you approve them in Super Admin → Sellers.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="fw">
+      <b>If phones cannot open it: Windows Firewall</b>
+      <p>The first time, Windows shows “Windows Defender Firewall has blocked some features of Zahi Bazaar Admin”. Tick <b>Private networks</b>, then click <b>Allow access</b>.
+        If you clicked Cancel: Start → type <b>Allow an app through Windows Firewall</b> → <b>Change settings</b> → find <b>Zahi Bazaar Admin</b> → tick <b>Private</b> → OK.
+        Your WiFi should be a <b>Private</b> network (Settings → Network &amp; internet → Wi‑Fi → your WiFi → Private network).</p>
+      <p class="ur">فائر وال کا پیغام آئے تو Private networks پر ٹک کر کے Allow access دبائیں</p>
+    </div>
+    <div class="counts" id="counts"></div>
+    <div class="row start">
+      <button class="primary" id="admin" type="button">Open Super Admin</button>
+      <button class="ghost" id="site" type="button">Open the shop website</button>
+      <button class="ghost" id="seller" type="button">Seller Center</button>
+      <button class="ghost" id="data" type="button">Data folder</button>
+    </div>
+    <div class="note">Use this on your own home or shop WiFi only. Anyone on the same WiFi can open the shop website (like a visitor); only accounts you approve can sell or manage.
+      Your data is kept in this computer's Zahi Bazaar data folder: copy that folder to back it up. Keep this app open while phones use it.</div>
+    <footer>A Product of Zahi Tech</footer>
+  </main>
+  <script src="phones.js"></script>
+</body>
+</html>

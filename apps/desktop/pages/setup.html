@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <title>Zahi Bazaar Admin – First setup</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card wide left">
+    <div class="head"><img src="logo.png" alt="Zahi Bazaar"><div><h1>Shop server: first setup</h1>
+      <p>Create your own Super Admin account. Only you will know this password; it is not saved in this app.</p>
+      <p class="ur">اپنا سپر ایڈمن اکاؤنٹ بنائیں</p></div></div>
+    <form id="f" autocomplete="off">
+      <div class="grid2">
+        <div><label for="name">Your name</label><input id="name" required maxlength="80"></div>
+        <div><label for="phone">Mobile number (login)</label><input id="phone" placeholder="03001234567" inputmode="tel" maxlength="20"></div>
+      </div>
+      <label for="email">Email (optional)</label><input id="email" type="email" maxlength="120">
+      <div class="grid2">
+        <div><label for="pw">Password (at least 10 letters and numbers)</label><input id="pw" type="password" required minlength="10" autocomplete="new-password"></div>
+        <div><label for="pw2">Password again</label><input id="pw2" type="password" required minlength="10" autocomplete="new-password"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="open" checked> Open Khairpur Tamewali for orders now (you can change this later in Super Admin → Cities &amp; areas)</label>
+      <label for="areas">Areas of Khairpur Tamewali (one per line; customers pick one for delivery)</label>
+      <textarea id="areas" rows="5">Main Bazaar
+Railway Road
+Ghalla Mandi
+Model Town
+Eidgah Road</textarea>
+      <div class="note">After this you sign in on the website with this mobile number and password. Super Admin also asks for a code from an
+        authenticator app on your phone (Google Authenticator or Microsoft Authenticator): the login page shows a QR code to scan the first time.</div>
+      <div class="error" id="err"></div>
+      <div class="row"><button class="primary" type="submit" id="go">Create Super Admin</button></div>
+    </form>
+    <footer>A Product of Zahi Tech</footer>
+  </main>
+  <script src="setup.js"></script>
+</body>
+</html>

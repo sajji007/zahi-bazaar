@@ -65,6 +65,8 @@ jobs:
       DATABASE_URL: postgres://zahi@127.0.0.1:54329/zahi
       DEMO_PASSWORD: Ci-Demo-Only-2026
       APP_ENV: development
+      # Local disk storage on this runner only, so demo products get their pictures (production uses R2).
+      MEDIA_DIR: /tmp/zb-media
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

@@ -4,10 +4,12 @@ Both apps can be tried with **no server and no internet**, using test data only.
 orders are made, and every screen shows an orange **DEMO** strip. The real server mode is unchanged and is used as soon
 as a server address is set (after staging is up).
 
+For **real data on your own computer and phones on your WiFi**, use the shop server instead: docs/SHOP_SERVER.md.
+
 ## Android app (APK)
 - On the first screen, when the server cannot be reached, tap **Start demo** ("Try the demo (no internet needed)").
 - The demo opens Khairpur Tamewali with 4 test shops and 20 products. Search, product pages, cart, checkout (Cash on
-  Delivery and Pickup), login, register and My Orders all work offline. Orders placed in the demo get a `DEMO-…` number and stay on the phone.
+  Delivery and Pickup), login, register and My Orders all work offline. Every product has an illustrated demo picture. Orders placed in the demo get a `DEMO-…` number and stay on the phone.
 - Demo customers: **03000000001 (Ahmed)** and **03000000002 (Sana)**, any password (buttons on the login screen).
 - Leave it with Account → **Leave demo (use the real server)**.
 - The data comes from `apps/mobile/assets/demo/demo-data.json`, captured from the real API running on the same demo

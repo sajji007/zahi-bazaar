@@ -37,7 +37,9 @@ class _ProductScreenState extends State<ProductScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('${p['title_en']}', overflow: TextOverflow.ellipsis)),
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        if (media.isNotEmpty) Image.network(mediaUrl(media.first['storage_key'] as String), errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+        ClipRRect(borderRadius: BorderRadius.circular(14), child: AspectRatio(aspectRatio: 1,
+            child: ProductImage(media.isEmpty ? null : media.first['storage_key'] as String?))),
+        const SizedBox(height: 12),
         Text('${p['title_en']}', style: Theme.of(context).textTheme.titleLarge),
         Text('Sold by ${p['store_name']} · ${p['origin_city_name']}', style: const TextStyle(color: Colors.black54)),
         const SizedBox(height: 8),

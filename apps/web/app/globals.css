@@ -219,4 +219,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--z
 .demo-bar b { background: #fff; color: #E87918; border-radius: 4px; padding: 0 6px; margin-inline-end: 6px; }
 .demo-bar code { background: rgba(255,255,255,.2); padding: 0 4px; border-radius: 4px; color: #fff; }
 .demo-bar .demo-ur { margin-inline-start: 10px; }
+.demo-bar.server-bar { background: var(--zb-blue, #1649A5); }
+.demo-bar.server-bar b { color: #1649A5; }
 .demo-accounts { display: flex; flex-wrap: wrap; gap: 6px; }

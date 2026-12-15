@@ -2,12 +2,13 @@
 import { useState } from 'react';
 import { api, setAccessToken } from '@/lib/api';
 import { Msg, useAction } from './ui';
-import { IS_DEMO, DEMO_PASSWORD, demoCode } from '@/lib/demo';
+import { DEMO_PASSWORD, demoCode, useIsDemo } from '@/lib/demo';
 
 /** Sensitive admin actions need a fresh password + authenticator check (valid for 10 minutes). */
 export function ReauthBox() {
   const [pw, setPw] = useState(''); const [code, setCode] = useState('');
   const act = useAction();
+  const isDemo = useIsDemo();
   return (
     <form className="card" onSubmit={(e) => { e.preventDefault(); act.run(async () => {
       const r = await api<{ accessToken?: string }>('/auth/reauth', { method: 'POST', body: { password: pw, code: code || undefined } });
@@ -17,7 +18,7 @@ export function ReauthBox() {
       <b>Security check</b> <span className="muted">— needed before sensitive changes (roles, finance, permanent delete).</span>
       <div className="row"><input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} style={{ maxWidth: 220 }} autoComplete="current-password" />
         <input placeholder="Authenticator code" value={code} onChange={(e) => setCode(e.target.value)} style={{ maxWidth: 180 }} inputMode="numeric" />
-        {IS_DEMO && <button type="button" className="btn secondary" onClick={async () => { setPw(DEMO_PASSWORD); setCode((await demoCode()) ?? ''); }}>Fill demo</button>}
+        {isDemo && <button type="button" className="btn secondary" onClick={async () => { setPw(DEMO_PASSWORD); setCode((await demoCode()) ?? ''); }}>Fill demo</button>}
         <button className="btn secondary" disabled={act.busy}>Confirm</button></div>
       <Msg error={act.error} ok={act.ok} />
     </form>

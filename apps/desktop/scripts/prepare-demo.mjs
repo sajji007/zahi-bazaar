@@ -1,6 +1,7 @@
-// Builds the offline demo that ships inside the Windows app (run from the repo after `pnpm install`):
+// Builds the local server (offline demo + shop server on this PC) that ships inside the Windows app (run from the repo after `pnpm install`):
 //   demo/runtime/  the real API code + a small PostgreSQL (PGlite), bundled into runtime.mjs, plus the SQL migrations
-//   demo/web/      the website, built for the demo (NEXT_PUBLIC_DEMO=1) as a small standalone server
+//   demo/web/      the website as a small standalone server. It calls the API on its own address (/v1), because the
+//                  runtime serves both through one port, and asks the computer whether it is the demo or the shop server.
 // Usage: node apps/desktop/scripts/prepare-demo.mjs
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
@@ -33,8 +34,8 @@ writeFileSync(join(rt, 'package.json'), JSON.stringify({ name: 'zahi-bazaar-demo
   dependencies: { '@electric-sql/pglite': pkg['@electric-sql/pglite'], '@electric-sql/pglite-socket': pkg['@electric-sql/pglite-socket'] } }, null, 2));
 run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: rt });
 
-// 2. Website for the demo
-const env = { ...process.env, NEXT_OUTPUT: 'standalone', NEXT_PUBLIC_API_URL: 'http://127.0.0.1:47811', NEXT_PUBLIC_DEMO: '1', NEXT_TELEMETRY_DISABLED: '1' };
+// 2. Website for the demo and the shop server
+const env = { ...process.env, NEXT_OUTPUT: 'standalone', NEXT_PUBLIC_API_URL: '', NEXT_PUBLIC_DEMO: 'auto', NEXT_TELEMETRY_DISABLED: '1' };
 run('pnpm', ['--filter', './apps/web', 'exec', 'next', 'build'], { cwd: root, env });
 const out = join(desktop, 'demo', 'web');
 rmSync(out, { recursive: true, force: true });

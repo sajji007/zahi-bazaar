@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test (debug) builds only: allow plain http so the phone can reach the shop server
+     on the owner's computer over WiFi (for example http://192.168.1.5:47810).
+     The release build keeps the HTTPS-only file in src/main. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

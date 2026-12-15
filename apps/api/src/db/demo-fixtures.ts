@@ -7,6 +7,7 @@ import { createApp } from '../app';
 import { createSql } from './client';
 import { toB64Url } from '../lib/crypto';
 import type { Env } from '../env';
+import { demoImageSlug } from './seed-demo';
 
 async function main() {
   const url = process.env.DATABASE_URL, password = process.env.DEMO_PASSWORD ?? '', out = process.argv[2];
@@ -42,7 +43,10 @@ async function main() {
       for (const o of orders.orders) details[o.id] = await get(`/orders/${o.id}`, token);
       customers[phone] = { user: me?.user ?? null, addresses: (await get('/me/addresses', token)).addresses, orders: orders.orders, orderDetails: details };
     }
-    const data = { capturedAt: new Date().toISOString(), note: 'Demo data only. Not real shops, products or people.',
+    // The app bundles the demo pictures (assets/demo/images/<slug>.jpg) and shows them from there: 'demo:<slug>'.
+    for (const it of search.items) it.image_key = `demo:${demoImageSlug(it.title_en)}`;
+    for (const p of Object.values(products) as any[]) p.media = [{ storage_key: `demo:${demoImageSlug(p.product.title_en)}`, kind: 'image', variant_id: null }];
+    const data = { capturedAt: new Date().toISOString(), note: 'Demo data only. Not real shops, products or people. Pictures are illustrations marked "Demo image".',
       cities: await get('/cities'), home: await get('/home'), search, products, customers };
     writeFileSync(out, JSON.stringify(data));
     console.log(`Wrote ${out}: ${search.items.length} products, ${Object.keys(customers).length} customers`);

@@ -1,14 +1,37 @@
 import 'dart:convert';
 import 'dart:math';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'cart.dart';
 import 'demo.dart';
 
-/// API base URL is chosen at build time: flutter build apk --dart-define=API_URL=https://api.bazaar.zahi.pk
-const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://api.bazaar.zahi.pk');
+/// Online server, chosen at build time: flutter build apk --dart-define=API_URL=https://api.bazaar.zahi.pk
+const buildApiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://api.bazaar.zahi.pk');
+
+/// The server the app talks to: a shop server on the WiFi (set in Account → Shop server), else the online server.
+String get apiUrl => Api.instance.shopServer.value ?? buildApiUrl;
+
+/// Accepts "192.168.1.5:47810", "http://192.168.1.5:47810/" or an https address. Plain http only for addresses
+/// inside a home/shop network (192.168.x.x, 10.x.x.x, 172.16-31.x.x), never for internet addresses.
+/// Returns the cleaned address, or null if it is not allowed.
+String? cleanServerAddress(String input) {
+  var s = input.trim();
+  if (s.isEmpty) return null;
+  if (!s.contains('://')) s = 'http://$s';
+  final u = Uri.tryParse(s);
+  if (u == null || u.host.isEmpty || (u.scheme != 'http' && u.scheme != 'https')) return null;
+  if (u.scheme == 'http' && !isPrivateHost(u.host)) return null;
+  final port = u.hasPort ? u.port : (u.scheme == 'http' ? 47810 : 443);
+  return u.scheme == 'https' && port == 443 ? 'https://${u.host}' : '${u.scheme}://${u.host}:$port';
+}
+
+bool isPrivateHost(String h) {
+  final p = h.split('.').map(int.tryParse).toList();
+  if (p.length != 4 || p.any((x) => x == null || x < 0 || x > 255)) return false;
+  return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1]! >= 16 && p[1]! <= 31);
+}
 
 class ApiException implements Exception {
   ApiException(this.status, this.code, this.message);
@@ -27,11 +50,43 @@ class Api {
   String? _access;
   String? city; // slug
   String? cityId;
+  /// Address of the shop server on the WiFi (Windows app → Shop server), or null for the online server.
+  final ValueNotifier<String?> shopServer = ValueNotifier<String?>(null);
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
     city = p.getString('city');
     cityId = p.getString('cityId');
+    shopServer.value = p.getString('shop_server');
+  }
+
+  /// Checks that a Zahi Bazaar shop server answers at [address]. Returns an error message, or null when it is fine.
+  Future<String?> testServer(String address) async {
+    try {
+      final r = await http.get(Uri.parse('$address/health')).timeout(const Duration(seconds: 6));
+      final j = jsonDecode(r.body);
+      if (r.statusCode == 200 && j is Map && j['service'] == 'zahi-bazaar-api') return null;
+      return 'This address answered, but it is not a Zahi Bazaar server.';
+    } catch (_) {
+      return 'No answer from $address. Check that the shop computer is on, the Zahi Bazaar app shows "Shop server is running", '
+          'this phone is on the same WiFi, and Windows Firewall allows Zahi Bazaar Admin (Private networks).';
+    }
+  }
+
+  /// Switches to a shop server (or back to the online server with null). Login, cart and demo mode are cleared,
+  /// because accounts and products on one server mean nothing on another.
+  Future<void> setShopServer(String? address) async {
+    _access = null;
+    await _secure.delete(key: 'refresh');
+    await Cart.instance.clear();
+    await Demo.instance.setOn(false);
+    final p = await SharedPreferences.getInstance();
+    if (address == null) { await p.remove('shop_server'); } else { await p.setString('shop_server', address); }
+    await p.remove('city');
+    await p.remove('cityId');
+    city = null;
+    cityId = null;
+    shopServer.value = address;
   }
 
   Future<void> setCity(String slug, String id) async {
@@ -124,6 +179,24 @@ String rs(num? paisa) {
 }
 
 String mediaUrl(String? key) => key == null || Demo.instance.on.value ? '' : '$apiUrl/media/$key';
+
+/// Product picture: from the app itself in the demo ('demo:<name>'), from the server otherwise, the logo when there is none.
+class ProductImage extends StatelessWidget {
+  const ProductImage(this.imageKey, {super.key, this.fit = BoxFit.cover});
+  final String? imageKey;
+  final BoxFit fit;
+  @override
+  Widget build(BuildContext context) {
+    final k = imageKey;
+    Widget logo() => Container(color: const Color(0xFFF3F5F8), padding: const EdgeInsets.all(24),
+        child: Image.asset('assets/brand/zahi-bazaar-logo-256.png', fit: BoxFit.contain));
+    if (k == null || k.isEmpty) return logo();
+    if (k.startsWith('demo:')) return Image.asset('assets/demo/images/${k.substring(5)}.jpg', fit: fit, errorBuilder: (_, __, ___) => logo());
+    if (Demo.instance.on.value) return logo();
+    return Image.network(mediaUrl(k), fit: fit, errorBuilder: (_, __, ___) => logo(),
+        loadingBuilder: (c, child, p) => p == null ? child : Container(color: const Color(0xFFF3F5F8)));
+  }
+}
 
 String newIdempotencyKey() {
   final r = Random.secure();

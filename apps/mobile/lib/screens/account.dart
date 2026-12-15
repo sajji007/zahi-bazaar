@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../demo.dart';
 import 'orders.dart';
+import 'shop_server.dart';
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
@@ -40,6 +41,7 @@ class _AccountScreenState extends State<AccountScreen> {
       return Scaffold(appBar: AppBar(title: const Text('My account')), body: ListView(children: [
         ListTile(leading: const Icon(Icons.receipt_long), title: const Text('My orders'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OrdersScreen()))),
         ListTile(leading: const Icon(Icons.logout), title: const Text('Log out'), onTap: () async { await Api.instance.logout(); setState(() => authed = false); }),
+        _shopServerTile(),
         if (Demo.instance.on.value) _exitDemo(),
       ]));
     }
@@ -61,8 +63,17 @@ class _AccountScreenState extends State<AccountScreen> {
         ]))),
         _exitDemo(),
       ],
+      const SizedBox(height: 16),
+      _shopServerTile(),
     ]));
   }
+
+  Widget _shopServerTile() => ListTile(
+        leading: const Icon(Icons.wifi_rounded),
+        title: const Text('Shop server (WiFi)'),
+        subtitle: Text(Api.instance.shopServer.value == null ? 'Connect to Zahi Bazaar running on your computer' : 'Connected: ${Api.instance.shopServer.value}'),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShopServerScreen())),
+      );
 
   Widget _exitDemo() => ListTile(
         leading: const Icon(Icons.cloud_outlined),

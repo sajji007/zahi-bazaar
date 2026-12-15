@@ -42,7 +42,10 @@ class ZahiBazaarApp extends StatelessWidget {
         home: const HomeScreen(),
         builder: (context, child) => ValueListenableBuilder<bool>(
           valueListenable: Demo.instance.on,
-          builder: (context, demo, _) => demo ? DemoFrame(child: child!) : child!,
+          builder: (context, demo, _) => demo ? DemoFrame(child: child!) : ValueListenableBuilder<String?>(
+            valueListenable: Api.instance.shopServer,
+            builder: (context, shop, _) => shop == null ? child! : DemoFrame(shop: shop, child: child!),
+          ),
         ),
       ),
     );
@@ -50,22 +53,26 @@ class ZahiBazaarApp extends StatelessWidget {
 }
 
 /// Orange strip on every screen while the app shows demo data, so nobody mistakes it for the real shop.
+/// Blue strip while the app uses a shop server on the WiFi (real data on the owner's computer).
 class DemoFrame extends StatelessWidget {
-  const DemoFrame({super.key, required this.child});
+  const DemoFrame({super.key, required this.child, this.shop});
   final Widget child;
+  final String? shop;
   @override
   Widget build(BuildContext context) {
     final ur = Localizations.localeOf(context).languageCode == 'ur';
     final top = MediaQuery.of(context).padding.top;
     return Column(children: [
       Material(
-        color: zbOrange,
+        color: shop == null ? zbOrange : zbBlue,
         child: Padding(
           padding: EdgeInsets.fromLTRB(12, top + 4, 12, 4),
           child: Row(children: [
-            const Icon(Icons.science_outlined, color: Colors.white, size: 16),
+            Icon(shop == null ? Icons.science_outlined : Icons.wifi_rounded, color: Colors.white, size: 16),
             const SizedBox(width: 6),
-            Expanded(child: Text(ur ? 'ڈیمو: آزمائشی ڈیٹا، انٹرنیٹ کے بغیر۔ اصل آرڈر نہیں بنتا۔' : 'DEMO: test data, works without internet. No real orders.',
+            Expanded(child: Text(shop != null
+                ? (ur ? 'دکان کا سرور (وائی فائی): ${shop!.replaceFirst('http://', '')}' : 'SHOP SERVER (WiFi): ${shop!.replaceFirst('http://', '')}')
+                : (ur ? 'ڈیمو: آزمائشی ڈیٹا، انٹرنیٹ کے بغیر۔ اصل آرڈر نہیں بنتا۔' : 'DEMO: test data, works without internet. No real orders.'),
                 style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))),
           ]),
         ),

@@ -1,13 +1,13 @@
 // Development-only object storage on the local disk (Node). Production uses Cloudflare R2 bindings.
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import type { ObjectBucket } from '../env';
 
 export function fsBucket(root: string): ObjectBucket {
   const base = resolve(root);
   const path = (key: string) => {
     const p = resolve(join(base, key));
-    if (!p.startsWith(base + '/')) throw new Error('invalid key');
+    if (!p.startsWith(base + sep)) throw new Error('invalid key'); // sep: '\\' on Windows, '/' elsewhere
     return p;
   };
   return {

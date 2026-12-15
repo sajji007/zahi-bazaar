@@ -25,3 +25,4 @@ flutter:
   assets:
     - assets/brand/
     - assets/demo/
+    - assets/demo/images/

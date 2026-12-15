@@ -9,7 +9,9 @@ export { DEMO_PHONES };
 import { createApp } from '../app';
 import { createSql } from './client';
 import { hashPassword, randomBytes, toB64Url, totpAt } from '../lib/crypto';
-import type { Env } from '../env';
+import type { Env, ObjectBucket } from '../env';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const DEMO_PHONES = { setup: '+923000000099', owners: ['+923000000011', '+923000000012', '+923000000013', '+923000000014'],
   customers: ['+923000000001', '+923000000002'], offlineAdmin: '+923000000090' };
@@ -55,7 +57,14 @@ const AREAS: [string, string][] = [['Main Bazaar', 'مین بازار'], ['Railw
   ['Model Town', 'ماڈل ٹاؤن'], ['Eidgah Road', 'عیدگاہ روڈ']];
 const OFFICIAL_SELLER = 'a0000000-0000-4000-8000-000000000001';
 
-export interface SeedDemoOptions { url?: string; password: string; appEnv?: string; hashIterations?: string; offlineAdmin?: boolean; encryptionKey?: string; log?: (s: string) => void }
+export interface SeedDemoOptions { url?: string; password: string; appEnv?: string; hashIterations?: string; offlineAdmin?: boolean; encryptionKey?: string; log?: (s: string) => void;
+  /** File storage for the demo pictures. Without it the demo products have no pictures (e.g. a test site without R2). */
+  media?: { public: ObjectBucket; private: ObjectBucket };
+  /** Folder with the illustrated demo pictures (db/seed/demo-images), one <slug>.jpg per product title. */
+  imagesDir?: string }
+
+/** File name of a demo picture for a product title, e.g. "Basmati Rice 5 kg" -> "basmati-rice-5-kg". */
+export const demoImageSlug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 export async function seedDemo(o: SeedDemoOptions) {
   const url = o.url;
@@ -72,12 +81,12 @@ export async function seedDemo(o: SeedDemoOptions) {
 
     // In-process app with throwaway secrets: tokens made here are never used outside this script.
     const env: Env = { APP_ENV: 'staging', JWT_SECRET: toB64Url(randomBytes(48)), DATA_ENCRYPTION_KEY: o.encryptionKey ?? toB64Url(randomBytes(32)), OTP_PROVIDER: 'none',
-      PASSWORD_HASH_ITERATIONS: o.hashIterations };
+      PASSWORD_HASH_ITERATIONS: o.hashIterations, MEDIA_PUBLIC: o.media?.public, MEDIA_PRIVATE: o.media?.private };
     const app = createApp({ env, sql: () => sql });
-    const call = async (method: string, path: string, o: { token?: string; body?: unknown; headers?: Record<string, string> } = {}) => {
-      const headers: Record<string, string> = { 'content-type': 'application/json', ...(o.headers ?? {}) };
+    const call = async (method: string, path: string, o: { token?: string; body?: unknown; raw?: Uint8Array; headers?: Record<string, string> } = {}) => {
+      const headers: Record<string, string> = { 'content-type': o.raw ? 'application/octet-stream' : 'application/json', ...(o.headers ?? {}) };
       if (o.token) headers.authorization = `Bearer ${o.token}`;
-      const res = await app.request(path, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+      const res = await app.request(path, { method, headers, body: (o.raw as BodyInit | undefined) ?? (o.body === undefined ? undefined : JSON.stringify(o.body)) });
       const text = await res.text(); let json: any = null; try { json = JSON.parse(text); } catch { /* not json */ }
       return { status: res.status, json, text };
     };
@@ -111,6 +120,7 @@ export async function seedDemo(o: SeedDemoOptions) {
     }
 
     let sku = 0;
+    let pictures = 0;
     const addProducts = async (sellerId: string, token: string, list: P[]) => {
       for (const p of list) {
         const variants = (p.sizes ?? [null]).map((size) => ({ sku: `DEMO-${++sku}`, options: size ? { size } : {}, price: p.price,
@@ -118,6 +128,13 @@ export async function seedDemo(o: SeedDemoOptions) {
         const r = must(await call('POST', `/v1/seller/${sellerId}/products`, { token, body: { categoryId: cats[p.cat], titleEn: p.en, titleUr: p.ur,
           descriptionEn: 'Demo product for testing Zahi Bazaar. Not a real offer.', descriptionUr: 'یہ آزمائشی (ڈیمو) پروڈکٹ ہے، اصل پیشکش نہیں۔',
           variants } }), 201, `product ${p.en}`);
+        // Demo picture (an illustration marked "Demo image"), uploaded through the same upload route as a seller's photo.
+        const img = o.media && o.imagesDir ? join(o.imagesDir, `${demoImageSlug(p.en)}.jpg`) : '';
+        if (img && existsSync(img)) {
+          const up = must(await call('POST', `/v1/media/upload?purpose=product&sellerId=${sellerId}`, { token, raw: new Uint8Array(readFileSync(img)) }), 201, `picture ${p.en}`);
+          must(await call('POST', `/v1/seller/${sellerId}/products/${r.json.id}/media`, { token, body: { mediaId: up.json.id, sortOrder: 0 } }), 201, `link picture ${p.en}`);
+          pictures++;
+        }
         must(await call('POST', `/v1/seller/${sellerId}/products/${r.json.id}/submit`, { token }), 200, `submit ${p.en}`);
         must(await call('POST', `/v1/admin/products/${r.json.id}/moderate`, { token: adminToken, body: { action: 'approve' } }), 200, `approve ${p.en}`);
       }
@@ -200,11 +217,11 @@ export async function seedDemo(o: SeedDemoOptions) {
     }
 
     const nProducts = SHOPS.reduce((n, s) => n + s.products.length, 0) + OFFICIAL.length;
-    log(`Demo data ready: ${SHOPS.length} shops, ${nProducts} products, ${customers.length} customers, 3 orders.`);
+    log(`Demo data ready: ${SHOPS.length} shops, ${nProducts} products (${pictures} with a demo picture), ${customers.length} customers, 3 orders.`);
     log(`Demo customers: ${DEMO_PHONES.customers.join(', ')}`);
     log(`Demo shop owners: ${SHOPS.map((s, i) => `${s.name} ${DEMO_PHONES.owners[i]}`).join('; ')}`);
     log('Every demo account uses the DEMO_PASSWORD you set.');
-    return { created: true, offlineAdminMfaSecret };
+    return { created: true, offlineAdminMfaSecret, pictures };
   } finally {
     await sql.end({ timeout: 5 });
   }

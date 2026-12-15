@@ -67,4 +67,18 @@ void main() {
       'guest': {'name': 'Test', 'phone': '03001112223', 'line1': 'Main Bazaar'}};
     await expectLater(Api.instance.call('POST', '/checkout/quote', body: body), throwsA(isA<ApiException>()));
   });
+
+  test('shop server address is read the way people type it', () {
+    expect(cleanServerAddress('192.168.1.5'), 'http://192.168.1.5:47810');
+    expect(cleanServerAddress(' 192.168.1.5:47810/ '), 'http://192.168.1.5:47810');
+    expect(cleanServerAddress('http://10.0.0.7:8080'), 'http://10.0.0.7:8080');
+    expect(cleanServerAddress('172.20.1.2'), 'http://172.20.1.2:47810');
+    // Plain http only inside the home or shop network.
+    expect(cleanServerAddress('8.8.8.8'), isNull);
+    expect(cleanServerAddress('http://example.com'), isNull);
+    expect(cleanServerAddress(''), isNull);
+    expect(isPrivateHost('192.168.0.1'), isTrue);
+    expect(isPrivateHost('172.32.0.1'), isFalse);
+    expect(isPrivateHost('999.1.1.1'), isFalse);
+  });
 }

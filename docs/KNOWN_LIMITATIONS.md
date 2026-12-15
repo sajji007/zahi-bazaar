@@ -4,10 +4,13 @@
   but has not run: it needs the owner's Supabase and Cloudflare secrets and his go-ahead. The domain comes later.
 - **Demo APK before staging:** the APK built by CI points at `api.bazaar.zahi.pk`, which does not exist yet, so it shows a
   "could not reach the server" message with Try again and **Start demo** (offline demo, docs/DEMO_MODE.md). The offline
-  demo in the APK answers from saved demo data (no seller/admin screens, no images); the Windows demo runs the real backend.
+  demo in the APK answers from saved demo data (no seller/admin screens; illustrated demo pictures); the Windows demo runs the real backend.
 - **Staging uses 10,000 PBKDF2 rounds** for new passwords (Workers free plan CPU limit). Production is fixed at 100,000.
+- **Shop server (WiFi, docs/SHOP_SERVER.md):** real data on the owner's PC, reachable only on the same WiFi over plain
+  http (debug APK only; the release APK is HTTPS-only). Works only while the PC and app are on; the owner must back up
+  the shop-data folder. Not tried yet on the owner's own PC, WiFi or phone.
 - **Windows demo mode** makes the installer bigger (it carries the backend, a small database and the website) and uses
-  ports 47810–47812 on 127.0.0.1; if another program uses them, the demo shows an error.
+  ports 47810–47813 on 127.0.0.1; if another program uses them, the demo shows an error.
 - **Windows admin app** is an unsigned Electron shell that opens the website's admin pages; SmartScreen warns until a
   code-signing certificate is bought.
 - **Android app** builds on GitHub CI (debug APK) but has not been run on a phone yet; release signing needs the owner's keystore. Seller and
@@ -19,8 +22,8 @@
 - **Courier:** manual booking and tracking numbers only; no courier API integration.
 - **Online payments** (JazzCash, Easypaisa, cards) not integrated; flag OFF. COD and pay-at-pickup only.
 - **Live GPS tracking, chat, referrals, loyalty, sponsored products, franchise** have flags (OFF) but no full features.
-- **Media storage:** uploads need R2 buckets (`MEDIA_PUBLIC`, `MEDIA_PRIVATE`); without them the API answers
-  `storage_unavailable` instead of pretending.
+- **Media storage:** on the cloud, uploads need R2 buckets (`MEDIA_PUBLIC`, `MEDIA_PRIVATE`); without them the API answers
+  `storage_unavailable` instead of pretending. The Windows shop server and demo keep photos on the computer's disk.
 - **Search** uses Postgres full-text search; no typo tolerance or Urdu stemming yet.
 - **Product listing** respects city and global flags; seller- and category-level overrides are enforced at checkout and in
   admin, not yet in every listing query.

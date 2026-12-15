@@ -9,3 +9,4 @@ document.getElementById('f').addEventListener('submit', async (e) => {
   if (!r.ok) err.textContent = r.error;
 });
 document.getElementById('demo').addEventListener('click', () => window.zbDesktop.startDemo());
+document.getElementById('shop').addEventListener('click', () => window.zbDesktop.startShop());
