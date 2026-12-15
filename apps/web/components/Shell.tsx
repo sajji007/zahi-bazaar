@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LocaleProvider, useI18n } from '@/lib/i18n';
 import { api, getCity, isLoggedIn, setCity, setSession } from '@/lib/api';
+import { IS_DEMO, DEMO_PASSWORD } from '@/lib/demo';
 
 type City = { id: string; slug: string; name_en: string; name_ur: string; launch_state: string };
 
@@ -122,9 +123,20 @@ function Footer() {
   );
 }
 
+function DemoBar() {
+  if (!IS_DEMO) return null;
+  return (
+    <div className="demo-bar" role="status">
+      <b>DEMO</b> Test data on this computer only. No real orders, no internet needed. Password for every demo account: <code>{DEMO_PASSWORD}</code>
+      <span className="demo-ur" dir="rtl" lang="ur">ڈیمو: صرف ٹیسٹ ڈیٹا، اصل آرڈر نہیں</span>
+    </div>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <LocaleProvider>
+      <DemoBar />
       <Header />
       <main><div className="container">{children}</div></main>
       <Footer />

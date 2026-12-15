@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import '../demo.dart';
 import '../main.dart';
 import 'account.dart';
 import 'cart_screen.dart';
@@ -24,8 +25,40 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    Demo.instance.on.addListener(_load);
     _load();
   }
+
+  @override
+  void dispose() {
+    Demo.instance.on.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _startDemo() async {
+    await Api.instance.setDemo(true);
+    if (Api.instance.city == null) {
+      final cities = (await Api.instance.call('GET', '/cities'))['cities'] as List;
+      final kpt = cities.firstWhere((c) => c['launch_state'] != 'coming_soon', orElse: () => cities.first);
+      await Api.instance.setCity(kpt['slug'] as String, kpt['id'] as String);
+    }
+    q = '';
+    await _load();
+  }
+
+  Widget _demoCard() => Card(
+        color: const Color(0xFFFFF4EA),
+        margin: const EdgeInsets.only(top: 12),
+        child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(ur ? 'ڈیمو دیکھیں (انٹرنیٹ کے بغیر)' : 'Try the demo (no internet needed)', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 4),
+          Text(ur
+              ? '4 آزمائشی دکانیں، 20 پروڈکٹس اور آزمائشی آرڈرز۔ کارٹ، چیک آؤٹ اور آرڈرز سب چلا کر دیکھیں۔'
+              : '4 test shops, 20 products and test orders. Try the cart, checkout and orders.'),
+          const SizedBox(height: 8),
+          FilledButton.icon(onPressed: _startDemo, icon: const Icon(Icons.play_arrow_rounded), label: Text(ur ? 'ڈیمو شروع کریں' : 'Start demo')),
+        ])),
+      );
 
   Future<void> _load() async {
     setState(() { loading = true; error = null; });
@@ -82,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 8),
             FilledButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: Text(ur ? 'دوبارہ کوشش کریں' : 'Try again')),
           ]))),
+          if (!Demo.instance.on.value && (error != null || Api.instance.city == null)) _demoCard(),
           if (home?['comingSoon'] == true)
             Card(color: zbBlue, child: Padding(padding: const EdgeInsets.all(16),
                 child: Text(ur ? 'آپ کے شہر میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to your city.', style: const TextStyle(color: Colors.white, fontSize: 16)))),

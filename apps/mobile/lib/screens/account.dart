@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import '../demo.dart';
 import 'orders.dart';
 
 class AccountScreen extends StatefulWidget {
@@ -39,6 +40,7 @@ class _AccountScreenState extends State<AccountScreen> {
       return Scaffold(appBar: AppBar(title: const Text('My account')), body: ListView(children: [
         ListTile(leading: const Icon(Icons.receipt_long), title: const Text('My orders'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OrdersScreen()))),
         ListTile(leading: const Icon(Icons.logout), title: const Text('Log out'), onTap: () async { await Api.instance.logout(); setState(() => authed = false); }),
+        if (Demo.instance.on.value) _exitDemo(),
       ]));
     }
     return Scaffold(appBar: AppBar(title: Text(registering ? 'Create account' : 'Log in')), body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -49,6 +51,27 @@ class _AccountScreenState extends State<AccountScreen> {
       FilledButton(onPressed: submit, child: Text(registering ? 'Create account' : 'Log in')),
       TextButton(onPressed: () => setState(() => registering = !registering), child: Text(registering ? 'I already have an account' : 'Create a new account')),
       if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
+      if (Demo.instance.on.value) ...[
+        const SizedBox(height: 16),
+        Card(color: const Color(0xFFFFF4EA), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Demo accounts (any password)', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          for (final (phone, name) in const [('03000000001', 'Demo Customer Ahmed'), ('03000000002', 'Demo Customer Sana')])
+            OutlinedButton(onPressed: () { id.text = phone; pw.text = 'demo-password'; registering = false; submit(); }, child: Text('Log in as $name')),
+        ]))),
+        _exitDemo(),
+      ],
     ]));
   }
+
+  Widget _exitDemo() => ListTile(
+        leading: const Icon(Icons.cloud_outlined),
+        title: const Text('Leave demo (use the real server)'),
+        subtitle: const Text('Demo orders made on this phone are removed.'),
+        onTap: () async {
+          await Api.instance.setDemo(false);
+          if (!mounted) return;
+          Navigator.of(context).popUntil((r) => r.isFirst);
+        },
+      );
 }

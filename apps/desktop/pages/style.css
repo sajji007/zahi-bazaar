@@ -18,3 +18,12 @@ button { border: 0; border-radius: 10px; padding: 12px 20px; font-size: 15px; fo
 .error { color: #b42318; min-height: 22px; margin-top: 10px; }
 .hint { font-size: 13px; color: #6b7690; }
 footer { margin-top: 22px; font-size: 12px; color: #8a93a8; }
+.orange { background: var(--orange); color: #fff; }
+.orange:hover { background: #c9650f; }
+.demo-box { background: #fff6ee; border: 1.5px solid #f6c89f; border-radius: 12px; padding: 16px; margin-top: 18px; }
+.demo-box h2 { font-size: 17px; margin: 0 0 6px; }
+.or { margin: 18px 0 0; font-size: 13px; color: #6b7690; }
+.steps { margin-top: 14px; font-size: 14px; color: #43506b; min-height: 22px; }
+.spinner { width: 34px; height: 34px; border: 4px solid #e8edf6; border-top-color: var(--orange); border-radius: 50%; margin: 18px auto 0; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+[hidden] { display: none !important; }

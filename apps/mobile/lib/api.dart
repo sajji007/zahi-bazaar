@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'cart.dart';
+import 'demo.dart';
 
 /// API base URL is chosen at build time: flutter build apk --dart-define=API_URL=https://api.bazaar.zahi.pk
 const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://api.bazaar.zahi.pk');
@@ -53,7 +55,17 @@ class Api {
     await _secure.delete(key: 'refresh');
   }
 
+  /// Switch between the offline demo and the real server. Login and cart are cleared, because demo ids mean nothing to the server.
+  Future<void> setDemo(bool value) async {
+    _access = null;
+    await _secure.delete(key: 'refresh');
+    await Cart.instance.clear();
+    await Demo.instance.reset();
+    await Demo.instance.setOn(value);
+  }
+
   Future<bool> _refresh() async {
+    if (Demo.instance.on.value) return false;
     final rt = await _secure.read(key: 'refresh');
     if (rt == null) return false;
     final r = await http.post(Uri.parse('$apiUrl/v1/auth/refresh'),
@@ -64,6 +76,7 @@ class Api {
   }
 
   Future<dynamic> call(String method, String path, {Object? body, Map<String, String>? headers, bool retry = true}) async {
+    if (Demo.instance.on.value) return Demo.instance.handle(method, path, body);
     final h = <String, String>{'x-client-platform': 'android', ...?headers};
     if (body != null) h['content-type'] = 'application/json';
     if (_access != null) h['authorization'] = 'Bearer $_access';
@@ -110,7 +123,7 @@ String rs(num? paisa) {
   return 'Rs ${s.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',')}';
 }
 
-String mediaUrl(String? key) => key == null ? '' : '$apiUrl/media/$key';
+String mediaUrl(String? key) => key == null || Demo.instance.on.value ? '' : '$apiUrl/media/$key';
 
 String newIdempotencyKey() {
   final r = Random.secure();

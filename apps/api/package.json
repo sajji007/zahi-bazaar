@@ -9,7 +9,7 @@
     "start": "tsx src/node-server.ts",
     "migrate": "tsx src/db/migrate-cli.ts",
     "create-super-admin": "tsx src/db/create-super-admin.ts",
-    "seed-demo": "tsx src/db/seed-demo.ts",
+    "seed-demo": "tsx src/db/seed-demo-cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -19,8 +19,11 @@
     "zod": "^3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "0.3.4",
     "@hono/node-server": "^1",
     "@types/node": "^22",
+    "esbuild": "0.28.2",
     "tsx": "^4",
     "typescript": "^5",
     "vitest": "^3",

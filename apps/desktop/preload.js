@@ -8,4 +8,6 @@ contextBridge.exposeInMainWorld('zbDesktop', {
   saveServer: (url) => ipcRenderer.invoke('zb:save-server', String(url)),
   retry: (url) => ipcRenderer.invoke('zb:retry', String(url ?? '')),
   openSettings: () => ipcRenderer.invoke('zb:settings'),
+  startDemo: () => ipcRenderer.invoke('zb:start-demo'),
+  onDemoStatus: (cb) => { ipcRenderer.on('zb:demo-status', (_e, m) => cb({ step: m && m.step, error: m && m.error })); },
 });

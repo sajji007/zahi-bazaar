@@ -3,8 +3,11 @@
 - **Not deployed.** Code is in the private GitHub repo only. A free-plan staging workflow is ready (docs/STAGING_SETUP.md)
   but has not run: it needs the owner's Supabase and Cloudflare secrets and his go-ahead. The domain comes later.
 - **Demo APK before staging:** the APK built by CI points at `api.bazaar.zahi.pk`, which does not exist yet, so it shows a
-  "could not reach the server" message with a Try again button. The staging workflow builds a demo APK pointed at the test API.
+  "could not reach the server" message with Try again and **Start demo** (offline demo, docs/DEMO_MODE.md). The offline
+  demo in the APK answers from saved demo data (no seller/admin screens, no images); the Windows demo runs the real backend.
 - **Staging uses 10,000 PBKDF2 rounds** for new passwords (Workers free plan CPU limit). Production is fixed at 100,000.
+- **Windows demo mode** makes the installer bigger (it carries the backend, a small database and the website) and uses
+  ports 47810–47812 on 127.0.0.1; if another program uses them, the demo shows an error.
 - **Windows admin app** is an unsigned Electron shell that opens the website's admin pages; SmartScreen warns until a
   code-signing certificate is bought.
 - **Android app** builds on GitHub CI (debug APK) but has not been run on a phone yet; release signing needs the owner's keystore. Seller and

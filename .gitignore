@@ -19,3 +19,7 @@ apps/desktop/dist/
 .open-next/
 # Wrangler local state and secrets
 .wrangler/
+
+# Offline demo bundle for the Windows app (made by apps/desktop/scripts/prepare-demo.mjs)
+apps/desktop/demo-runtime/
+apps/desktop/demo-web/

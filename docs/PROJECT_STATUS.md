@@ -30,6 +30,7 @@ not executed end-to-end here (reason given). **Pending** = not built yet, or wai
 | Staging workflow | `.github/workflows/staging.yml` (manual only): migrations, first admin, demo data, Hyperdrive, API + website Workers on free `workers.dev`, demo APK and Windows app pointed at staging | YAML checked; not run (needs owner secrets) |
 | App offline message | Android app shows a bilingual "could not reach the server" card with Try again instead of a raw exception | Flutter test on CI |
 | Windows admin app | `apps/desktop` Electron app (installer + portable exe), server address setting, opens Super Admin / Settings / Seller Center, offline page, same-origin navigation only | built on windows-latest, self-test passed |
+| Offline demo mode | Android: Start demo on the first screen, browse/cart/checkout/orders offline from captured demo data, DEMO strip, Leave demo. Windows: Demo mode runs the real API + PGlite + website on 127.0.0.1 with the demo data and a demo Super Admin; Reset/Leave demo (docs/DEMO_MODE.md) | Flutter tests + Windows demo self-test on CI |
 | Website design v2 | New header (top bar, search, city, cart), category bar, hero, category tiles, trust strip, store cards, product cards with placeholders, footer | `tsc` clean; CI screenshots job `web-preview` |
 
 ## Built, unverified

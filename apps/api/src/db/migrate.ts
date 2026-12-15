@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Sql } from '../env';
 
-export const DB_DIR = join(new URL('.', import.meta.url).pathname, '../../../../db');
+// ZB_DB_DIR is set by the Windows demo app, whose bundled code no longer sits next to the db/ folder.
+export const DB_DIR = process.env.ZB_DB_DIR ?? join(new URL('.', import.meta.url).pathname, '../../../../db');
 
 async function applyDir(sql: Sql, dir: string, table: string): Promise<string[]> {
   await sql.unsafe(`CREATE TABLE IF NOT EXISTS ${table} (

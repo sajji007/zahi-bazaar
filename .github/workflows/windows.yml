@@ -1,10 +1,11 @@
 # Builds the Windows admin app (installer + portable .exe). No secrets are needed: the app holds no passwords or keys,
 # it opens the Zahi Bazaar website's Super Admin and Seller Center. The server address is asked on first start,
 # or set for the test site when the "Staging (test site)" workflow calls this one.
+# The app also carries an offline demo (test shops, products, orders) that runs on the computer itself, 127.0.0.1 only.
 name: Windows admin app
 on:
   push:
-    paths: ['apps/desktop/**', '.github/workflows/windows.yml']
+    paths: ['apps/desktop/**', 'apps/api/**', 'apps/web/**', 'db/**', '.github/workflows/windows.yml']
   workflow_dispatch:
     inputs:
       server_url: { description: 'Website address the app opens (empty = ask on first start)', required: false, default: '' }
@@ -20,8 +21,15 @@ jobs:
       run: { shell: bash, working-directory: apps/desktop }
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Install the project (for the offline demo)
+        working-directory: .
+        run: pnpm install --frozen-lockfile
+      - name: Build the offline demo (backend + website for this computer)
+        working-directory: .
+        run: node apps/desktop/scripts/prepare-demo.mjs
       - run: npm ci
       - name: Server address for this build
         env: { SERVER_URL: '${{ inputs.server_url }}' }
@@ -38,6 +46,14 @@ jobs:
           for i in $(seq 1 40); do [ -s "$out" ] && break; sleep 1; done
           wait $pid || true
           cat "$out"; grep -q "SELF-TEST OK" "$out"
+      - name: Start the demo mode once and check it (demo self-test)
+        run: |
+          exe="dist/win-unpacked/Zahi Bazaar Admin.exe"
+          out="$RUNNER_TEMP/demotest.txt"
+          "$exe" "--self-test-demo=$(cygpath -w "$out")" & pid=$!
+          for i in $(seq 1 260); do [ -s "$out" ] && break; sleep 1; done
+          wait $pid || true
+          cat "$out"; grep -q "DEMO SELF-TEST OK" "$out"
       - name: Files
         run: ls -la dist/*.exe
       - uses: actions/upload-artifact@v4

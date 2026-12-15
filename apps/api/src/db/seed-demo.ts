@@ -5,13 +5,14 @@
 //
 // Refuses to run when APP_ENV=production. Safe to run twice: it stops if the demo shops already exist.
 // All demo names start with "Demo" and every demo product says it is a test item, so nobody mistakes them for real.
+export { DEMO_PHONES };
 import { createApp } from '../app';
 import { createSql } from './client';
 import { hashPassword, randomBytes, toB64Url, totpAt } from '../lib/crypto';
 import type { Env } from '../env';
 
 const DEMO_PHONES = { setup: '+923000000099', owners: ['+923000000011', '+923000000012', '+923000000013', '+923000000014'],
-  customers: ['+923000000001', '+923000000002'] };
+  customers: ['+923000000001', '+923000000002'], offlineAdmin: '+923000000090' };
 
 interface P { en: string; ur: string; cat: string; price: number; sale?: number; stock: number; sizes?: string[] }
 const SHOPS: { name: string; nameUr: string; owner: string; business: string; desc: string; products: P[] }[] = [
@@ -54,21 +55,24 @@ const AREAS: [string, string][] = [['Main Bazaar', 'مین بازار'], ['Railw
   ['Model Town', 'ماڈل ٹاؤن'], ['Eidgah Road', 'عیدگاہ روڈ']];
 const OFFICIAL_SELLER = 'a0000000-0000-4000-8000-000000000001';
 
-async function main() {
-  const url = process.env.DATABASE_URL;
-  const password = process.env.DEMO_PASSWORD ?? '';
+export interface SeedDemoOptions { url?: string; password: string; appEnv?: string; hashIterations?: string; offlineAdmin?: boolean; encryptionKey?: string; log?: (s: string) => void }
+
+export async function seedDemo(o: SeedDemoOptions) {
+  const url = o.url;
+  const password = o.password ?? '';
+  const log = o.log ?? console.log;
   if (!url) throw new Error('Set DATABASE_URL');
-  if ((process.env.APP_ENV ?? '') === 'production') throw new Error('Demo data is for the test (staging) site only, not production');
+  if ((o.appEnv ?? '') === 'production') throw new Error('Demo data is for the test (staging) site only, not production');
   if (password.length < 10) throw new Error('Set DEMO_PASSWORD (at least 10 characters). It is the password of every demo account.');
 
   const sql = createSql(url, { max: 4 });
   try {
     const [done] = await sql`SELECT 1 FROM users WHERE phone = ANY(${DEMO_PHONES.owners}::text[]) LIMIT 1`;
-    if (done) { console.log('Demo data already exists; nothing changed.'); return; }
+    if (done) { log('Demo data already exists; nothing changed.'); return { created: false }; }
 
     // In-process app with throwaway secrets: tokens made here are never used outside this script.
-    const env: Env = { APP_ENV: 'staging', JWT_SECRET: toB64Url(randomBytes(48)), DATA_ENCRYPTION_KEY: toB64Url(randomBytes(32)), OTP_PROVIDER: 'none',
-      PASSWORD_HASH_ITERATIONS: process.env.PASSWORD_HASH_ITERATIONS };
+    const env: Env = { APP_ENV: 'staging', JWT_SECRET: toB64Url(randomBytes(48)), DATA_ENCRYPTION_KEY: o.encryptionKey ?? toB64Url(randomBytes(32)), OTP_PROVIDER: 'none',
+      PASSWORD_HASH_ITERATIONS: o.hashIterations };
     const app = createApp({ env, sql: () => sql });
     const call = async (method: string, path: string, o: { token?: string; body?: unknown; headers?: Record<string, string> } = {}) => {
       const headers: Record<string, string> = { 'content-type': 'application/json', ...(o.headers ?? {}) };
@@ -181,14 +185,28 @@ async function main() {
     await sql`DELETE FROM sessions WHERE user_id = ${setupId}`;
     await sql`UPDATE users SET status = 'suspended', password_hash = NULL WHERE id = ${setupId}`;
 
+    let offlineAdminMfaSecret: string | undefined;
+    // 7. Offline demo on one computer only (the Windows demo app): a Super Admin login so the admin screens can be tried.
+    //    Never on the shared test site: there the first Super Admin is created by the owner with his own password.
+    if (o.offlineAdmin) {
+      if ((o.appEnv ?? '') !== 'development') throw new Error('DEMO_OFFLINE_ADMIN is only for the offline demo (APP_ENV=development)');
+      await newUser(DEMO_PHONES.offlineAdmin, 'Demo Super Admin', password, 'super_admin');
+      // Two-step sign-in is set up here, and the demo app shows the current code on the login screen (this computer only).
+      const t = (await login(DEMO_PHONES.offlineAdmin, password)).accessToken as string;
+      const s = must(await call('POST', '/v1/auth/mfa/setup', { token: t }), 200, 'demo admin mfa setup').json;
+      must(await call('POST', '/v1/auth/mfa/verify', { token: t, body: { code: await totpAt(s.secret, Date.now()) } }), 200, 'demo admin mfa verify');
+      offlineAdminMfaSecret = s.secret as string;
+      log(`Demo Super Admin (offline demo only): ${DEMO_PHONES.offlineAdmin}`);
+    }
+
     const nProducts = SHOPS.reduce((n, s) => n + s.products.length, 0) + OFFICIAL.length;
-    console.log(`Demo data ready: ${SHOPS.length} shops, ${nProducts} products, ${customers.length} customers, 3 orders.`);
-    console.log(`Demo customers: ${DEMO_PHONES.customers.join(', ')}`);
-    console.log(`Demo shop owners: ${SHOPS.map((s, i) => `${s.name} ${DEMO_PHONES.owners[i]}`).join('; ')}`);
-    console.log('Every demo account uses the DEMO_PASSWORD you set.');
+    log(`Demo data ready: ${SHOPS.length} shops, ${nProducts} products, ${customers.length} customers, 3 orders.`);
+    log(`Demo customers: ${DEMO_PHONES.customers.join(', ')}`);
+    log(`Demo shop owners: ${SHOPS.map((s, i) => `${s.name} ${DEMO_PHONES.owners[i]}`).join('; ')}`);
+    log('Every demo account uses the DEMO_PASSWORD you set.');
+    return { created: true, offlineAdminMfaSecret };
   } finally {
     await sql.end({ timeout: 5 });
   }
 }
 
-main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

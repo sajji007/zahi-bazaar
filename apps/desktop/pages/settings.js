@@ -8,3 +8,4 @@ document.getElementById('f').addEventListener('submit', async (e) => {
   const r = await window.zbDesktop.saveServer(input.value);
   if (!r.ok) err.textContent = r.error;
 });
+document.getElementById('demo').addEventListener('click', () => window.zbDesktop.startDemo());

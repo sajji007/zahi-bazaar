@@ -8,7 +8,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win nsis portable --x64 --publish never"
+    "dist:win": "electron-builder --win nsis portable --x64 --publish never",
+    "prepare-demo": "node scripts/prepare-demo.mjs"
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -18,11 +19,47 @@
     "appId": "pk.zahi.bazaar.admin",
     "productName": "Zahi Bazaar Admin",
     "copyright": "Zahi Tech",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "pages/**", "build/icon.png", "default-server.json", "package.json"],
-    "win": { "icon": "build/icon.png", "artifactName": "Zahi-Bazaar-Admin-${version}-${arch}-${target}.${ext}" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true,
-      "shortcutName": "Zahi Bazaar Admin", "artifactName": "Zahi-Bazaar-Admin-Setup-${version}.${ext}" },
-    "portable": { "artifactName": "Zahi-Bazaar-Admin-Portable-${version}.${ext}" }
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "pages/**",
+      "build/icon.png",
+      "default-server.json",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "artifactName": "Zahi-Bazaar-Admin-${version}-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Zahi Bazaar Admin",
+      "artifactName": "Zahi-Bazaar-Admin-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Zahi-Bazaar-Admin-Portable-${version}.${ext}"
+    },
+    "extraResources": [
+      {
+        "from": "demo-runtime",
+        "to": "demo-runtime",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "demo-web",
+        "to": "demo-web",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ]
   }
 }
