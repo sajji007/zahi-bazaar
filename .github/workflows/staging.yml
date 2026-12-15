@@ -130,7 +130,7 @@ jobs:
           if [ -n "$WEB_DOMAIN" ]; then echo "web_url=https://$WEB_DOMAIN"; else echo "web_url=$web_dev"; fi >> "$GITHUB_OUTPUT"
           # Pages line: the website's own address also carries the API (/v1, /media), so a browser or the app
           # needs only one address. Some home networks reset other Cloudflare addresses ("Failed to fetch").
-          if [ -n "$WEB_DOMAIN" ] && [ "$DOMAIN_LINE" != zone ]; then echo "app_api_url=https://$WEB_DOMAIN"
+          if [ -n "$WEB_DOMAIN" ]; then echo "app_api_url=https://$WEB_DOMAIN"
           elif [ -n "$API_DOMAIN" ]; then echo "app_api_url=https://$API_DOMAIN"; else echo "app_api_url=$api_dev"; fi >> "$GITHUB_OUTPUT"
 
       - name: Database tables (migrations)
@@ -259,6 +259,16 @@ jobs:
               case "$code" in 2*) ;; *) echo "::error::Could not remove the old custom domain for $host (HTTP $code)"; exit 1;; esac
               echo "$host: removed the old custom domain"
             done
+            # 1b. Coming from the Pages-front line: take this name off our own Pages project and remove our own
+            #     DNS-only CNAME (made by this workflow, marked by its comment). Nothing else is touched.
+            for proj in zahi-bazaar-web-front zahi-bazaar-api-front; do
+              if cf "$base/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$proj/domains" | jq -e --arg h "$host" '.result[]? | select(.name==$h)' >/dev/null; then
+                cf -X DELETE "$base/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$proj/domains/$host" | jq -r --arg h "$host" --arg p "$proj" '"\($h): removed from Pages project \($p): \(.success)"'
+              fi
+            done
+            for rid in $(cf "$base/zones/$zid/dns_records?name=$host" | jq -r '.result[] | select(.type=="CNAME" and (.comment // "" | startswith("Zahi Bazaar staging (Pages front)"))) | .id'); do
+              cf -X DELETE "$base/zones/$zid/dns_records/$rid" >/dev/null; echo "$host: Pages-front CNAME removed"
+            done
             # 2. Proxied placeholder record (AAAA 100::), created only if this name has no record.
             ok=0
             for i in $(seq 1 12); do
@@ -276,22 +286,28 @@ jobs:
               sleep 10
             done
             [ $ok = 1 ] || { echo "::error::Could not set a proxied DNS record for $host (other records exist, or the token lacks DNS Edit for $zone)"; exit 1; }
-            # 3. Worker route host/* → our Worker.
+            # 3. Worker route host/* → our Worker (and, for the website name, its /v1 and /media paths → the API Worker,
+            #    so the website and the app use one address, like the Pages front does).
+            route "$zid" "$host/*" "$script"
+            if [ -n "${3:-}" ]; then route "$zid" "$host/v1/*" "$3"; route "$zid" "$host/media/*" "$3"; fi
+          }
+          route() {
+            zid=$1; pat=$2; script=$3
             routes=$(cf "$base/zones/$zid/workers/routes")
             [ "$(echo "$routes" | jq -r .success)" = true ] || { echo "::error::Routes: $(echo "$routes" | jq -c .errors)"; exit 1; }
-            cur=$(echo "$routes" | jq -r --arg p "$host/*" '.result[] | select(.pattern==$p) | .script')
+            cur=$(echo "$routes" | jq -r --arg p "$pat" '.result[] | select(.pattern==$p) | .script')
             if [ -z "$cur" ]; then
-              res=$(cf -X POST "$base/zones/$zid/workers/routes" --data "$(jq -nc --arg p "$host/*" --arg s "$script" '{pattern:$p,script:$s}')")
-              [ "$(echo "$res" | jq -r .success)" = true ] || { echo "::error::Route for $host: $(echo "$res" | jq -c .errors)"; exit 1; }
-              echo "$host: route created → $script"
+              res=$(cf -X POST "$base/zones/$zid/workers/routes" --data "$(jq -nc --arg p "$pat" --arg s "$script" '{pattern:$p,script:$s}')")
+              [ "$(echo "$res" | jq -r .success)" = true ] || { echo "::error::Route $pat: $(echo "$res" | jq -c .errors)"; exit 1; }
+              echo "$pat: route created → $script"
             elif [ "$cur" = "$script" ]; then
-              echo "$host: route already → $script"
+              echo "$pat: route already → $script"
             else
-              echo "::error::Route $host/* points at another Worker ($cur); not touching it"; exit 1
+              echo "::error::Route $pat points at another Worker ($cur); not touching it"; exit 1
             fi
           }
           [ -z "$API_DOMAIN" ] || attach "$API_DOMAIN" zahi-bazaar-api-staging
-          [ -z "$WEB_DOMAIN" ] || attach "$WEB_DOMAIN" zahi-bazaar-web-staging
+          [ -z "$WEB_DOMAIN" ] || attach "$WEB_DOMAIN" zahi-bazaar-web-staging zahi-bazaar-api-staging
 
       - name: Own domains through a small Cloudflare Pages front (pages.dev addresses)
         # Some home networks reset both the Workers addresses and the zone's proxied addresses, but open
@@ -344,7 +360,7 @@ jobs:
               echo "$host: added to Pages project $proj"
             fi
             # 3. Remove our own Worker route and our placeholder record (zone mode), nothing else.
-            for rid in $(cf "$base/zones/$zid/workers/routes" | jq -r --arg p "$host/*" --arg s "$script" '.result[]? | select(.pattern==$p and .script==$s) | .id'); do
+            for rid in $(cf "$base/zones/$zid/workers/routes" | jq -r --arg h "$host" '.result[]? | select((.pattern==($h+"/*") or .pattern==($h+"/v1/*") or .pattern==($h+"/media/*")) and (.script|startswith("zahi-bazaar-"))) | .id'); do
               cf -X DELETE "$base/zones/$zid/workers/routes/$rid" >/dev/null; echo "$host: old Worker route removed"
             done
             recs=$(cf "$base/zones/$zid/dns_records?name=$host")
@@ -381,7 +397,7 @@ jobs:
             a=1; w=1
             [ -z "$API_DOMAIN" ] || curl -sf "https://$API_DOMAIN/health" >/dev/null || a=0
             [ -z "$WEB_DOMAIN" ] || [ "$(curl -s -o /dev/null -w '%{http_code}' "https://$WEB_DOMAIN/")" = 200 ] || w=0
-            [ -z "$WEB_DOMAIN" ] || [ "$DOMAIN_LINE" = zone ] || curl -sf "https://$WEB_DOMAIN/v1/cities" | jq -e '.cities | length > 0' >/dev/null || w=0
+            [ -z "$WEB_DOMAIN" ] || curl -sf "https://$WEB_DOMAIN/v1/cities" | jq -e '.cities | length > 0' >/dev/null || w=0
             echo "try $i: api=$a web=$w $(getent ahostsv4 "${WEB_DOMAIN:-$API_DOMAIN}" | awk 'NR==1{print $1}')"
             [ $a = 1 ] && [ $w = 1 ] && { ok=1; break; }
             sleep 15
