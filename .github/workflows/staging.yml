@@ -59,9 +59,12 @@ jobs:
           DB_URL: ${{ vars.STAGING_DB_URL }}
           DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
         run: |
+          # The address without the password may also live in the repo (deploy/staging-db.txt); it opens nothing by itself.
+          [ -n "$DB_URL" ] || DB_URL=$(grep -v '^#' deploy/staging-db.txt 2>/dev/null | head -1 | tr -d '[:space:]')
+          export DB_URL
           [ -n "$DB_URL" ] && [ -n "$DB_PASSWORD" ] || exit 0
           url=$(node -e '
-            const u = new URL(process.env.DB_URL.replace("[YOUR-PASSWORD]", "x"));
+            const u = new URL(process.env.DB_URL.replace(/\[YOUR-[A-Z-]*PASSWORD\]/, "x"));
             u.password = encodeURIComponent(process.env.DB_PASSWORD);
             process.stdout.write(u.toString());')
           echo "::add-mask::$url"
