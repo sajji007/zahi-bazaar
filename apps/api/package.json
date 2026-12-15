@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Zahi Bazaar API — modular monolith on Hono (Cloudflare Workers compatible, also runs on Node).",
+  "description": "Zahi Bazaar API \u2014 modular monolith on Hono (Cloudflare Workers compatible, also runs on Node).",
   "scripts": {
     "dev": "tsx watch src/node-server.ts",
     "start": "tsx src/node-server.ts",
@@ -12,7 +12,8 @@
     "seed-demo": "tsx src/db/seed-demo-cli.ts",
     "restore-backup": "tsx src/db/restore-backup-cli.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "accounts-tool": "tsx src/db/accounts-tool.ts"
   },
   "dependencies": {
     "hono": "^4",

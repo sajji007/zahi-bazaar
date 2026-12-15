@@ -1,0 +1,60 @@
+# Owner's account tool for the test site (bazaar.zahi.pk). Run by hand from GitHub → Actions.
+#   list         read-only: every account, its role, masked number/email and shop
+#   reset-admin  Super Admin password := secret STAGING_ADMIN_PASSWORD (change the secret first), lock cleared, sessions logged out
+#   refresh      removes all non-staff accounts (customers, sellers, riders) with their shops; staff stay. Needs confirm=REFRESH
+name: Accounts (test site)
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [list, reset-admin, refresh]
+        default: list
+      reset_authenticator:
+        description: With reset-admin, also remove the Super Admin's authenticator link (new QR code at next login)
+        type: boolean
+        default: false
+      confirm:
+        description: Type REFRESH to allow the refresh action
+        default: ''
+permissions:
+  contents: read
+concurrency: staging
+jobs:
+  accounts:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      APP_ENV: staging
+      PASSWORD_HASH_ITERATIONS: '10000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Database address
+        if: env.DATABASE_URL == ''
+        env:
+          DB_URL: ${{ vars.STAGING_DB_URL }}
+          DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+        run: |
+          [ -n "$DB_URL" ] || DB_URL=$(grep -v '^#' deploy/staging-db.txt 2>/dev/null | head -1 | tr -d '[:space:]')
+          export DB_URL
+          [ -n "$DB_URL" ] && [ -n "$DB_PASSWORD" ] || { echo "::error::Database address or password missing"; exit 1; }
+          url=$(node -e '
+            const u = new URL(process.env.DB_URL.replace(/\[YOUR-[A-Z-]*PASSWORD\]/, "x"));
+            u.password = encodeURIComponent(process.env.DB_PASSWORD);
+            process.stdout.write(u.toString());')
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+      - name: Run
+        env:
+          ACTION: ${{ inputs.action }}
+          RESET_MFA: ${{ inputs.reset_authenticator }}
+          ADMIN_PASSWORD: ${{ inputs.action == 'reset-admin' && secrets.STAGING_ADMIN_PASSWORD || '' }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$ACTION" = refresh ] && [ "$CONFIRM" != REFRESH ]; then echo "::error::Type REFRESH in confirm to remove accounts"; exit 1; fi
+          pnpm --silent --filter ./apps/api accounts-tool
