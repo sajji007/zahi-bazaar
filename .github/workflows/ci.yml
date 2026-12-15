@@ -34,6 +34,7 @@ jobs:
           flutter create --platforms=android --org pk.zahi --project-name zahi_bazaar "$RUNNER_TEMP/tpl"
           cp "$RUNNER_TEMP/tpl/android/settings.gradle.kts" "$RUNNER_TEMP/tpl/android/gradle.properties" apps/mobile/android/
           cp -r "$RUNNER_TEMP/tpl/android/gradle" apps/mobile/android/
+          for f in settings.gradle.kts gradle.properties gradle/wrapper/gradle-wrapper.properties; do echo "--- $f"; cat "$RUNNER_TEMP/tpl/android/$f"; done
       - uses: actions/upload-artifact@v4
         with: { name: flutter-android-template, path: "${{ runner.temp }}/tpl/android", include-hidden-files: true }
       - working-directory: apps/mobile
@@ -42,5 +43,11 @@ jobs:
           flutter analyze --no-fatal-infos
           flutter test
           flutter build apk --debug --dart-define=API_URL=https://api.bazaar.zahi.pk
+      - name: Check app name, package and launcher icons inside the APK
+        run: |
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          APK=apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          "$AAPT2" dump badging "$APK" | grep -E "^package:|application-label:|application-icon|application:|sdkVersion|targetSdk"
+          unzip -l "$APK" | grep -E "res/.*(ic_launcher|splash|launch_background)" | head -40
       - uses: actions/upload-artifact@v4
         with: { name: zahi-bazaar-debug-apk, path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk }
