@@ -36,6 +36,11 @@ on:
         description: Own address for the API, e.g. bazaar-api.zahi.pk (one level under the zone, so the free certificate covers it)
         required: false
         default: ''
+      domain_line:
+        description: "How the own addresses reach the Workers: pages = small Cloudflare Pages front (pages.dev addresses, like khata.zahi.pk; opens on networks that block Workers addresses), zone = proxied DNS record + Worker route"
+        type: choice
+        options: [pages, zone]
+        default: pages
 concurrency: staging
 permissions:
   contents: read
@@ -226,7 +231,7 @@ jobs:
         # A proxied DNS record + a Worker route uses the zone's usual Cloudflare IPs instead.
         # Only the two given names are touched; every other record and route in the zone stays as it is.
         # Token needs, for that zone only: Zone Read, DNS Edit, Workers Routes Edit.
-        if: inputs.web_domain != '' || inputs.api_domain != ''
+        if: (inputs.web_domain != '' || inputs.api_domain != '') && inputs.domain_line == 'zone'
         env:
           API_DOMAIN: ${{ inputs.api_domain }}
           WEB_DOMAIN: ${{ inputs.web_domain }}
@@ -282,6 +287,70 @@ jobs:
           [ -z "$API_DOMAIN" ] || attach "$API_DOMAIN" zahi-bazaar-api-staging
           [ -z "$WEB_DOMAIN" ] || attach "$WEB_DOMAIN" zahi-bazaar-web-staging
 
+      - name: Own domains through a small Cloudflare Pages front (pages.dev addresses)
+        # Some home networks reset both the Workers addresses and the zone's proxied addresses, but open
+        # Cloudflare Pages sites (like khata.zahi.pk). A tiny Pages project forwards every request to our Worker
+        # through a service binding; the own name is a DNS-only CNAME to that project's pages.dev address.
+        # Only the two given names are touched. Token needs: Account → Cloudflare Pages Edit; zone: Zone Read, DNS Edit, Workers Routes Edit.
+        if: (inputs.web_domain != '' || inputs.api_domain != '') && inputs.domain_line != 'zone'
+        working-directory: apps/web
+        env:
+          API_DOMAIN: ${{ inputs.api_domain }}
+          WEB_DOMAIN: ${{ inputs.web_domain }}
+        run: |
+          set -euo pipefail
+          cf() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+          base=https://api.cloudflare.com/client/v4
+          acct="$base/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          front() {
+            host=$1; script=$2; proj=$3
+            zone=${host#*.}
+            zid=$(cf "$base/zones?name=$zone" | jq -r '.result[0].id // empty')
+            [ -n "$zid" ] || { echo "::error::Zone $zone is not visible to the token"; exit 1; }
+            # 1. Pages project (free) that forwards everything to the Worker.
+            got=$(cf "$acct/pages/projects/$proj")
+            if [ "$(echo "$got" | jq -r .success)" != true ]; then
+              res=$(cf -X POST "$acct/pages/projects" --data "$(jq -nc --arg n "$proj" '{name:$n,production_branch:"main"}')")
+              [ "$(echo "$res" | jq -r .success)" = true ] || { echo "::error::Pages project $proj: $(echo "$res" | jq -c .errors)"; exit 1; }
+              got=$(cf "$acct/pages/projects/$proj")
+            fi
+            target=$(echo "$got" | jq -r '.result.subdomain')
+            dir=$(mktemp -d)
+            printf 'export default { fetch(request, env) { return env.TARGET.fetch(request); } };\n' > "$dir/_worker.js"
+            printf 'name = "%s"\npages_build_output_dir = "."\ncompatibility_date = "2026-11-01"\n\n[[services]]\nbinding = "TARGET"\nservice = "%s"\n' "$proj" "$script" > "$dir/wrangler.toml"
+            (cd "$dir" && "$GITHUB_WORKSPACE/apps/web/node_modules/.bin/wrangler" pages deploy . --project-name "$proj" --branch main --commit-dirty=true)
+            # 2. Own name on the Pages project.
+            if ! cf "$acct/pages/projects/$proj/domains" | jq -e --arg h "$host" '.result[]? | select(.name==$h)' >/dev/null; then
+              res=$(cf -X POST "$acct/pages/projects/$proj/domains" --data "$(jq -nc --arg h "$host" '{name:$h}')")
+              [ "$(echo "$res" | jq -r .success)" = true ] || { echo "::error::Pages domain $host: $(echo "$res" | jq -c .errors)"; exit 1; }
+              echo "$host: added to Pages project $proj"
+            fi
+            # 3. Remove our own Worker route and our placeholder record (zone mode), nothing else.
+            for rid in $(cf "$base/zones/$zid/workers/routes" | jq -r --arg p "$host/*" --arg s "$script" '.result[]? | select(.pattern==$p and .script==$s) | .id'); do
+              cf -X DELETE "$base/zones/$zid/workers/routes/$rid" >/dev/null; echo "$host: old Worker route removed"
+            done
+            recs=$(cf "$base/zones/$zid/dns_records?name=$host")
+            for rid in $(echo "$recs" | jq -r '.result[] | select(.type=="AAAA" and .content=="100::" and (.comment // "" | startswith("Zahi Bazaar staging"))) | .id'); do
+              cf -X DELETE "$base/zones/$zid/dns_records/$rid" >/dev/null; echo "$host: old placeholder record removed"
+            done
+            # 4. DNS-only CNAME to the pages.dev address (like khata.zahi.pk).
+            recs=$(cf "$base/zones/$zid/dns_records?name=$host")
+            if echo "$recs" | jq -e --arg t "$target" '.result | length == 1 and .[0].type == "CNAME" and .[0].content == $t' >/dev/null; then
+              if [ "$(echo "$recs" | jq -r '.result[0].proxied')" = true ]; then
+                cf -X PATCH "$base/zones/$zid/dns_records/$(echo "$recs" | jq -r '.result[0].id')" --data '{"proxied":false}' | jq -r '"set DNS only: \(.success)"'
+              fi
+              echo "$host: CNAME → $target (DNS only)"
+            elif [ "$(echo "$recs" | jq '.result | length')" = 0 ]; then
+              res=$(cf -X POST "$base/zones/$zid/dns_records" --data "$(jq -nc --arg n "$host" --arg t "$target" '{type:"CNAME",name:$n,content:$t,proxied:false,ttl:300,comment:"Zahi Bazaar staging (Pages front)"}')")
+              [ "$(echo "$res" | jq -r .success)" = true ] || { echo "::error::CNAME $host: $(echo "$res" | jq -c .errors)"; exit 1; }
+              echo "$host: CNAME created → $target (DNS only)"
+            else
+              echo "::error::$host has other DNS records; not touching them: $(echo "$recs" | jq -c '[.result[] | {type,content,comment}]')"; exit 1
+            fi
+          }
+          [ -z "$API_DOMAIN" ] || front "$API_DOMAIN" zahi-bazaar-api-staging zahi-bazaar-api-front
+          [ -z "$WEB_DOMAIN" ] || front "$WEB_DOMAIN" zahi-bazaar-web-staging zahi-bazaar-web-front
+
       - name: Check the own domains (new certificates can take a few minutes)
         if: inputs.web_domain != '' || inputs.api_domain != ''
         env:
@@ -289,13 +358,13 @@ jobs:
           WEB_DOMAIN: ${{ inputs.web_domain }}
         run: |
           ok=0
-          for i in $(seq 1 30); do
+          for i in $(seq 1 60); do
             a=1; w=1
             [ -z "$API_DOMAIN" ] || curl -sf "https://$API_DOMAIN/health" >/dev/null || a=0
             [ -z "$WEB_DOMAIN" ] || [ "$(curl -s -o /dev/null -w '%{http_code}' "https://$WEB_DOMAIN/")" = 200 ] || w=0
-            echo "try $i: api=$a web=$w"
+            echo "try $i: api=$a web=$w $(getent ahostsv4 "${WEB_DOMAIN:-$API_DOMAIN}" | awk 'NR==1{print $1}')"
             [ $a = 1 ] && [ $w = 1 ] && { ok=1; break; }
-            sleep 10
+            sleep 15
           done
           [ $ok = 1 ] && echo "Own domains OK" || echo "::warning::The own domains did not answer yet (the certificate may still be on its way). Try again in a few minutes."
 
