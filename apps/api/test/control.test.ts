@@ -113,6 +113,23 @@ describe('Feature Manager', () => {
     expect(off.json.error.code).toBe('feature_disabled');
     await h.call('PUT', '/v1/admin/features/wishlist', { token: admin.token, body: { enabled: true, reason: 'restore' } });
   });
+  it('display switches hide a part on the website only, the app only, or both, without a new build', async () => {
+    const web = { 'x-client-platform': 'web' }; const app = { 'x-client-platform': 'android' };
+    expect((await h.call('GET', '/v1/flags', { headers: web })).json.flags.show_search).toBe(true);
+    const r = await h.call('PUT', '/v1/admin/features/show_search', { token: admin.token, body: { enabled: false, scope: 'platform', scopeValue: 'android' } });
+    expect(r.status).toBe(200);
+    expect((await h.call('GET', '/v1/flags', { headers: app })).json.flags.show_search).toBe(false);
+    expect((await h.call('GET', '/v1/flags', { headers: web })).json.flags.show_search).toBe(true);
+    await h.call('PUT', '/v1/admin/features/show_search', { token: admin.token, body: { enabled: null, scope: 'platform', scopeValue: 'android' } });
+    expect((await h.call('GET', '/v1/flags', { headers: app })).json.flags.show_search).toBe(true);
+    // banners switched off are not even sent to the home page
+    await h.call('PUT', '/v1/admin/features/show_home_banners', { token: admin.token, body: { enabled: false } });
+    expect((await h.call('GET', '/v1/flags', { headers: web })).json.flags.show_home_banners).toBe(false);
+    expect((await h.call('GET', `/v1/home?city=${h.ids.kpt}`, { headers: app })).json.banners).toEqual([]);
+    await h.call('PUT', '/v1/admin/features/show_home_banners', { token: admin.token, body: { enabled: true } });
+    const list = await h.call('GET', '/v1/admin/features', { token: admin.token });
+    expect(list.json.features.filter((f: { category: string }) => f.category === 'display').length).toBeGreaterThanOrEqual(13);
+  });
   it('city override turns a feature off in one city only', async () => {
     const r = await h.call('PUT', '/v1/admin/features/flash_sales', { token: admin.token, body: { enabled: false, scope: 'city', scopeValue: h.ids.kpt, reason: 'test' } });
     expect(r.status).toBe(200);

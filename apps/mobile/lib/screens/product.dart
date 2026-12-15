@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../cart.dart';
+import '../flags.dart';
 import '../main.dart';
 
 const methodNames = {'seller_delivery': 'Seller delivery', 'zahi_rider': 'Zahi rider', 'courier': 'Courier (nationwide)', 'pickup': 'Store pickup'};
@@ -53,7 +54,7 @@ class _ProductScreenState extends State<ProductScreen> {
             title: Text('${methodNames[o['method']]} · ${(o['charge'] as num) == 0 ? 'Free' : rs(o['charge'] as num)}'),
             subtitle: o['codAllowed'] == true ? const Text('Cash on delivery available') : const Text('No cash on delivery'),
           ),
-        Row(children: [
+        if (Flags.instance.on('show_cart_button')) Row(children: [
           IconButton(onPressed: () => setState(() => qty = qty > 1 ? qty - 1 : 1), icon: const Icon(Icons.remove)),
           Text('$qty'),
           IconButton(onPressed: () => setState(() => qty = qty < 100 ? qty + 1 : 100), icon: const Icon(Icons.add)),

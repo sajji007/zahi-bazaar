@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'api.dart';
 import 'cart.dart';
 import 'demo.dart';
+import 'flags.dart';
 import 'screens/home.dart';
 
 const zbBlue = Color(0xFF1649A5);
@@ -17,6 +18,7 @@ Future<void> main() async {
   await Api.instance.load();
   await Demo.instance.load();
   await Cart.instance.load();
+  await Flags.instance.start();
   runApp(const ZahiBazaarApp());
 }
 

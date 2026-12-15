@@ -107,11 +107,12 @@ publicRoutes.get('/home', async (c) => {
   const sections = home.sections.filter((s) => s.visible
     && (!s.cityIds || (s.cityIds as string[]).length === 0 || (cityId && (s.cityIds as string[]).includes(cityId)))
     && (!sectionOn[s.template as string] || flags[sectionOn[s.template as string]]));
-  const banners = await db`SELECT id, placement, image_key, link_url, alt_en, alt_ur FROM banners
+  // Display switches (Feature Manager → Website & app display): hidden parts are simply not sent, so web and app follow at once.
+  const banners = flags.show_home_banners === false ? [] : await db`SELECT id, placement, image_key, link_url, alt_en, alt_ur FROM banners
                             WHERE is_active AND deleted_at IS NULL AND archived_at IS NULL AND (city_id IS NULL OR city_id = ${cityId})
                               AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now()) ORDER BY sort_order`;
   let localStores: readonly unknown[] = [];
-  if (city && city.local_shopping) {
+  if (city && city.local_shopping && flags.show_local_stores !== false) {
     localStores = await db`SELECT st.slug, st.name, st.name_ur, st.logo_key, st.rating_avg, st.is_verified, st.is_official FROM stores st
                             JOIN sellers s ON s.id = st.seller_id WHERE s.city_id = ${cityId} AND s.status = 'approved' AND st.is_active
                               AND NOT st.is_official

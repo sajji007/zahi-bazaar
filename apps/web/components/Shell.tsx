@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { LocaleProvider, useI18n } from '@/lib/i18n';
 import { api, getCity, isLoggedIn, setCity, setSession } from '@/lib/api';
 import { DEMO_PASSWORD, useLocalMode } from '@/lib/demo';
+import { FlagsProvider, useFlags } from '@/lib/flags';
 
 type City = { id: string; slug: string; name_en: string; name_ur: string; launch_state: string };
 
@@ -16,6 +17,7 @@ type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; 
 
 function Header() {
   const { t, locale, setLocale } = useI18n();
+  const on = useFlags();
   const router = useRouter();
   const [q, setQ] = useState('');
   const [cities, setCities] = useState<City[]>([]);
@@ -38,11 +40,11 @@ function Header() {
     <header className="header">
       <div className="topbar">
         <div className="container row between">
-          <span>{ur ? 'مقامی خریدیں، پاکستانی خریدیں · کیش آن ڈیلیوری' : 'Shop Local. Shop Pakistan. · Cash on Delivery'}</span>
+          <span>{on('show_topbar_message') && (ur ? 'مقامی خریدیں، پاکستانی خریدیں · کیش آن ڈیلیوری' : 'Shop Local. Shop Pakistan. · Cash on Delivery')}</span>
           <span className="nav">
-            <Link href="/seller">{ur ? 'دکان کھولیں' : 'Sell on Zahi Bazaar'}</Link>
-            <Link href="/rider">{t('rider')}</Link>
-            <button className="linkbtn" onClick={() => setLocale(ur ? 'en' : 'ur')}>{ur ? 'English' : 'اردو'}</button>
+            {on('show_sell_link') && <Link href="/seller">{ur ? 'دکان کھولیں' : 'Sell on Zahi Bazaar'}</Link>}
+            {on('show_rider_link') && <Link href="/rider">{t('rider')}</Link>}
+            {on('show_language_switch') && <button className="linkbtn" onClick={() => setLocale(ur ? 'en' : 'ur')}>{ur ? 'English' : 'اردو'}</button>}
           </span>
         </div>
       </div>
@@ -52,27 +54,27 @@ function Header() {
           <img src="/brand/logo-header.png" alt="Zahi Bazaar logo" />
           <span>ZAHI BAZAAR<small>{ur ? 'زاہی بازار' : 'A Product of Zahi Tech'}</small></span>
         </Link>
-        <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); router.push(`/search?q=${encodeURIComponent(q)}`); }}>
+        {on('show_search') ? <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); router.push(`/search?q=${encodeURIComponent(q)}`); }}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} aria-label={t('search')} />
           <button className="btn" type="submit" aria-label={t('search')}>{ur ? 'تلاش' : 'Search'}</button>
-        </form>
+        </form> : <div style={{ flex: 1 }} />}
         <nav className="nav icons">
-          <label className="citysel">
+          {on('show_city_picker') && <label className="citysel">
             <span aria-hidden>📍</span>
             <select aria-label={t('chooseCity')} value={city ?? ''}
               onChange={(e) => { setCity(e.target.value, cities.find((c) => c.slug === e.target.value)?.id); setCityState(e.target.value); window.location.reload(); }}>
               <option value="" disabled>{t('chooseCity')}</option>
               {cities.map((c) => <option key={c.id} value={c.slug}>{ur ? c.name_ur : c.name_en}{c.launch_state === 'coming_soon' ? ` (${t('comingSoon')})` : ''}</option>)}
             </select>
-          </label>
+          </label>}
           {authed ? <>
             <Link href="/orders">📦 <span>{t('orders')}</span></Link>
             <a href="#" onClick={(e) => { e.preventDefault(); api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/'); }); }}>{t('logout')}</a>
-          </> : <Link href="/login">👤 <span>{t('login')}</span></Link>}
-          <Link href="/cart" className="cartlink">🛍️ <span>{t('cart')}</span>{cartCount > 0 && <b className="count">{cartCount}</b>}</Link>
+          </> : on('show_login_button') && <Link href="/login">👤 <span>{t('login')}</span></Link>}
+          {on('show_cart_button') && <Link href="/cart" className="cartlink">🛍️ <span>{t('cart')}</span>{cartCount > 0 && <b className="count">{cartCount}</b>}</Link>}
         </nav>
       </div>
-      {cats.length > 0 && (
+      {cats.length > 0 && on('show_category_menu') && (
         <div className="catbar">
           <div className="container">
             {cats.map((c) => <Link key={c.id} href={`/search?category=${c.slug}`}>{CAT_ICON[c.slug] ?? '🏷️'} {ur ? c.name_ur ?? c.name_en : c.name_en}</Link>)}
@@ -85,7 +87,9 @@ function Header() {
 
 function Footer() {
   const { t, locale } = useI18n();
+  const on = useFlags();
   const ur = locale === 'ur';
+  if (!on('show_footer')) return null;
   return (
     <footer className="footer">
       <div className="container fgrid">
@@ -101,22 +105,22 @@ function Footer() {
         <div>
           <h4>{ur ? 'خریدار' : 'Shopping'}</h4>
           <Link href="/search">{ur ? 'تمام مصنوعات' : 'All products'}</Link>
-          <Link href="/store/official">{t('officialStore')}</Link>
+          {on('official_store') && <Link href="/store/official">{t('officialStore')}</Link>}
           <Link href="/orders">{t('orders')}</Link>
           <Link href="/cart">{t('cart')}</Link>
         </div>
         <div>
           <h4>{ur ? 'کاروبار' : 'Business'}</h4>
-          <Link href="/seller">{t('seller')}</Link>
-          <Link href="/rider">{t('rider')}</Link>
-          <Link href="/admin">{t('admin')}</Link>
+          {on('show_sell_link') && <Link href="/seller">{t('seller')}</Link>}
+          {on('show_rider_link') && <Link href="/rider">{t('rider')}</Link>}
+          {on('show_footer_admin_link') && <Link href="/admin">{t('admin')}</Link>}
         </div>
-        <div>
+        {on('show_policy_links') && <div>
           <h4>{ur ? 'معلومات' : 'Help & policies'}</h4>
           <Link href="/legal/terms">{ur ? 'شرائط' : 'Terms'}</Link>
           <Link href="/legal/privacy">{ur ? 'رازداری' : 'Privacy'}</Link>
           <Link href="/legal/returns">{ur ? 'واپسی کی پالیسی' : 'Returns'}</Link>
-        </div>
+        </div>}
       </div>
       <div className="container fbottom">© {new Date().getFullYear()} Zahi Bazaar · {t('product')}</div>
     </footer>
@@ -143,10 +147,12 @@ function DemoBar() {
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <LocaleProvider>
-      <DemoBar />
-      <Header />
-      <main><div className="container">{children}</div></main>
-      <Footer />
+      <FlagsProvider>
+        <DemoBar />
+        <Header />
+        <main><div className="container">{children}</div></main>
+        <Footer />
+      </FlagsProvider>
     </LocaleProvider>
   );
 }

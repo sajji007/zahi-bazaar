@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../demo.dart';
+import '../flags.dart';
 import '../main.dart';
 import 'account.dart';
 import 'cart_screen.dart';
@@ -28,13 +29,17 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     Demo.instance.on.addListener(_load);
     Api.instance.shopServer.addListener(_load);
+    Flags.instance.values.addListener(_rebuild);
     _load();
   }
+
+  void _rebuild() { if (mounted) setState(() {}); }
 
   @override
   void dispose() {
     Demo.instance.on.removeListener(_load);
     Api.instance.shopServer.removeListener(_load);
+    Flags.instance.values.removeListener(_rebuild);
     super.dispose();
   }
 
@@ -103,6 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _load() async {
     setState(() { loading = true; error = null; });
+    Flags.instance.refresh();
     try {
       cities = ((await Api.instance.call('GET', '/cities'))['cities'] as List);
       if (Api.instance.city != null) {
@@ -117,6 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final on = Flags.instance.on;
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
@@ -125,15 +132,15 @@ class _HomeScreenState extends State<HomeScreen> {
           const Text('ZAHI BAZAAR', style: TextStyle(fontWeight: FontWeight.w800)),
         ]),
         actions: [
-          TextButton(onPressed: () => localeNotifier.value = Locale(ur ? 'en' : 'ur'), child: Text(ur ? 'EN' : 'اردو', style: const TextStyle(color: Colors.white))),
-          IconButton(icon: const Icon(Icons.shopping_cart_outlined), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CartScreen()))),
+          if (on('show_language_switch')) TextButton(onPressed: () => localeNotifier.value = Locale(ur ? 'en' : 'ur'), child: Text(ur ? 'EN' : 'اردو', style: const TextStyle(color: Colors.white))),
+          if (on('show_cart_button')) IconButton(icon: const Icon(Icons.shopping_cart_outlined), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CartScreen()))),
           IconButton(icon: const Icon(Icons.person_outline), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountScreen()))),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(12), children: [
-          DropdownButtonFormField<String>(
+          if (on('show_city_picker') || Api.instance.city == null) DropdownButtonFormField<String>(
             initialValue: Api.instance.city,
             decoration: InputDecoration(labelText: ur ? 'اپنا شہر منتخب کریں' : 'Choose your city', filled: true, fillColor: Colors.white),
             items: [for (final c in cities) DropdownMenuItem(value: c['slug'] as String,
@@ -145,7 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           const SizedBox(height: 10),
-          TextField(
+          if (on('show_search')) TextField(
             decoration: InputDecoration(hintText: ur ? 'مصنوعات تلاش کریں…' : 'Search products…', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white),
             onSubmitted: (v) { q = v; _load(); },
           ),
@@ -158,7 +165,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ]))),
           if (!Demo.instance.on.value && (error != null || Api.instance.city == null)) _demoCard(),
           if (!Demo.instance.on.value && Api.instance.shopServer.value == null && (error != null || Api.instance.city == null)) _shopCard(),
-          if (items.isNotEmpty && home?['comingSoon'] != true) _banner(),
+          if (items.isNotEmpty && home?['comingSoon'] != true && on('show_topbar_message')) _banner(),
           if (home?['comingSoon'] == true)
             Card(color: zbBlue, child: Padding(padding: const EdgeInsets.all(16),
                 child: Text(ur ? 'آپ کے شہر میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to your city.', style: const TextStyle(color: Colors.white, fontSize: 16)))),

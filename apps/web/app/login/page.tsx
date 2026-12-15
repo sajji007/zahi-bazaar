@@ -7,6 +7,7 @@ import { useI18n } from '@/lib/i18n';
 import { Msg, useAction } from '@/components/ui';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, demoCode, useIsDemo } from '@/lib/demo';
 import QRCode from 'qrcode';
+import { useFlag } from '@/lib/flags';
 
 function Login() {
   const { t } = useI18n();
@@ -17,6 +18,7 @@ function Login() {
   const [secret, setSecret] = useState<string | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const IS_DEMO = useIsDemo();
+  const canRegister = useFlag('customer_registration');
   const act = useAction();
   const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
   // Demo build: fill in the demo Super Admin's two-step code from the demo runtime on this computer.
@@ -56,7 +58,7 @@ function Login() {
         <p><button className="btn" disabled={act.busy}>Verify</button></p>
       </form>}
       <Msg error={act.error} />
-      <p className="muted"><Link href="/register">{t('register')}</Link></p>
+      {canRegister && <p className="muted"><Link href="/register">{t('register')}</Link></p>}
     </div>
   );
 }

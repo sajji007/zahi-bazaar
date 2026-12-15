@@ -6,6 +6,7 @@ import { mediaUrl, rs } from '@/lib/api';
 import { addToCart, type CartLine } from '@/lib/cart';
 import { pick, useI18n } from '@/lib/i18n';
 import { Msg, useApi } from '@/components/ui';
+import { useFlag } from '@/lib/flags';
 
 type Opt = { method: CartLine['method']; charge: number; codAllowed: boolean; etaMinutes?: number; etaDays?: [number, number] };
 type P = { product: Record<string, any>; variants: { id: string; sku: string; options: Record<string, string>; price: number; sale_price: number | null; available: number }[];
@@ -18,6 +19,8 @@ export default function ProductPage() {
   const { t, locale } = useI18n();
   const { data, error } = useApi<P>(`/products/${slug}`);
   const reviews = useApi<{ reviews: { id: string; product_rating: number; body: string | null; reviewer: string; is_verified_purchase: boolean }[] }>(`/products/${slug}/reviews`);
+  const showReviews = useFlag('product_reviews');
+  const canBuy = useFlag('show_cart_button');
   const [vi, setVi] = useState(0);
   const [qty, setQty] = useState(1);
   const [method, setMethod] = useState<Opt['method'] | null>(null);
@@ -73,7 +76,7 @@ export default function ProductPage() {
               : 'Home delivery depends on your area. You will see it at checkout after you add your address.'}</p>
           )}
         </div>
-        <div className="row">
+        {canBuy && <div className="row">
           <input type="number" min={1} max={Math.max(1, v?.available ?? 1)} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value)))} style={{ width: 80 }} />
           <button className="btn" disabled={!v || v.available < 1 || !chosen}
             onClick={() => { addToCart({ variantId: v.id, qty, method: chosen!, title: p.title_en, slug: p.slug, unitPrice: price, storeName: p.store_name, options: v.options });
@@ -81,16 +84,16 @@ export default function ProductPage() {
             {v && v.available > 0 ? t('addToCart') : t('outOfStock')}
           </button>
           <Link href="/cart">{t('cart')} →</Link>
-        </div>
+        </div>}
         <Msg ok={ok} />
         <p className="muted">{data.returnPolicy.returnable ? `Returns accepted within ${data.returnPolicy.windowDays} days of delivery (see policy).` : 'This item is not returnable.'}</p>
         {p.description_en && <div className="card"><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{pick(locale, p.description_en, p.description_ur)}</p></div>}
-        <div>
+        {showReviews && <div>
           <h3>Reviews</h3>
           {reviews.data?.reviews.length ? reviews.data.reviews.map((r) => (
             <div key={r.id} className="card" style={{ marginBottom: 8 }}>{'★'.repeat(r.product_rating)} <b>{r.reviewer}</b> {r.is_verified_purchase && <span className="badge green">Verified purchase</span>}<div>{r.body}</div></div>
           )) : <p className="muted">No reviews yet.</p>}
-        </div>
+        </div>}
       </div>
     </div>
   );
