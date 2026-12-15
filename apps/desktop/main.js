@@ -55,6 +55,7 @@ const demoDataDir = () => path.join(app.getPath('userData'), 'demo-data');
 let demoChildren = [];
 let demoReady = false;
 let demoStarting = null;
+let demoLastError = '';
 const demoStatus = (m) => { if (win && !win.isDestroyed()) win.webContents.send('zb:demo-status', m); };
 
 function stopDemo() {
@@ -98,7 +99,14 @@ function bootDemo() {
     demoChildren.push(rt);
     let errText = '';
     rt.stderr.on('data', (d) => { errText = (errText + d).slice(-2000); });
-    rt.on('exit', (code) => { if (!demoReady) reject(new Error(`The demo backend stopped (code ${code}). ${errText.split('\n').filter(Boolean).pop() || ''}`.trim())); });
+    rt.on('exit', (code) => {
+      if (demoReady) return;
+      const lines = errText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('Node.js v'));
+      // Keep the error itself (first lines of the stack), not the end of it.
+      const why = lines.find((l) => /Error|error:/.test(l)) || lines.pop() || '';
+      demoLastError = errText;
+      reject(new Error(`The demo backend stopped (code ${code}). ${why}`.trim()));
+    });
     rt.on('message', (m) => {
       if (m && m.step) demoStatus({ step: m.step });
       if (m && m.error) reject(new Error(String(m.error)));
@@ -269,5 +277,5 @@ function selfTestDemo(outFile) {
     write(`${ok ? 'DEMO SELF-TEST OK' : 'DEMO SELF-TEST FAILED'}: started in ${bootSec}s title="${title}" demoBar=${bar} products=${r.products} adminLogin=${r.mfa} ordersToday=${r.ordersToday}`);
     stopDemo();
     setTimeout(() => app.exit(ok ? 0 : 1), 500);
-  }).catch((e) => { clearTimeout(timer); write(`DEMO SELF-TEST FAILED: ${e.message}`); stopDemo(); app.exit(1); });
+  }).catch((e) => { clearTimeout(timer); write(`DEMO SELF-TEST FAILED: ${e.message}\n--- backend output ---\n${demoLastError}`); stopDemo(); app.exit(1); });
 }

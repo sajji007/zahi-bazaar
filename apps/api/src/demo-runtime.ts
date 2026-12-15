@@ -72,4 +72,8 @@ async function main() {
   process.on('disconnect', stop);
 }
 
-main().catch((e) => { say({ error: e instanceof Error ? e.message : String(e) }); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  say({ error: e instanceof Error ? e.message : String(e) });
+  setTimeout(() => process.exit(1), 300); // let the message reach the app first
+});
