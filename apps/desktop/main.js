@@ -265,7 +265,7 @@ function selfTestDemo(outFile) {
     const r = await win.webContents.executeJavaScript(`(async () => {
       const A = 'http://127.0.0.1:${DEMO_API_PORT}/v1';
       const j = (u, o = {}) => fetch(u, { ...o, headers: { 'content-type': 'application/json', ...(o.headers || {}) } }).then((x) => x.json());
-      const items = (await j(A + '/search?limit=50')).items || [];
+      const items = (await j(A + '/search?limit=50&city=khairpur-tamewali')).items || [];
       const login = await j(A + '/auth/login', { method: 'POST', body: JSON.stringify({ identifier: '+923000000090', password: 'Demo@12345' }) });
       const info = await j('http://127.0.0.1:${DEMO_API_PORT}/demo/info');
       const v = await j(A + '/auth/mfa/verify', { method: 'POST', headers: { authorization: 'Bearer ' + login.accessToken }, body: JSON.stringify({ code: info.code }) });
