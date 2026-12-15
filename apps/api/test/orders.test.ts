@@ -39,6 +39,32 @@ describe('Catalog and city rules', () => {
   });
 });
 
+describe('Shop location', () => {
+  it('a new shop can be added with its map location, the owner can move it, others cannot', async () => {
+    const owner = await h.user({ name: 'Location Owner' });
+    const reg = await h.call('POST', '/v1/seller/register', { token: owner.token, body: { businessName: 'Map Traders', ownerName: 'Location Owner',
+      contactPhone: owner.phone, cityId: h.ids.kpt, shopAddress: 'Railway Road, Khairpur Tamewali', storeName: 'Map Store', latitude: 29.581234, longitude: 72.237654 } });
+    expect(reg.status).toBe(201);
+    const sellerId = reg.json.sellerId as string;
+    const half = await h.call('POST', '/v1/seller/register', { token: (await h.user({ name: 'Half' })).token, body: { businessName: 'Half Point', ownerName: 'Half',
+      contactPhone: '03001234999', cityId: h.ids.kpt, shopAddress: 'Somewhere road', storeName: 'Half Store', latitude: 29.5 } });
+    expect(half.status).toBe(422);
+    let mine = await h.call('GET', '/v1/seller/mine', { token: owner.token });
+    expect(mine.json.sellers[0].latitude).toBeCloseTo(29.581234, 5);
+    const moved = await h.call('PUT', `/v1/seller/${sellerId}/location`, { token: owner.token, body: { latitude: 29.6, longitude: 72.25 } });
+    expect(moved.status).toBe(200);
+    mine = await h.call('GET', '/v1/seller/mine', { token: owner.token });
+    expect(mine.json.sellers[0].longitude).toBeCloseTo(72.25, 5);
+    const bad = await h.call('PUT', `/v1/seller/${sellerId}/location`, { token: owner.token, body: { latitude: 120, longitude: 72 } });
+    expect(bad.status).toBe(422);
+    const stranger = await h.user({ name: 'Stranger' });
+    const denied = await h.call('PUT', `/v1/seller/${sellerId}/location`, { token: stranger.token, body: { latitude: 1, longitude: 1 } });
+    expect(denied.status).toBe(403);
+    const adminView = await h.call('GET', `/v1/admin/sellers/${sellerId}`, { token: admin.token });
+    expect(Number(adminView.json.seller.latitude)).toBeCloseTo(29.6, 5);
+  });
+});
+
 describe('COD order with seller delivery', () => {
   let s: Awaited<ReturnType<typeof sellerWithProduct>>; let cust: TestUser; let addressId: string; let orderId: string; let soId: string;
   beforeAll(async () => { await openCity(h); s = await sellerWithProduct(h, admin, { price: 50_000, stock: 5 }); ({ cust, addressId } = await customerWithAddress(h)); });

@@ -4,13 +4,15 @@ import { useEffect, useState } from 'react';
 import { api, isLoggedIn, rs } from '@/lib/api';
 import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
+import { LocationPicker, MapLink, type Point } from '@/components/location';
 
 const TAB_LABEL: Record<string, string> = { dashboard: 'Dashboard', products: 'Products', orders: 'Orders', documents: 'Documents' };
 const DASH_LABEL: Record<string, string> = {
   new_orders: 'New orders', in_progress: 'In progress', delivered_30d: 'Delivered (30 days)', sales_30d: 'Sales (30 days)',
   payable: 'Owed to you', commissionReceivable: 'Commission due', net: 'Balance',
 };
-type Mine = { id: string; business_name: string; status: string; city_id: string; new_orders_restricted: boolean; restriction_reason: string | null; rejection_reason: string | null };
+type Mine = { id: string; business_name: string; status: string; city_id: string; new_orders_restricted: boolean; restriction_reason: string | null; rejection_reason: string | null;
+  shop_address?: string; latitude?: number | null; longitude?: number | null };
 const NEXT: Record<string, string[]> = {
   pending: ['confirmed', 'cancelled'], confirmed: ['preparing', 'cancelled'], preparing: ['ready_for_pickup', 'assigned_for_delivery', 'shipped'],
   assigned_for_delivery: ['out_for_delivery'], out_for_delivery: ['delivered', 'delivery_failed'], ready_for_pickup: ['delivered'], delivery_failed: ['out_for_delivery', 'returned'],
@@ -19,16 +21,19 @@ const NEXT: Record<string, string[]> = {
 function Register({ onDone }: { onDone: () => void }) {
   const cities = useApi<{ cities: { id: string; name_en: string; seller_registration_open?: boolean; launch_state: string }[] }>('/cities');
   const [f, setF] = useState({ businessName: '', ownerName: '', contactPhone: '', cityId: '', shopAddress: '', storeName: '' });
+  const [loc, setLoc] = useState<Point | null>(null);
   const act = useAction();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
-    <form className="card stack" style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault(); act.run(() => api('/seller/register', { method: 'POST', body: f }), 'Application received').then((r) => r && onDone()); }}>
+    <form className="card stack" style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault(); act.run(() => api('/seller/register', { method: 'POST', body: { ...f, ...(loc ?? {}) } }), 'Application received').then((r) => r && onDone()); }}>
       <h2 style={{ marginTop: 0 }}>Become a Zahi Bazaar seller</h2>
       <label>Business name</label><input value={f.businessName} onChange={set('businessName')} required />
       <label>Owner name</label><input value={f.ownerName} onChange={set('ownerName')} required />
       <label>Contact mobile</label><input value={f.contactPhone} onChange={set('contactPhone')} inputMode="tel" required />
       <label>City</label><select value={f.cityId} onChange={set('cityId')} required><option value="">—</option>{cities.data?.cities.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select>
       <label>Shop address</label><input value={f.shopAddress} onChange={set('shopAddress')} required />
+      <label>Shop location on the map (optional, best done standing at the shop)</label>
+      <LocationPicker value={loc} onChange={setLoc} />
       <label>Store name (shown to customers)</label><input value={f.storeName} onChange={set('storeName')} required />
       <button className="btn" disabled={act.busy}>Submit application</button>
       <Msg error={act.error} ok={act.ok} />
@@ -112,6 +117,26 @@ function Documents({ sellerId }: { sellerId: string }) {
   );
 }
 
+function ShopLocation({ seller, onSaved }: { seller: Mine; onSaved: () => void }) {
+  const [edit, setEdit] = useState(false);
+  const [loc, setLoc] = useState<Point | null>(null);
+  const act = useAction();
+  const save = () => loc && act.run(() => api(`/seller/${seller.id}/location`, { method: 'PUT', body: loc }), 'Shop location saved').then((r) => { if (r) { setEdit(false); setLoc(null); onSaved(); } });
+  return (
+    <div className="card stack">
+      <div className="row between"><b>Shop location</b>
+        {!edit && <button type="button" className="btn ghost" onClick={() => setEdit(true)}>{seller.latitude != null ? 'Update location' : 'Set location'}</button>}</div>
+      <MapLink p={seller} label="Shop on map" />
+      {edit && <>
+        <LocationPicker value={loc} onChange={setLoc} />
+        <div className="row"><button type="button" className="btn" disabled={!loc || act.busy} onClick={save}>Save location</button>
+          <button type="button" className="btn ghost" onClick={() => { setEdit(false); setLoc(null); }}>Cancel</button></div>
+      </>}
+      <Msg error={act.error} ok={act.ok} />
+    </div>
+  );
+}
+
 export default function SellerCenter() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [tab, setTab] = useState('dashboard');
@@ -129,6 +154,7 @@ export default function SellerCenter() {
         {mine.data.sellers.length > 1 && <select style={{ width: 'auto' }} value={seller.id} onChange={(e) => setSel(e.target.value)}>{mine.data.sellers.map((s) => <option key={s.id} value={s.id}>{s.business_name}</option>)}</select>}</div>
       {seller.status !== 'approved' && <div className="alert info">Status: <b>{seller.status.replaceAll('_', ' ')}</b>. {seller.rejection_reason ?? 'Upload your CNIC (front and back) below. Our team will review your application.'}</div>}
       {seller.new_orders_restricted && <div className="alert err">New orders are paused: {seller.restriction_reason}</div>}
+      <ShopLocation seller={seller} onSaved={mine.reload} />
       <div className="tabs">{['dashboard', 'products', 'orders', 'documents'].map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>)}</div>
       {tab === 'dashboard' && (dash.data ? <div className="kpi">
         {Object.entries(dash.data.counts ?? {}).map(([k, v]) => <div key={k} className="card">{DASH_LABEL[k] ?? k.replaceAll('_', ' ')}<b>{k === 'sales_30d' ? rs(Number(v)) : v}</b></div>)}

@@ -40,7 +40,8 @@ sellerRoutes.post('/seller/register', async (c) => {
     contactEmail: z.string().email().optional(), businessCategory: z.string().max(80).optional(), cityId: z.string().uuid(),
     areaId: z.string().uuid().optional(), shopAddress: z.string().trim().min(5).max(300), storeName: z.string().trim().min(2).max(80),
     storeSlug: slugSchema.optional(), managementModel: z.enum(['self_managed', 'zahi_managed', 'hybrid']).default('self_managed'),
-  }));
+    latitude: z.number().min(-90).max(90).optional(), longitude: z.number().min(-180).max(180).optional(),
+  }).refine((v) => (v.latitude === undefined) === (v.longitude === undefined), { message: 'Send both latitude and longitude', path: ['latitude'] }));
   const r = await inTx(c, async (tx) => {
     if (!(await flagEnabled(tx, 'seller_registration', b.cityId))) fail('feature_disabled', 'Seller registration is closed');
     const [city] = await tx`SELECT seller_registration, name_en FROM cities WHERE id = ${b.cityId}`;
@@ -49,9 +50,10 @@ sellerRoutes.post('/seller/register', async (c) => {
     const [dupe] = await tx`SELECT 1 FROM sellers WHERE owner_user_id = ${p.userId} AND city_id = ${b.cityId} AND status <> 'rejected'`;
     if (dupe) fail('conflict', 'You already have a store application in this city');
     const [s] = await tx`INSERT INTO sellers (owner_user_id, business_name, owner_name, contact_phone, contact_email, business_category,
-        city_id, area_id, shop_address, status, management_model, created_by)
+        city_id, area_id, shop_address, status, management_model, created_by, latitude, longitude, location_updated_at)
       VALUES (${p.userId}, ${b.businessName}, ${b.ownerName}, ${normalizePhone(b.contactPhone)}, ${b.contactEmail ?? null}, ${b.businessCategory ?? null},
-              ${b.cityId}, ${b.areaId ?? null}, ${b.shopAddress}, 'pending_verification', ${b.managementModel}, ${p.userId}) RETURNING id`;
+              ${b.cityId}, ${b.areaId ?? null}, ${b.shopAddress}, 'pending_verification', ${b.managementModel}, ${p.userId},
+              ${b.latitude ?? null}, ${b.longitude ?? null}, ${b.latitude === undefined ? null : new Date()}) RETURNING id`;
     let storeSlug = b.storeSlug ?? toSlug(b.storeName);
     const [taken] = await tx`SELECT 1 FROM stores WHERE slug = ${storeSlug}`;
     if (taken) storeSlug = `${storeSlug}-${randomDigits(4)}`;
@@ -69,7 +71,7 @@ sellerRoutes.get('/seller/mine', async (c) => {
   const ids = [...new Set(p.grants.filter((g) => g.sellerId).map((g) => g.sellerId as string))];
   if (!ids.length) return c.json({ sellers: [] });
   const rows = await c.get('db')`SELECT s.id, s.business_name, s.status, s.city_id, s.new_orders_restricted, s.restriction_reason, s.rejection_reason,
-      st.slug AS store_slug, st.name AS store_name, ci.name_en AS city_name FROM sellers s JOIN stores st ON st.seller_id = s.id
+      s.shop_address, s.latitude::float8 AS latitude, s.longitude::float8 AS longitude, st.slug AS store_slug, st.name AS store_name, ci.name_en AS city_name FROM sellers s JOIN stores st ON st.seller_id = s.id
       JOIN cities ci ON ci.id = s.city_id WHERE s.id = ANY(${ids}::uuid[])`;
   return c.json({ sellers: rows.map((r) => ({ ...r, myRoles: p.grants.filter((g) => g.sellerId === r.id).map((g) => g.role) })) });
 });
@@ -90,6 +92,18 @@ sellerRoutes.get('/seller/:sellerId/dashboard', async (c) => {
 });
 
 // ---------------------------------------------------------------- store, delivery settings, staff, documents
+/** Shop location on the map (owner/manager, or Zahi staff with sellers.manage_catalog, audited). */
+sellerRoutes.put('/seller/:sellerId/location', async (c) => {
+  const { p, sellerId, staff, cityId } = await gate(c, MANAGERS, 'sellers.manage_catalog');
+  const b = await body(c, z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180),
+    shopAddress: z.string().trim().min(5).max(300).optional() }));
+  const lat = Math.round(b.latitude * 1e6) / 1e6, lng = Math.round(b.longitude * 1e6) / 1e6;
+  await c.get('db')`UPDATE sellers SET latitude = ${lat}, longitude = ${lng}, location_updated_at = now(),
+      shop_address = coalesce(${b.shopAddress ?? null}, shop_address), updated_at = now() WHERE id = ${sellerId}`;
+  await audit(c.get('db'), p, staff ? 'seller.location_by_staff' : 'seller.location', 'seller', sellerId, { sellerId, cityId, after: { latitude: lat, longitude: lng } });
+  return c.json({ ok: true, latitude: lat, longitude: lng });
+});
+
 sellerRoutes.patch('/seller/:sellerId/store', async (c) => {
   const { p, sellerId, staff, cityId } = await gate(c, MANAGERS, 'sellers.manage_catalog');
   const b = await body(c, z.object({ name: z.string().trim().min(2).max(80).optional(), nameUr: z.string().max(80).optional(),

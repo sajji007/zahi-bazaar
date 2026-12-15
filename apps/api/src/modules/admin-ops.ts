@@ -116,6 +116,7 @@ adminOpsRoutes.get('/sellers', async (c) => {
   const cities = scopeList(c, 'sellers.view');
   const { limit, offset } = page(c);
   const rows = await c.get('db')`SELECT s.id, s.business_name, s.status, s.city_id, s.management_model, s.new_orders_restricted, s.created_at,
+                                        s.owner_name, s.contact_phone, s.latitude::float8 AS latitude, s.longitude::float8 AS longitude,
                                         st.name AS store_name, st.slug AS store_slug, st.is_official
                                    FROM sellers s LEFT JOIN stores st ON st.seller_id = s.id
                                   WHERE (${c.req.query('status') ?? null}::text IS NULL OR s.status = ${c.req.query('status') ?? null})

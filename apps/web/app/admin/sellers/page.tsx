@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, API_URL } from '@/lib/api';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { askReason } from '@/components/admin';
+import { MapLink } from '@/components/location';
 
 type S = { id: string; business_name: string; status: string; city_id: string; owner_name?: string; contact_phone?: string; created_at: string };
 type D = { seller: Record<string, any>; documents: { id: string; doc_type: string; status: string; storage_key: string }[] };
@@ -35,6 +36,7 @@ export default function Sellers() {
         <div className="card stack">
           <h3 style={{ margin: 0 }}>{detail.data.seller.business_name}</h3>
           <div className="muted">{detail.data.seller.shop_address}</div>
+          <MapLink p={detail.data.seller} label="Shop on map" />
           <b>Documents</b>
           {detail.data.documents.map((d) => <div key={d.id} className="row">{d.doc_type} <span className="badge gray">{d.status}</span>
             <button className="btn ghost" onClick={() => viewDoc(d.storage_key)}>View</button>
