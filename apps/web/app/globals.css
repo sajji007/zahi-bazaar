@@ -198,7 +198,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--z
 @media (max-width: 640px) {
   /* Homepage rows scroll sideways on phones, like other shopping apps, instead of one very long page. */
   .grid.rail, .cats.rail { display: grid; grid-auto-flow: column; grid-template-columns: none; overflow-x: auto;
-    scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; margin: 0 -16px; padding-inline: 16px; }
+    scroll-snap-type: x mandatory; scroll-padding-inline: 16px; scrollbar-width: none; padding-bottom: 4px; margin: 0 -16px; padding-inline: 16px; }
   .grid.rail::-webkit-scrollbar, .cats.rail::-webkit-scrollbar { display: none; }
   .grid.rail { grid-auto-columns: 42%; gap: 10px; }
   .cats.rail { grid-auto-columns: 92px; gap: 10px; }
