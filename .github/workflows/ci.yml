@@ -29,6 +29,13 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
+      - name: Sync Android Gradle setup with this Flutter version
+        run: |
+          flutter create --platforms=android --org pk.zahi --project-name zahi_bazaar "$RUNNER_TEMP/tpl"
+          cp "$RUNNER_TEMP/tpl/android/settings.gradle.kts" "$RUNNER_TEMP/tpl/android/gradle.properties" apps/mobile/android/
+          cp -r "$RUNNER_TEMP/tpl/android/gradle" apps/mobile/android/
+      - uses: actions/upload-artifact@v4
+        with: { name: flutter-android-template, path: "${{ runner.temp }}/tpl/android", include-hidden-files: true }
       - working-directory: apps/mobile
         run: |
           flutter pub get
