@@ -1,0 +1,32 @@
+name: Check addresses (DNS and https)
+on:
+  workflow_dispatch:
+    inputs:
+      hosts:
+        description: Space-separated host names to check
+        default: 'bazaar.zahi.pk bazaar-api.zahi.pk zahi-bazaar-web-staging.sajji007.workers.dev khata.zahi.pk'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install dig
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq dnsutils >/dev/null
+      - name: Name servers of the zone
+        run: |
+          echo "== NS zahi.pk (public)"; dig +short NS zahi.pk @1.1.1.1; dig +short NS zahi.pk @8.8.8.8
+          echo "== NS zahi.pk from the .pk servers"; for s in $(dig +short NS pk. @1.1.1.1 | head -3); do echo "-- $s"; dig +norec NS zahi.pk @"$s" | sed -n '/AUTHORITY SECTION/,/^$/p'; done
+      - name: Each address
+        env:
+          HOSTS: ${{ inputs.hosts }}
+        run: |
+          for h in $HOSTS; do
+            echo "================ $h"
+            for r in 1.1.1.1 8.8.8.8 9.9.9.9; do echo "A via $r: $(dig +short A "$h" @"$r" | tr '\n' ' ')  AAAA: $(dig +short AAAA "$h" @"$r" | tr '\n' ' ')"; done
+            ns=$(dig +short NS zahi.pk @1.1.1.1 | head -1)
+            case "$h" in *.zahi.pk) echo "A via zone server $ns: $(dig +short A "$h" @"$ns" | tr '\n' ' ')";; esac
+            curl -sS -o /dev/null -w "https: %{http_code} ip=%{remote_ip} ssl_verify=%{ssl_verify_result} time=%{time_total}\n" --max-time 20 "https://$h/" || true
+            echo | openssl s_client -connect "$h:443" -servername "$h" 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName 2>/dev/null | head -8 || true
+            curl -sS -o /dev/null -w "http: %{http_code} -> %{redirect_url}\n" --max-time 20 "http://$h/" || true
+          done
