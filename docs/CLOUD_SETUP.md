@@ -48,7 +48,11 @@ to R2**. Photo links do not change. R2's free tier is 10 GB; Cloudflare charges 
    - every day a full backup (all data + every photo) is copied to **D:\Zahi Bazaar Backup** (or Documents when there
      is no D drive; change it under Backups and photos → Choose the backup folder). The last 14 days are kept; each photo
      is stored once. The backup needs the Super Admin to be signed in in the app; if not, a notification asks for it.
-6. **Own domain later:** bazaar.zahi.pk is added in Cloudflare when the owner decides; nothing else changes.
+6. **Own domain (test site):** run "Staging (test site)" with `web_domain=bazaar.zahi.pk` and `api_domain=bazaar-api.zahi.pk`.
+   The workflow adds, for those two names only, a proxied DNS record (AAAA `100::`) and a Worker route, so they use
+   zahi.pk's usual Cloudflare addresses (Workers custom domains share the workers.dev address, which some home
+   networks in Pakistan reset). The token needs, for zone zahi.pk only: Zone Read, DNS Edit, Workers Routes Edit.
+   No other zahi.pk record or route is touched.
 
 ## Backups
 

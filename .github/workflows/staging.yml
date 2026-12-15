@@ -167,7 +167,6 @@ jobs:
           HYPERDRIVE_ID: ${{ steps.hd.outputs.id }}
           WEB_URL: ${{ steps.cf.outputs.web_url }}
           WEB_DEV: ${{ steps.cf.outputs.web_dev }}
-          API_DOMAIN: ${{ inputs.api_domain }}
           USE_R2: ${{ inputs.use_r2 }}
         run: |
           sed -i "s/REPLACE_WITH_STAGING_HYPERDRIVE_ID/$HYPERDRIVE_ID/" wrangler.toml
@@ -184,9 +183,8 @@ jobs:
             echo "Photos: kept in the database (free). Switch on R2 later for more space."
           fi
           origins="$WEB_DEV"; [ "$WEB_URL" = "$WEB_DEV" ] || origins="$WEB_URL,$WEB_DEV"
-          domain=(); [ -z "$API_DOMAIN" ] || domain=(--domain "$API_DOMAIN")
-          npx wrangler deploy --env staging "${domain[@]}" --var "CORS_ORIGINS:$origins" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS" \
-            || { [ -z "$API_DOMAIN" ] || echo "::error::If the message above is about the domain: the Cloudflare token needs Zone → Workers Routes → Edit for that zone, and the name must not already have a DNS record."; exit 1; }
+          # Own domain (if any) is attached later as a normal proxied DNS record + Worker route.
+          npx wrangler deploy --env staging --var "CORS_ORIGINS:$origins" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS"
           have=$(npx wrangler secret list --env staging 2>/dev/null | jq -r '.[].name' || true)
           if ! echo "$have" | grep -qx JWT_SECRET; then openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put JWT_SECRET --env staging; fi
           if ! echo "$have" | grep -qx DATA_ENCRYPTION_KEY; then openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' | npx wrangler secret put DATA_ENCRYPTION_KEY --env staging; fi
@@ -206,11 +204,9 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: ${{ steps.cf.outputs.api_url }}
           NEXT_PUBLIC_SITE_URL: ${{ steps.cf.outputs.web_url }}
-          WEB_DOMAIN: ${{ inputs.web_domain }}
         run: |
           npx opennextjs-cloudflare build
-          domain=(); [ -z "$WEB_DOMAIN" ] || domain=(--domain "$WEB_DOMAIN")
-          npx wrangler deploy --env staging "${domain[@]}"
+          npx wrangler deploy --env staging
 
       - name: Check the website answers
         env:
@@ -224,6 +220,65 @@ jobs:
             [ $ok = 1 ] && exit 0; sleep 6
           done
           echo "::error::The website did not answer at $WEB_URL"; exit 1
+
+      - name: Own domains on the zone's normal Cloudflare addresses (DNS record + Worker route)
+        # Workers "custom domains" share the workers.dev IP, which some networks block.
+        # A proxied DNS record + a Worker route uses the zone's usual Cloudflare IPs instead.
+        # Only the two given names are touched; every other record and route in the zone stays as it is.
+        # Token needs, for that zone only: Zone Read, DNS Edit, Workers Routes Edit.
+        if: inputs.web_domain != '' || inputs.api_domain != ''
+        env:
+          API_DOMAIN: ${{ inputs.api_domain }}
+          WEB_DOMAIN: ${{ inputs.web_domain }}
+        run: |
+          set -euo pipefail
+          cf() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+          base=https://api.cloudflare.com/client/v4
+          attach() {
+            host=$1; script=$2
+            zone=${host#*.}
+            zid=$(cf "$base/zones?name=$zone" | jq -r '.result[0].id // empty')
+            [ -n "$zid" ] || { echo "::error::Zone $zone is not visible to the token (needs Zone Read for it)"; exit 1; }
+            # 1. Remove an earlier Workers custom domain for this exact name (only if it points at our own Worker).
+            for row in $(cf "$base/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains?hostname=$host" | jq -c '.result[]? | {id,service,hostname}'); do
+              [ "$(echo "$row" | jq -r .hostname)" = "$host" ] || continue
+              svc=$(echo "$row" | jq -r .service)
+              [ "$svc" = "$script" ] || { echo "::error::$host is attached to another Worker ($svc); not touching it"; exit 1; }
+              cf -X DELETE "$base/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains/$(echo "$row" | jq -r .id)" | jq -e .success >/dev/null
+              echo "$host: removed the old custom domain"
+            done
+            # 2. Proxied placeholder record (AAAA 100::), created only if this name has no record.
+            ok=0
+            for i in $(seq 1 12); do
+              recs=$(cf "$base/zones/$zid/dns_records?name=$host")
+              n=$(echo "$recs" | jq '.result | length')
+              if [ "$n" = 0 ]; then
+                res=$(cf -X POST "$base/zones/$zid/dns_records" --data "$(jq -nc --arg n "$host" '{type:"AAAA",name:$n,content:"100::",proxied:true,ttl:1,comment:"Zahi Bazaar staging (Worker route)"}')")
+                if [ "$(echo "$res" | jq -r .success)" = true ]; then echo "$host: DNS record created (proxied)"; ok=1; break; fi
+                echo "try $i: $(echo "$res" | jq -c .errors)"
+              elif echo "$recs" | jq -e '.result | length == 1 and .[0].type == "AAAA" and .[0].content == "100::" and .[0].proxied == true' >/dev/null; then
+                echo "$host: DNS record already in place"; ok=1; break
+              else
+                echo "try $i: $host still has other records: $(echo "$recs" | jq -c '[.result[] | {type,content}]')"
+              fi
+              sleep 10
+            done
+            [ $ok = 1 ] || { echo "::error::Could not set a proxied DNS record for $host (other records exist, or the token lacks DNS Edit for $zone)"; exit 1; }
+            # 3. Worker route host/* → our Worker.
+            routes=$(cf "$base/zones/$zid/workers/routes")
+            [ "$(echo "$routes" | jq -r .success)" = true ] || { echo "::error::Routes: $(echo "$routes" | jq -c .errors)"; exit 1; }
+            cur=$(echo "$routes" | jq -r --arg p "$host/*" '.result[] | select(.pattern==$p) | .script')
+            if [ -z "$cur" ]; then
+              cf -X POST "$base/zones/$zid/workers/routes" --data "$(jq -nc --arg p "$host/*" --arg s "$script" '{pattern:$p,script:$s}')" | jq -e .success >/dev/null
+              echo "$host: route created → $script"
+            elif [ "$cur" = "$script" ]; then
+              echo "$host: route already → $script"
+            else
+              echo "::error::Route $host/* points at another Worker ($cur); not touching it"; exit 1
+            fi
+          }
+          [ -z "$API_DOMAIN" ] || attach "$API_DOMAIN" zahi-bazaar-api-staging
+          [ -z "$WEB_DOMAIN" ] || attach "$WEB_DOMAIN" zahi-bazaar-web-staging
 
       - name: Check the own domains (new certificates can take a few minutes)
         if: inputs.web_domain != '' || inputs.api_domain != ''
