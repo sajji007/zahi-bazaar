@@ -47,15 +47,8 @@
     },
     "extraResources": [
       {
-        "from": "demo-runtime",
-        "to": "demo-runtime",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "demo-web",
-        "to": "demo-web",
+        "from": "demo",
+        "to": "demo",
         "filter": [
           "**/*"
         ]

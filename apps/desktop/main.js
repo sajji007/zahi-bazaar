@@ -83,8 +83,8 @@ function waitForHttp(url, ms) {
 
 /** Starts the demo database + backend, then the demo website. Resolves when both answer. */
 function bootDemo() {
-  const runtime = path.join(resDir(), 'demo-runtime', 'runtime.mjs');
-  const webDir = path.join(resDir(), 'demo-web', 'apps', 'web');
+  const runtime = path.join(resDir(), 'demo', 'runtime', 'runtime.mjs');
+  const webDir = path.join(resDir(), 'demo', 'web', 'apps', 'web');
   if (!fs.existsSync(runtime) || !fs.existsSync(path.join(webDir, 'server.js'))) {
     return Promise.reject(new Error('This copy of the app was built without the demo files.'));
   }

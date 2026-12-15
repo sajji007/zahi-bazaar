@@ -21,5 +21,4 @@ apps/desktop/dist/
 .wrangler/
 
 # Offline demo bundle for the Windows app (made by apps/desktop/scripts/prepare-demo.mjs)
-apps/desktop/demo-runtime/
-apps/desktop/demo-web/
+apps/desktop/demo/

@@ -1,6 +1,6 @@
 // Builds the offline demo that ships inside the Windows app (run from the repo after `pnpm install`):
-//   demo-runtime/  the real API code + a small PostgreSQL (PGlite), bundled into runtime.mjs, plus the SQL migrations
-//   demo-web/      the website, built for the demo (NEXT_PUBLIC_DEMO=1) as a small standalone server
+//   demo/runtime/  the real API code + a small PostgreSQL (PGlite), bundled into runtime.mjs, plus the SQL migrations
+//   demo/web/      the website, built for the demo (NEXT_PUBLIC_DEMO=1) as a small standalone server
 // Usage: node apps/desktop/scripts/prepare-demo.mjs
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
@@ -15,7 +15,9 @@ const web = join(root, 'apps', 'web');
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', shell: process.platform === 'win32', ...opts });
 
 // 1. API + database runtime
-const rt = join(desktop, 'demo-runtime');
+// Both parts live under demo/ so their node_modules folders are not at the top of what the installer copies
+// (electron-builder leaves out a top-level node_modules folder in extra resources).
+const rt = join(desktop, 'demo', 'runtime');
 rmSync(rt, { recursive: true, force: true });
 mkdirSync(rt, { recursive: true });
 // esbuild through its JS API (not the command line), so the banner text is passed exactly on Windows too.
@@ -34,10 +36,10 @@ run('npm', ['install', '--omit=dev', '--no-audit', '--no-fund'], { cwd: rt });
 // 2. Website for the demo
 const env = { ...process.env, NEXT_OUTPUT: 'standalone', NEXT_PUBLIC_API_URL: 'http://127.0.0.1:47811', NEXT_PUBLIC_DEMO: '1', NEXT_TELEMETRY_DISABLED: '1' };
 run('pnpm', ['--filter', './apps/web', 'exec', 'next', 'build'], { cwd: root, env });
-const out = join(desktop, 'demo-web');
+const out = join(desktop, 'demo', 'web');
 rmSync(out, { recursive: true, force: true });
 cpSync(join(web, '.next', 'standalone'), out, { recursive: true, dereference: true });
 const appDir = join(out, 'apps', 'web');
 cpSync(join(web, '.next', 'static'), join(appDir, '.next', 'static'), { recursive: true });
 if (existsSync(join(web, 'public'))) cpSync(join(web, 'public'), join(appDir, 'public'), { recursive: true, dereference: true });
-console.log('Demo ready: demo-runtime/ and demo-web/');
+console.log('Demo ready: demo/runtime and demo/web');

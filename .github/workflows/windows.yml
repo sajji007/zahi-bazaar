@@ -33,7 +33,7 @@ jobs:
       - name: Try the demo backend once with Node (diagnostics)
         run: |
           mkdir -p "$RUNNER_TEMP/zbdemo"
-          ZB_DEMO_DATA_DIR="$(cygpath -w "$RUNNER_TEMP/zbdemo")" ZB_DB_DIR="$(cygpath -w "$PWD/demo-runtime/db")" node demo-runtime/runtime.mjs > "$RUNNER_TEMP/rt.log" 2>&1 & pid=$!
+          ZB_DEMO_DATA_DIR="$(cygpath -w "$RUNNER_TEMP/zbdemo")" ZB_DB_DIR="$(cygpath -w "$PWD/demo/runtime/db")" node demo/runtime/runtime.mjs > "$RUNNER_TEMP/rt.log" 2>&1 & pid=$!
           for i in $(seq 1 180); do grep -q '"ready"\|"error"' "$RUNNER_TEMP/rt.log" && break; kill -0 $pid 2>/dev/null || break; sleep 1; done
           grep -v '"msg":"request"' "$RUNNER_TEMP/rt.log" | tail -40
           curl -s http://127.0.0.1:47811/health || true
