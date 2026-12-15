@@ -1,0 +1,48 @@
+# ONE TIME ONLY: makes the Android upload key for Play Store. Run it only when the owner decides to.
+# The result is a downloadable file (kept 1 day) with the key and its passwords. The owner downloads it,
+# keeps copies in two safe places (e.g. Google Drive + USB), adds the 4 repository secrets listed in
+# INSTRUCTIONS.txt, and then deletes the run's artifact. Nothing is printed in the log.
+# Running it again makes a DIFFERENT key: only the first one that goes to Play Store counts.
+name: Android upload key (one time)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type MAKE-KEY to confirm (only once, before the first Play Store upload)
+        required: true
+permissions:
+  contents: read
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Make the key
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [ "$CONFIRM" = MAKE-KEY ] || { echo "::error::Type MAKE-KEY to confirm"; exit 1; }
+          set +x
+          d="$RUNNER_TEMP/zahi-bazaar-upload-key"; mkdir -p "$d"
+          pass=$(openssl rand -base64 30 | tr -dc 'A-Za-z0-9' | head -c 28)
+          keytool -genkeypair -v -keystore "$d/zahi-bazaar-upload.jks" -storetype JKS -alias upload -keyalg RSA -keysize 4096 -validity 10000 \
+            -storepass "$pass" -keypass "$pass" -dname "CN=Zahi Tech, O=Zahi Tech, L=Khairpur Tamewali, C=PK" >/dev/null 2>&1
+          base64 -w0 "$d/zahi-bazaar-upload.jks" > "$d/ANDROID_UPLOAD_KEYSTORE_BASE64.txt"
+          {
+            echo "Zahi Bazaar Android upload key. Keep this folder safe and private (two copies). Never share it."
+            echo
+            echo "Add these 4 repository secrets in GitHub (Settings > Secrets and variables > Actions > New repository secret):"
+            echo "  ANDROID_UPLOAD_KEYSTORE_BASE64 = the whole text inside ANDROID_UPLOAD_KEYSTORE_BASE64.txt"
+            echo "  ANDROID_KEYSTORE_PASSWORD      = $pass"
+            echo "  ANDROID_KEY_ALIAS              = upload"
+            echo "  ANDROID_KEY_PASSWORD           = $pass"
+            echo
+            echo "Then delete this run's artifact in GitHub (the copies you saved are enough)."
+          } > "$d/INSTRUCTIONS.txt"
+          echo "Key made (details only inside the downloadable file)."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zahi-bazaar-upload-key-KEEP-PRIVATE
+          path: ${{ runner.temp }}/zahi-bazaar-upload-key/
+          retention-days: 1
