@@ -30,3 +30,13 @@ jobs:
             echo | openssl s_client -connect "$h:443" -servername "$h" 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName 2>/dev/null | head -8 || true
             curl -sS -o /dev/null -w "http: %{http_code} -> %{redirect_url}\n" --max-time 20 "http://$h/" || true
           done
+      - name: Website → API calls (CORS, as a browser does them)
+        run: |
+          W=https://bazaar.zahi.pk; A=https://bazaar-api.zahi.pk
+          echo "== preflight OPTIONS /v1/auth/login"; curl -sS -D - -o /dev/null --max-time 20 -X OPTIONS "$A/v1/auth/login" -H "Origin: $W" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type" || true
+          echo "== GET /v1/cities"; curl -sS -D - --max-time 20 "$A/v1/cities" -H "Origin: $W" | head -30 || true
+          echo "== POST /v1/auth/login (empty body, expect 400/401)"; curl -sS -D - --max-time 20 -X POST "$A/v1/auth/login" -H "Origin: $W" -H "content-type: application/json" -d '{}' | head -30 || true
+          echo "== /health"; curl -sS --max-time 20 "$A/health"; echo
+          echo "== API address inside the website code"
+          curl -sS --max-time 20 "$W/login" -o login.html; grep -o '/_next/static/[^"]*\.js' login.html | sort -u | head -40 > js.txt
+          for j in $(cat js.txt); do curl -sS --max-time 20 "$W$j" | grep -oE 'https://[a-z0-9.-]*(workers\.dev|zahi\.pk)' ; done | sort | uniq -c
