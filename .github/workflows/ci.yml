@@ -71,7 +71,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: psql postgres://zahi@127.0.0.1:54329/postgres -c 'CREATE DATABASE zahi'
       - run: pnpm --filter ./apps/api migrate
       - run: pnpm --silent --filter ./apps/api seed-demo 2>&1 | grep -v '"msg":"request"'
       - name: Start API and website
