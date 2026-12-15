@@ -10,9 +10,10 @@ migrations and seeds applied.
 | API orders/finance (`test/orders.test.ts`) | 20 | 0 | 0 |
 | API admin control (`test/control.test.ts`) | 22 | 0 | 0 |
 | API media (`test/media.test.ts`) | 4 | 0 | 0 |
-| Flutter app (`apps/mobile/test`, on GitHub CI) | 3 | 0 | 0 |
+| Flutter app (`apps/mobile/test`, on GitHub CI; incl. 4 offline-demo tests) | 7 | 0 | 0 |
 | Windows admin app self-test (GitHub CI, windows-latest) | 1 | 0 | 0 |
-| **Total automated** | **64** | **0** | **0** |
+| Windows offline demo self-test (GitHub CI, windows-latest) | 1 | 0 | 0 |
+| **Total automated** | **69** | **0** | **0** |
 
 GitHub Actions CI (run 49461186693, commit 21c6d5d): job `api` (install, API typecheck, 59 API tests against Postgres 16, web
 typecheck, web build) **passed**; job `android` (flutter analyze, flutter test, debug APK build, APK inspection) **passed**.
@@ -27,6 +28,13 @@ Demo data (`seed-demo`), run locally on a fresh database: "Demo data ready: 4 sh
 second run stops with "already exists"; `APP_ENV=production` is refused. The API was then run with `wrangler dev --env staging`
 against that database: `/health` OK, KPT shows `soft_launch`, search returns demo products, demo customer login returns a token.
 Type checks: `apps/api` and `apps/web` `tsc --noEmit` pass. `apps/web` `next build` succeeds.
+
+Offline demo (2026-12-15, commit after c82dab9): CI run 49474738759 `api` (60 tests), `android` (flutter analyze: 0 errors,
+11 info-level deprecation notes; `7 tests passed`; debug APK) and `web-preview` passed. Windows run 49474738667: installer and
+portable exe built; `SELF-TEST OK`; `DEMO SELF-TEST OK: started in 8.3s ... demoBar=yes products=20 adminLogin=true ordersToday=3`
+(the packaged app started the demo backend + website, signed in as the demo Super Admin with the two-step code, read the dashboard).
+Locally: the demo backend on PGlite started, demo data created, all demo logins worked; a restart kept the data.
+Not run: the Android demo on a real phone, and clicking through the Windows demo by hand.
 
 ## What the tests cover
 Orders and money: product visible only after store approval and moderation · checkout closed while pilot city not open ·
