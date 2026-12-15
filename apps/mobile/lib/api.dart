@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -70,8 +71,15 @@ class Api {
     if (cityId != null) h['x-city-id'] = cityId!;
     final req = http.Request(method, Uri.parse('$apiUrl/v1$path'))..headers.addAll(h);
     if (body != null) req.body = jsonEncode(body);
-    final res = await http.Response.fromStream(await req.send().timeout(const Duration(seconds: 30)));
-    final dynamic json = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(utf8.decode(res.bodyBytes));
+    http.Response res;
+    dynamic json;
+    try {
+      res = await http.Response.fromStream(await req.send().timeout(const Duration(seconds: 30)));
+      json = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(utf8.decode(res.bodyBytes));
+    } catch (_) {
+      // No internet, server address not reachable yet, timeout, or a reply that is not ours: one friendly error, never raw exception text.
+      throw ApiException(0, 'offline', 'Could not reach the Zahi Bazaar server');
+    }
     final err = json is Map ? json['error'] : null;
     if (res.statusCode == 401 && err is Map && err['code'] == 'unauthenticated' && !path.startsWith('/auth/') && retry && await _refresh()) {
       return call(method, path, body: body, headers: headers, retry: false);
@@ -81,6 +89,19 @@ class Api {
     }
     return json;
   }
+}
+
+bool isUrdu(BuildContext c) => Localizations.localeOf(c).languageCode == 'ur';
+
+/// A short message for people, in the app's language. Network trouble gets a friendly line instead of exception text.
+String friendlyError(Object e, {required bool ur}) {
+  if (e is ApiException && e.code == 'offline') {
+    return ur
+        ? 'سرور سے رابطہ نہیں ہو سکا۔ انٹرنیٹ چیک کریں اور تھوڑی دیر بعد دوبارہ کوشش کریں۔'
+        : 'Could not connect to the server. Check your internet and try again in a moment.';
+  }
+  if (e is ApiException) return e.message;
+  return ur ? 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔' : 'Something went wrong. Please try again.';
 }
 
 String rs(num? paisa) {

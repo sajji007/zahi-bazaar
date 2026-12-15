@@ -1,0 +1,208 @@
+# Test (staging) site on free plans: Supabase database + Cloudflare Workers *.workers.dev addresses.
+# Runs ONLY when started by hand (Actions → "Staging (test site)" → Run workflow). Nothing here buys anything.
+#
+# Repository secrets the owner adds (Settings → Secrets and variables → Actions):
+#   STAGING_DATABASE_URL    Supabase "Session pooler" connection string (with the database password)
+#   CLOUDFLARE_API_TOKEN    Cloudflare API token: "Edit Cloudflare Workers" template + Account / Hyperdrive / Edit
+#   STAGING_ADMIN_PASSWORD  password for the first Super Admin login on the test site (12+ characters)
+#   STAGING_DEMO_PASSWORD   one password for all demo shop and demo customer accounts (10+ characters)
+# Optional: CLOUDFLARE_ACCOUNT_ID (only needed if the token can see more than one Cloudflare account).
+#
+# The API's own secrets (JWT_SECRET, DATA_ENCRYPTION_KEY) are generated here on the first run and stored only as
+# Cloudflare Worker secrets; they are never printed and never committed.
+name: Staging (test site)
+on:
+  workflow_dispatch:
+    inputs:
+      admin_email:
+        description: Email for the first Super Admin login (used only if no Super Admin exists yet)
+        required: false
+        default: ''
+      demo_data:
+        description: Add demo shops, products, customers and orders (only the first time)
+        type: boolean
+        default: true
+concurrency: staging
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    outputs:
+      api_url: ${{ steps.cf.outputs.api_url }}
+      web_url: ${{ steps.cf.outputs.web_url }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      APP_ENV: staging
+      # Free Workers plan: 10 ms CPU per request. 10k PBKDF2 rounds fit; production keeps 100k.
+      PASSWORD_HASH_ITERATIONS: '10000'
+      WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_HIDE_BANNER: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check that the secrets are set
+        env:
+          ADMIN_PASSWORD: ${{ secrets.STAGING_ADMIN_PASSWORD }}
+          DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
+          WANT_ADMIN: ${{ inputs.admin_email != '' }}
+          WANT_DEMO: ${{ inputs.demo_data }}
+        run: |
+          missing=0
+          [ -n "$DATABASE_URL" ] || { echo "::error::Secret STAGING_DATABASE_URL is missing"; missing=1; }
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Secret CLOUDFLARE_API_TOKEN is missing"; missing=1; }
+          if [ "$WANT_ADMIN" = true ] && [ -z "$ADMIN_PASSWORD" ]; then echo "::error::Secret STAGING_ADMIN_PASSWORD is missing"; missing=1; fi
+          if [ "$WANT_DEMO" = true ] && [ -z "$DEMO_PASSWORD" ]; then echo "::error::Secret STAGING_DEMO_PASSWORD is missing"; missing=1; fi
+          case "$DATABASE_URL" in *pooler.supabase.com*) ;; *db.*.supabase.co*) echo "::error::Use Supabase's Session pooler connection string (the direct one needs IPv6, which GitHub and Cloudflare cannot use)"; missing=1;; esac
+          exit $missing
+
+      - name: Find the Cloudflare account and the free workers.dev addresses
+        id: cf
+        env:
+          ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1"; }
+          if [ -z "$ACCOUNT_ID" ]; then
+            res=$(api "/accounts?per_page=50")
+            [ "$(echo "$res" | jq -r .success)" = true ] || { echo "::error::Cloudflare did not accept the API token: $(echo "$res" | jq -c .errors)"; exit 1; }
+            ids=$(echo "$res" | jq -r '.result[].id')
+            [ "$(echo "$ids" | grep -c .)" = 1 ] || { echo "::error::The token sees $(echo "$ids" | grep -c .) accounts; add the secret CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+            ACCOUNT_ID=$ids
+          fi
+          sub=$(api "/accounts/$ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
+          [ -n "$sub" ] || { echo "::error::This Cloudflare account has no workers.dev subdomain yet. Open Workers & Pages once in the dashboard to create it."; exit 1; }
+          echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+          echo "api_url=https://zahi-bazaar-api-staging.$sub.workers.dev" >> "$GITHUB_OUTPUT"
+          echo "web_url=https://zahi-bazaar-web-staging.$sub.workers.dev" >> "$GITHUB_OUTPUT"
+
+      - name: Database tables (migrations)
+        run: pnpm --filter ./apps/api migrate
+
+      - name: First Super Admin (skipped when one exists)
+        if: inputs.admin_email != ''
+        env:
+          ADMIN_EMAIL: ${{ inputs.admin_email }}
+          ADMIN_NAME: Owner
+          ADMIN_PASSWORD: ${{ secrets.STAGING_ADMIN_PASSWORD }}
+        run: |
+          if out=$(pnpm --silent --filter ./apps/api create-super-admin 2>&1); then echo "$out"
+          elif echo "$out" | grep -q "already exists"; then echo "A Super Admin already exists; nothing changed."
+          else echo "$out"; exit 1; fi
+
+      - name: Demo data (only the first time)
+        if: inputs.demo_data
+        env:
+          DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
+        run: set -o pipefail; pnpm --silent --filter ./apps/api seed-demo 2>&1 | grep -v '"msg":"request"'
+
+      - name: Database connection for Workers (Hyperdrive, free plan)
+        id: hd
+        run: |
+          node - <<'EOF' > "$RUNNER_TEMP/hd.json"
+          const u = new URL(process.env.DATABASE_URL);
+          console.log(JSON.stringify({ name: 'zahi-bazaar-staging', caching: { disabled: true }, origin: { scheme: 'postgres',
+            host: u.hostname, port: Number(u.port || 5432), database: decodeURIComponent(u.pathname.slice(1) || 'postgres'),
+            user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) } }));
+          EOF
+          base="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          id=$(curl -sS -H "$auth" "$base" | jq -r '.result[]? | select(.name=="zahi-bazaar-staging") | .id' | head -1)
+          if [ -n "$id" ]; then res=$(curl -sS -X PUT -H "$auth" -H 'content-type: application/json' --data @"$RUNNER_TEMP/hd.json" "$base/$id")
+          else res=$(curl -sS -X POST -H "$auth" -H 'content-type: application/json' --data @"$RUNNER_TEMP/hd.json" "$base"); fi
+          rm -f "$RUNNER_TEMP/hd.json"
+          [ "$(echo "$res" | jq -r .success)" = true ] || { echo "::error::Hyperdrive: $(echo "$res" | jq -c '.errors')"; exit 1; }
+          echo "id=$(echo "$res" | jq -r .result.id)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy the API (free workers.dev address)
+        working-directory: apps/api
+        env:
+          HYPERDRIVE_ID: ${{ steps.hd.outputs.id }}
+          WEB_URL: ${{ steps.cf.outputs.web_url }}
+        run: |
+          sed -i "s/REPLACE_WITH_STAGING_HYPERDRIVE_ID/$HYPERDRIVE_ID/" wrangler.toml
+          sed -i '/localConnectionString/d' wrangler.toml
+          npx wrangler deploy --env staging --var "CORS_ORIGINS:$WEB_URL" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS"
+          have=$(npx wrangler secret list --env staging 2>/dev/null | jq -r '.[].name' || true)
+          if ! echo "$have" | grep -qx JWT_SECRET; then openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put JWT_SECRET --env staging; fi
+          if ! echo "$have" | grep -qx DATA_ENCRYPTION_KEY; then openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' | npx wrangler secret put DATA_ENCRYPTION_KEY --env staging; fi
+
+      - name: Check the API answers
+        env:
+          API_URL: ${{ steps.cf.outputs.api_url }}
+        run: |
+          for i in $(seq 1 20); do
+            if curl -sf "$API_URL/health" && curl -sf "$API_URL/v1/cities" | jq -e '.cities | length > 0' >/dev/null; then echo; echo "API OK"; exit 0; fi
+            sleep 6
+          done
+          echo "::error::The API did not answer at $API_URL"; exit 1
+
+      - name: Build and deploy the website (free workers.dev address)
+        working-directory: apps/web
+        env:
+          NEXT_PUBLIC_API_URL: ${{ steps.cf.outputs.api_url }}
+        run: |
+          npx opennextjs-cloudflare build
+          npx wrangler deploy --env staging
+
+      - name: Check the website answers
+        env:
+          WEB_URL: ${{ steps.cf.outputs.web_url }}
+        run: |
+          for i in $(seq 1 20); do
+            ok=1
+            for path in / /admin /seller /login /store/official; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$WEB_URL$path"); echo "$path $code"; [ "$code" = 200 ] || ok=0
+            done
+            [ $ok = 1 ] && exit 0; sleep 6
+          done
+          echo "::error::The website did not answer at $WEB_URL"; exit 1
+
+      - name: Summary
+        env:
+          API_URL: ${{ steps.cf.outputs.api_url }}
+          WEB_URL: ${{ steps.cf.outputs.web_url }}
+        run: |
+          {
+            echo "## Zahi Bazaar test site"
+            echo "- Website: $WEB_URL"
+            echo "- Admin: $WEB_URL/admin"
+            echo "- API: $API_URL"
+            echo "- Demo customers: 03000000001, 03000000002"
+            echo "- Demo shop owners: 03000000011 (Kiryana), 03000000012 (Mobile), 03000000013 (Fashion), 03000000014 (Home)"
+            echo "- Demo password: the STAGING_DEMO_PASSWORD secret you set"
+            echo "- Demo app: the zahi-bazaar-demo-apk file below, Windows admin app: zahi-bazaar-admin-windows"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  demo-apk:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Sync Android Gradle setup with this Flutter version
+        run: |
+          flutter create --platforms=android --org pk.zahi --project-name zahi_bazaar "$RUNNER_TEMP/tpl"
+          cp "$RUNNER_TEMP/tpl/android/settings.gradle.kts" "$RUNNER_TEMP/tpl/android/gradle.properties" apps/mobile/android/
+          cp -r "$RUNNER_TEMP/tpl/android/gradle" apps/mobile/android/
+      - working-directory: apps/mobile
+        run: |
+          flutter pub get
+          flutter build apk --debug --dart-define=API_URL=${{ needs.deploy.outputs.api_url }}
+          cp build/app/outputs/flutter-apk/app-debug.apk build/zahi-bazaar-demo.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: zahi-bazaar-demo-apk, path: apps/mobile/build/zahi-bazaar-demo.apk }
+
+  windows-admin:
+    needs: deploy
+    uses: ./.github/workflows/windows.yml
+    with:
+      server_url: ${{ needs.deploy.outputs.web_url }}

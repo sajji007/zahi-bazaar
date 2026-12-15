@@ -21,7 +21,7 @@ class _ProductScreenState extends State<ProductScreen> {
   @override
   void initState() {
     super.initState();
-    Api.instance.call('GET', '/products/${widget.slug}').then((d) => setState(() => data = d as Map<String, dynamic>)).catchError((e) => setState(() => error = '$e'));
+    Api.instance.call('GET', '/products/${widget.slug}').then((d) => setState(() => data = d as Map<String, dynamic>)).catchError((e) => setState(() => error = friendlyError(e, ur: isUrdu(context))));
   }
 
   @override

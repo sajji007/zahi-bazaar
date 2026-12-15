@@ -1,0 +1,48 @@
+# Builds the Windows admin app (installer + portable .exe). No secrets are needed: the app holds no passwords or keys,
+# it opens the Zahi Bazaar website's Super Admin and Seller Center. The server address is asked on first start,
+# or set for the test site when the "Staging (test site)" workflow calls this one.
+name: Windows admin app
+on:
+  push:
+    paths: ['apps/desktop/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+    inputs:
+      server_url: { description: 'Website address the app opens (empty = ask on first start)', required: false, default: '' }
+  workflow_call:
+    inputs:
+      server_url: { type: string, required: false, default: '' }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run: { shell: bash, working-directory: apps/desktop }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Server address for this build
+        env: { SERVER_URL: '${{ inputs.server_url }}' }
+        run: |
+          node -e "require('fs').writeFileSync('default-server.json', JSON.stringify({ url: process.env.SERVER_URL || '' }))"
+          cat default-server.json
+      - name: Build installer and portable exe
+        run: npx electron-builder --win nsis portable --x64 --publish never
+      - name: Start the built app once and check it (self-test)
+        run: |
+          exe="dist/win-unpacked/Zahi Bazaar Admin.exe"
+          out="$RUNNER_TEMP/selftest.txt"
+          "$exe" "--self-test=$(cygpath -w "$out")" & pid=$!
+          for i in $(seq 1 40); do [ -s "$out" ] && break; sleep 1; done
+          wait $pid || true
+          cat "$out"; grep -q "SELF-TEST OK" "$out"
+      - name: Files
+        run: ls -la dist/*.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zahi-bazaar-admin-windows
+          path: |
+            apps/desktop/dist/Zahi-Bazaar-Admin-Setup-*.exe
+            apps/desktop/dist/Zahi-Bazaar-Admin-Portable-*.exe

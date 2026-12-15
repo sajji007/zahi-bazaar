@@ -1,0 +1,20 @@
+:root { --blue: #1649A5; --navy: #10254C; --orange: #E87918; --bg: #F3F5F8; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg);
+  font-family: "Segoe UI", system-ui, sans-serif; color: var(--navy); }
+.card { width: min(520px, 92vw); background: #fff; border-radius: 16px; padding: 32px; box-shadow: 0 10px 30px rgba(16, 37, 76, .12); text-align: center; }
+.card img { width: 88px; height: 88px; border-radius: 18px; }
+h1 { font-size: 22px; margin: 16px 0 6px; }
+p { margin: 6px 0; line-height: 1.5; color: #43506b; }
+.ur { direction: rtl; font-family: "Jameel Noori Nastaleeq", "Noto Nastaliq Urdu", "Segoe UI", sans-serif; font-size: 17px; }
+label { display: block; text-align: left; font-weight: 600; margin: 22px 0 6px; }
+input { width: 100%; padding: 12px 14px; border: 1.5px solid #c9d2e3; border-radius: 10px; font-size: 15px; }
+input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(22, 73, 165, .15); }
+.row { display: flex; gap: 10px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
+button { border: 0; border-radius: 10px; padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.primary { background: var(--blue); color: #fff; }
+.primary:hover { background: var(--navy); }
+.ghost { background: #e8edf6; color: var(--navy); }
+.error { color: #b42318; min-height: 22px; margin-top: 10px; }
+.hint { font-size: 13px; color: #6b7690; }
+footer { margin-top: 22px; font-size: 12px; color: #8a93a8; }

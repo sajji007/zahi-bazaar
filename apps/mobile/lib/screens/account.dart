@@ -29,7 +29,7 @@ class _AccountScreenState extends State<AccountScreen> {
       if (r['mfaRequired'] == true) { setState(() => error = 'Staff accounts use the web admin panel.'); return; }
       await Api.instance.saveSession(r as Map<String, dynamic>);
       setState(() => authed = true);
-    } catch (e) { setState(() => error = '$e'); }
+    } catch (e) { setState(() => error = friendlyError(e, ur: isUrdu(context))); }
   }
 
   @override

@@ -4,7 +4,7 @@ import { allocate, percentOf, rs } from '../src/lib/money';
 import { commissionAmount } from '../src/services/commission';
 import { canTransition, deliveryCode } from '../src/services/orders';
 import { assertNoSecrets, diffKeys } from '../src/services/config';
-import { decryptField, encryptField, hashPassword, verifyPassword, totpAt, verifyTotp, base32Encode, randomBytes, toB64Url } from '../src/lib/crypto';
+import { configurePasswordHashing, decryptField, encryptField, hashPassword, verifyPassword, totpAt, verifyTotp, base32Encode, randomBytes, toB64Url } from '../src/lib/crypto';
 import { csv } from '../src/modules/admin-control';
 import { signJwt, verifyJwt } from '../src/lib/jwt';
 
@@ -53,6 +53,18 @@ describe('security helpers', () => {
     const h = await hashPassword('Strong#Pass123');
     expect(await verifyPassword('Strong#Pass123', h)).toBe(true);
     expect(await verifyPassword('wrong', h)).toBe(false);
+  });
+  it('lets only non-production sites lower the password hashing cost, never below 10k', async () => {
+    configurePasswordHashing('staging', '20000');
+    const staging = await hashPassword('Strong#Pass123');
+    expect(staging.split('$')[1]).toBe('20000');
+    configurePasswordHashing('production', '20000');
+    expect((await hashPassword('Strong#Pass123')).split('$')[1]).toBe('100000');
+    configurePasswordHashing('staging', '500');
+    expect((await hashPassword('Strong#Pass123')).split('$')[1]).toBe('100000');
+    configurePasswordHashing('production');
+    expect(await verifyPassword('Strong#Pass123', staging)).toBe(true);   // old hashes keep working
+    expect(await verifyPassword('Strong#Pass123', staging.replace('$20000$', '$abc$'))).toBe(false);
   });
   it('encrypts fields with AES-GCM and detects tampering', async () => {
     const key = toB64Url(randomBytes(32));

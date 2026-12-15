@@ -10,7 +10,7 @@ class OrdersScreen extends StatelessWidget {
       body: FutureBuilder(
         future: Api.instance.call('GET', '/orders'),
         builder: (_, s) {
-          if (s.hasError) return Center(child: Text('${s.error}'));
+          if (s.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(friendlyError(s.error!, ur: isUrdu(context)), textAlign: TextAlign.center)));
           if (!s.hasData) return const Center(child: CircularProgressIndicator());
           final orders = (s.data as Map)['orders'] as List;
           if (orders.isEmpty) return const Center(child: Text('No orders yet'));
@@ -32,7 +32,7 @@ class OrderDetailScreen extends StatelessWidget {
       body: FutureBuilder(
         future: Api.instance.call('GET', '/orders/$id'),
         builder: (_, s) {
-          if (s.hasError) return Center(child: Text('${s.error}'));
+          if (s.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(friendlyError(s.error!, ur: isUrdu(context)), textAlign: TextAlign.center)));
           if (!s.hasData) return const Center(child: CircularProgressIndicator());
           final d = s.data as Map;
           return ListView(padding: const EdgeInsets.all(12), children: [

@@ -1,0 +1,12 @@
+{
+  // Zahi Bazaar website on Cloudflare Workers (OpenNext). Staging runs on a free *.workers.dev address.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zahi-bazaar-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "env": {
+    "staging": { "name": "zahi-bazaar-web-staging", "workers_dev": true }
+  }
+}

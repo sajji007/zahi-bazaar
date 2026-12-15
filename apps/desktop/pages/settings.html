@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <title>Zahi Bazaar Admin – Server address</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <img src="logo.png" alt="Zahi Bazaar">
+    <h1>Zahi Bazaar Admin</h1>
+    <p>Enter the address of your Zahi Bazaar website. The app opens its Super Admin and Seller Center.</p>
+    <p class="ur">اپنی زاہی بازار ویب سائٹ کا ایڈریس لکھیں۔</p>
+    <form id="f">
+      <label for="url">Website address</label>
+      <input id="url" type="url" placeholder="https://bazaar.zahi.pk" required autocomplete="off" spellcheck="false">
+      <div class="hint">Test site example: https://zahi-bazaar-web-staging.&lt;name&gt;.workers.dev</div>
+      <div class="error" id="err"></div>
+      <div class="row"><button class="primary" type="submit">Save and open</button></div>
+    </form>
+    <footer>A Product of Zahi Tech</footer>
+  </main>
+  <script src="settings.js"></script>
+</body>
+</html>

@@ -9,6 +9,7 @@
     "start": "tsx src/node-server.ts",
     "migrate": "tsx src/db/migrate-cli.ts",
     "create-super-admin": "tsx src/db/create-super-admin.ts",
+    "seed-demo": "tsx src/db/seed-demo.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -22,6 +23,7 @@
     "@types/node": "^22",
     "tsx": "^4",
     "typescript": "^5",
-    "vitest": "^3"
+    "vitest": "^3",
+    "wrangler": "4.173.1"
   }
 }

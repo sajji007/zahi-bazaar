@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "1.21.0",
     "next": "15",
     "react": "19",
     "react-dom": "19"
@@ -18,6 +19,7 @@
     "@types/node": "22",
     "@types/react": "19",
     "@types/react-dom": "19",
-    "typescript": "5"
+    "typescript": "5",
+    "wrangler": "4.173.1"
   }
 }

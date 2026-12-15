@@ -1,6 +1,7 @@
 // Application assembly. The same app runs on Cloudflare Workers (worker.ts) and Node (node-server.ts, tests).
 import { Hono } from 'hono';
 import type { AppVars, Env, Sql } from './env';
+import { configurePasswordHashing } from './lib/crypto';
 import { authenticate, cors, maintenanceGuard, onError, rateLimit, requestContext, securityHeaders } from './middleware';
 import { publicRoutes } from './modules/public';
 import { authRoutes } from './modules/auth';
@@ -12,6 +13,7 @@ import { adminControlRoutes } from './modules/admin-control';
 import { adminOpsRoutes } from './modules/admin-ops';
 
 export function createApp(deps: { env: Env; sql: () => Sql }) {
+  configurePasswordHashing(deps.env.APP_ENV, deps.env.PASSWORD_HASH_ITERATIONS);
   const app = new Hono<{ Variables: AppVars }>();
   app.use('*', async (c, next) => { c.set('env', deps.env); c.set('db', deps.sql()); await next(); });
   app.use('*', requestContext, securityHeaders, cors);

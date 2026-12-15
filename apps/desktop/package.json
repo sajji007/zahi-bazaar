@@ -1,0 +1,28 @@
+{
+  "name": "zahi-bazaar-admin",
+  "productName": "Zahi Bazaar Admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zahi Bazaar Admin for Windows: Super Admin and Seller Center on the same Zahi Bazaar backend. A Product of Zahi Tech.",
+  "author": "Zahi Tech",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "pk.zahi.bazaar.admin",
+    "productName": "Zahi Bazaar Admin",
+    "copyright": "Zahi Tech",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "pages/**", "build/icon.png", "default-server.json", "package.json"],
+    "win": { "icon": "build/icon.png", "artifactName": "Zahi-Bazaar-Admin-${version}-${arch}-${target}.${ext}" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true,
+      "shortcutName": "Zahi Bazaar Admin", "artifactName": "Zahi-Bazaar-Admin-Setup-${version}.${ext}" },
+    "portable": { "artifactName": "Zahi-Bazaar-Admin-Portable-${version}.${ext}" }
+  }
+}

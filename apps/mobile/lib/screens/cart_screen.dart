@@ -41,7 +41,7 @@ class _CartScreenState extends State<CartScreen> {
 
   Future<void> run(Future<void> Function() f) async {
     setState(() { busy = true; error = null; });
-    try { await f(); } catch (e) { error = '$e'; }
+    try { await f(); } catch (e) { error = friendlyError(e, ur: isUrdu(context)); }
     if (mounted) setState(() => busy = false);
   }
 

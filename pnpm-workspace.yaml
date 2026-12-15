@@ -1,2 +1,4 @@
 packages:
   - "apps/*"
+  # The Windows admin app has its own npm lockfile (Electron), kept out of the pnpm workspace.
+  - "!apps/desktop"

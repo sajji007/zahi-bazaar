@@ -11,3 +11,11 @@ apps/mobile/.dart_tool/
 apps/mobile/android/key.properties
 *.jks
 *.keystore
+.dev.vars
+
+# Windows admin app build output
+apps/desktop/dist/
+# OpenNext build output
+.open-next/
+# Wrangler local state and secrets
+.wrangler/

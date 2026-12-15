@@ -18,6 +18,7 @@ export interface Env {
   PUBLIC_MEDIA_BASE_URL?: string;
   MEDIA_PUBLIC?: ObjectBucket;            // R2 public product images
   MEDIA_PRIVATE?: ObjectBucket;           // R2 private documents (seller CNIC, receipts)
+  PASSWORD_HASH_ITERATIONS?: string;      // staging only (free Workers CPU limit); production always uses 100k
 }
 
 export type Sql = postgres.Sql<Record<string, unknown>>;

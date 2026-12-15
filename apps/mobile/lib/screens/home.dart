@@ -36,7 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
         items = ((await Api.instance.call('GET', '/search?q=${Uri.encodeQueryComponent(q)}'))['items'] as List);
       }
     } catch (e) {
-      error = '$e';
+      error = friendlyError(e, ur: ur);
     }
     if (mounted) setState(() => loading = false);
   }
@@ -75,7 +75,13 @@ class _HomeScreenState extends State<HomeScreen> {
             decoration: InputDecoration(hintText: ur ? 'مصنوعات تلاش کریں…' : 'Search products…', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white),
             onSubmitted: (v) { q = v; _load(); },
           ),
-          if (error != null) Padding(padding: const EdgeInsets.all(12), child: Text(error!, style: const TextStyle(color: Colors.red))),
+          if (error != null) Card(margin: const EdgeInsets.only(top: 12), child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+            const Icon(Icons.wifi_off_rounded, color: zbBlue, size: 36),
+            const SizedBox(height: 8),
+            Text(error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15)),
+            const SizedBox(height: 8),
+            FilledButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: Text(ur ? 'دوبارہ کوشش کریں' : 'Try again')),
+          ]))),
           if (home?['comingSoon'] == true)
             Card(color: zbBlue, child: Padding(padding: const EdgeInsets.all(16),
                 child: Text(ur ? 'آپ کے شہر میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to your city.', style: const TextStyle(color: Colors.white, fontSize: 16)))),
@@ -108,7 +114,7 @@ class _ProductTile extends StatelessWidget {
             ? Image.asset('assets/brand/zahi-bazaar-logo-256.png', fit: BoxFit.contain)
             : Image.network(mediaUrl(p['image_key'] as String), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported))),
         Padding(padding: const EdgeInsets.all(8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${p['title_en']}', maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text('${isUrdu(context) && p['title_ur'] != null ? p['title_ur'] : p['title_en']}', maxLines: 2, overflow: TextOverflow.ellipsis),
           Text(rs(p['price'] as num?), style: const TextStyle(color: zbOrange, fontWeight: FontWeight.bold)),
           Text('${p['store_name']}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
         ])),

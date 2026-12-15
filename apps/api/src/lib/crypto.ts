@@ -56,8 +56,16 @@ export function timingSafeEqual(a: string, b: string): boolean {
 }
 
 // ---------------------------------------------------------------- passwords
-// PBKDF2-SHA256. 100k iterations is the maximum Cloudflare Workers allows.
-const PBKDF2_ITER = 100_000;
+// PBKDF2-SHA256. 100k iterations is the maximum Cloudflare Workers allows (and the production value).
+// The test (staging) site on the free Workers plan has a 10 ms CPU limit per request, which 100k iterations
+// exceeds, so staging may set PASSWORD_HASH_ITERATIONS lower (never below 10k; ignored in production).
+// Each stored hash records its own iteration count, so verification works whatever the current setting is.
+const PBKDF2_MAX = 100_000;
+let PBKDF2_ITER = PBKDF2_MAX;
+export function configurePasswordHashing(appEnv: string, iterations?: string | number): void {
+  const n = Number(iterations);
+  PBKDF2_ITER = appEnv !== 'production' && Number.isInteger(n) && n >= 10_000 && n <= PBKDF2_MAX ? n : PBKDF2_MAX;
+}
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
@@ -67,10 +75,10 @@ export async function hashPassword(password: string): Promise<string> {
 export async function verifyPassword(password: string, stored: string | null | undefined): Promise<boolean> {
   if (!stored) return false;
   const [alg, iterS, saltS, hashS] = stored.split('$');
-  if (alg !== 'pbkdf2_sha256') return false;
+  if (alg !== 'pbkdf2_sha256' || !/^\d+$/.test(iterS ?? '') || Number(iterS) < 1000) return false;
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: fromB64Url(saltS), iterations: Number(iterS) }, key, 256);
+    { name: 'PBKDF2', hash: 'SHA-256', salt: fromB64Url(saltS), iterations: Math.min(Number(iterS), PBKDF2_MAX) }, key, 256);
   return timingSafeEqual(toB64Url(new Uint8Array(bits)), hashS);
 }
 
