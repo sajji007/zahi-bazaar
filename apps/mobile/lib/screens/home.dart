@@ -60,7 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(12), children: [
           DropdownButtonFormField<String>(
-            value: Api.instance.city,
+            initialValue: Api.instance.city,
             decoration: InputDecoration(labelText: ur ? 'اپنا شہر منتخب کریں' : 'Choose your city', filled: true, fillColor: Colors.white),
             items: [for (final c in cities) DropdownMenuItem(value: c['slug'] as String,
                 child: Text('${ur ? c['name_ur'] : c['name_en']}${c['launch_state'] == 'coming_soon' ? (ur ? ' · جلد آ رہا ہے' : ' · Coming soon') : ''}'))],

@@ -62,7 +62,7 @@ class _CartScreenState extends State<CartScreen> {
           )),
         const SizedBox(height: 8),
         if (authed && addresses.isNotEmpty)
-          DropdownButtonFormField<String>(value: addressId, decoration: const InputDecoration(labelText: 'Delivery address'),
+          DropdownButtonFormField<String>(initialValue: addressId, decoration: const InputDecoration(labelText: 'Delivery address'),
               items: [for (final a in addresses) DropdownMenuItem(value: a['id'] as String, child: Text('${a['recipient_name']} — ${a['line1']}'))],
               onChanged: (v) => setState(() { addressId = v; quote = null; }))
         else ...[
