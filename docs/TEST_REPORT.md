@@ -18,7 +18,14 @@ migrations and seeds applied.
 | Windows shop server self-test over the network address (GitHub CI, windows-latest) | 1 | 0 | 0 |
 | **Total automated** | **79** | **0** | **0** |
 
-Latest (2026-12-15, commit 86cc3cb): CI run 49482953235: `api` 63/63 API tests passed, `web-preview` 13 screenshots with product
+Latest (2026-12-15, commit ec1b516, cloud + Windows control room): CI run 49495732019: `api` 68/68 API tests passed (5 new in
+`backup.test.ts`), `web-preview` passed, `android` 8 Flutter tests passed and debug APK built. Windows run 49495731884 (app 0.3.0):
+`SELF-TEST OK`, `DEMO SELF-TEST OK ... withPictures=20`, `SHOP SELF-TEST OK ... adminLogin=200 superAdmin=true`. Also run locally:
+a backup restored into PGlite (the Windows app's own database): 713 rows, 20 photos, 0 missing, demo customer login 200.
+Not run: the workflow against a real Supabase + Cloudflare account (needs the owner's secrets), the daily backup and
+notifications on the owner's own PC.
+
+Earlier (2026-12-15, commit 86cc3cb): CI run 49482953235: `api` 63/63 API tests passed, `web-preview` 13 screenshots with product
 pictures and cart, `android` analyze (13 infos, no warnings or errors), 8 Flutter tests passed, debug APK built. Windows run 49482953352:
 `SELF-TEST OK`, `DEMO SELF-TEST OK ... products=20 withPictures=20 picture=image/jpeg`, `SHOP SELF-TEST OK ... lan=10.1.0.103 home=200
 mode=server demoInfo=404 adminLogin=200 superAdmin=true mfaNeeded=true areas=2 register=201`. Not run: the app on a real phone,
