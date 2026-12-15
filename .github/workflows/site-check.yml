@@ -1,0 +1,53 @@
+# Real-browser check of the live test site (bazaar.zahi.pk): pages, cities, wrong password message,
+# create account, log in. One throwaway customer is made for the run and removed afterwards.
+name: Site check (real browser)
+on:
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: Website address to check
+        default: https://bazaar.zahi.pk
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Database address (for removing the throwaway account)
+        if: env.DATABASE_URL == ''
+        env:
+          DB_URL: ${{ vars.STAGING_DB_URL }}
+          DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+        run: |
+          [ -n "$DB_URL" ] || DB_URL=$(grep -v '^#' deploy/staging-db.txt 2>/dev/null | head -1 | tr -d '[:space:]')
+          export DB_URL
+          [ -n "$DB_URL" ] && [ -n "$DB_PASSWORD" ] || exit 0
+          url=$(node -e '
+            const u = new URL(process.env.DB_URL.replace(/\[YOUR-[A-Z-]*PASSWORD\]/, "x"));
+            u.password = encodeURIComponent(process.env.DB_PASSWORD);
+            process.stdout.write(u.toString());')
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+      - name: Browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm i -s playwright@1 postgres@3
+          npx playwright install --with-deps chromium
+      - name: Throwaway account for this run
+        run: |
+          echo "E2E_PHONE=0399$(shuf -i 1000000-9999999 -n1)" >> "$GITHUB_ENV"
+          pw=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)Aa1
+          echo "::add-mask::$pw"; echo "E2E_PASSWORD=$pw" >> "$GITHUB_ENV"
+      - name: Check the site like a person would
+        env:
+          SITE_URL: ${{ inputs.site_url }}
+        run: cp scripts/e2e/*.mjs "$RUNNER_TEMP/pw/" && node "$RUNNER_TEMP/pw/site-check.mjs"
+      - name: Remove the throwaway account
+        if: always() && env.DATABASE_URL != ''
+        run: node "$RUNNER_TEMP/pw/cleanup.mjs"
