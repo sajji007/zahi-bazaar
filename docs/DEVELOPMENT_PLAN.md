@@ -6,7 +6,7 @@ settlements, returns/refunds, official store, universal admin control (settings,
 media upload, backups, website portals, Android customer app source, branding assets. 59 automated tests passing.
 
 ## Phase 2 — Before the Khairpur Tamewali pilot (needs owner)
-1. Approve GitHub private repo; let CI build the Android APK and run tests.
+1. ~~GitHub private repo and CI~~ — done 2026-12-15; CI builds the APK and runs all tests. Next: try the APK on a phone.
 2. Approve and create Supabase (Pro recommended), Cloudflare Worker, Hyperdrive, R2 buckets; deploy to a staging subdomain first.
 3. Create the first Super Admin; enrol MFA; set support phone/email/WhatsApp in Settings Center.
 4. Browser click-through testing of storefront, Seller Center, admin and rider page on phone and desktop; fix issues.

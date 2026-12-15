@@ -1,6 +1,6 @@
 # Test Report
 
-Run date: 2026-12-14, development sandbox, Postgres 16 (local), Node 22. Each test file uses its own fresh database with all
+Run date: 2026-12-14 (sandbox) and 2026-12-15 (GitHub Actions CI), development sandbox, Postgres 16 (local), Node 22. Each test file uses its own fresh database with all
 migrations and seeds applied.
 
 ## Summary
@@ -10,7 +10,11 @@ migrations and seeds applied.
 | API orders/finance (`test/orders.test.ts`) | 20 | 0 | 0 |
 | API admin control (`test/control.test.ts`) | 22 | 0 | 0 |
 | API media (`test/media.test.ts`) | 4 | 0 | 0 |
-| **Total automated** | **59** | **0** | **0** |
+| Flutter app (`apps/mobile/test`, on GitHub CI) | 2 | 0 | 0 |
+| **Total automated** | **61** | **0** | **0** |
+
+GitHub Actions CI (run 49461186693, commit 21c6d5d): job `api` (install, API typecheck, 59 API tests against Postgres 16, web
+typecheck, web build) **passed**; job `android` (flutter analyze, flutter test, debug APK build, APK inspection) **passed**.
 
 Command: `cd apps/api && npx vitest run` → `Test Files 4 passed (4) · Tests 59 passed (59)`.
 Type checks: `apps/api` and `apps/web` `tsc --noEmit` pass. `apps/web` `next build` succeeds.
@@ -54,7 +58,7 @@ reported as 503, not faked.
 | Item | Reason |
 |---|---|
 | Browser click-through of website, Seller Center and admin | No browser could run in the sandbox (download blocked). Pages build and serve, but UI flows are not clicked through. |
-| Android build, `flutter test`, icon check in a real APK | No Flutter/Android SDK. CI workflow is ready for after GitHub push. |
+| Android app on a real phone/emulator, release build | CI builds and inspects the debug APK only; no device run, no signed release yet. The APK could not be downloaded into the sandbox (artifact storage host blocked); it is available on the GitHub Actions run page. |
 | Store pickup end-to-end, courier booking, coupons/flash sales at checkout, reviews, support tickets, notifications, search ranking | Code exists for most; no dedicated automated test yet. |
 | Real OTP/SMS, FCM push, R2 upload, Supabase/Hyperdrive, Cloudflare deploy | Need owner credentials and approval. |
 | Load/performance and penetration testing | Not done. |

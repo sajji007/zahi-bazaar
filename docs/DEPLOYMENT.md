@@ -1,6 +1,6 @@
 # Deployment
 
-**Status: not deployed.** Every step below needs the owner's account and approval. Nothing here has been run against real services.
+**Status: not deployed** (code is in the private GitHub repo). Every step below needs the owner's account and approval. Nothing here has been run against real services.
 
 ## Local development (works today)
 ```
@@ -14,7 +14,7 @@ cd apps/api && npx vitest run                 # 59 tests
 ```
 
 ## Production plan (after approval)
-1. **GitHub:** private repo under the owner's account; CI (`.github/workflows/ci.yml`) runs API tests, web build and Android debug build.
+1. **GitHub:** done — private repo `sajji007/zahi-bazaar` (2026-12-15); CI (`.github/workflows/ci.yml`) runs API tests, web build and Android debug build.
 2. **Supabase:** create project in a nearby region; run migrations and seeds (`pnpm --filter ./apps/api migrate`); create the first Super Admin with
    `ADMIN_EMAIL=... ADMIN_NAME=... ADMIN_PASSWORD=... pnpm --filter ./apps/api create-super-admin` (refuses if one exists), then sign in and enrol MFA. Keep the service-role key out of all clients.
 3. **Cloudflare:**

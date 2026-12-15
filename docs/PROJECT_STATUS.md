@@ -1,8 +1,8 @@
 # Zahi Bazaar — Project Status
 
 Zahi Bazaar (زاہی بازار) · A Product of Zahi Tech · bazaar.zahi.pk · package `pk.zahi.bazaar`
-Last updated: 2026-12-14. Everything below runs in the development sandbox only. **Nothing is deployed, nothing is pushed to
-GitHub, and no paid service has been activated.**
+Last updated: 2026-12-15. Code is in the owner's **private** GitHub repo `sajji007/zahi-bazaar` (pushed with his approval) and
+GitHub Actions CI passes. **Nothing is deployed and no paid service has been activated.**
 
 Legend: **Done** = built and covered by automated tests that were actually run. **Built, unverified** = code written but
 not executed end-to-end here (reason given). **Pending** = not built yet, or waiting on the owner.
@@ -27,7 +27,7 @@ not executed end-to-end here (reason given). **Pending** = not built yet, or wai
 | Area | Status | Why unverified |
 |---|---|---|
 | Website (Next.js 15) | Customer storefront (city picker, coming-soon, homepage sections, search, product, store, cart, COD checkout, orders with codes, Urdu/English RTL), Seller Center, Super Admin and City Manager portal (dashboard, settings, features, config/homepage builder, official store editor, roles, audit, trash, sellers, products, orders, finance, cities, backups), rider PWA page, legal pages, robots/sitemap | `tsc` clean and `next build` succeeds (31 routes). Pages returned HTTP 200 from a local server and the API answered the web origin, but **no click-through test in a real browser** was possible here (no browser available). |
-| Android app (Flutter) | Customer app source: city picker, search grid, product with delivery options, local cart, COD checkout with idempotency key, login/register, orders with confirmation code, Urdu/English; launcher icons, splash, signing config, deep link, cleartext traffic off | **No Flutter or Android SDK in the sandbox, so the app has not been compiled and the icons have not been checked inside a real build.** A GitHub Actions workflow (`.github/workflows/ci.yml`) will build a debug APK once the code is pushed (needs owner approval). |
+| Android app (Flutter) | Customer app: city picker, search grid, product with delivery options, local cart, COD checkout with idempotency key, login/register, orders with confirmation code, Urdu/English; launcher icons, splash, signing config, deep link, cleartext traffic off | **Compiles on GitHub CI** (Flutter stable 3.50.3): analyzer clean of errors, 2 Flutter tests pass, debug APK builds. Inside the APK: package `pk.zahi.bazaar`, label "Zahi Bazaar", adaptive launcher icon + round icon + all density icons and splash images present. **Not yet run on a phone or emulator**, and no release (signed) build yet. |
 | Cloudflare Worker entry | `wrangler.toml` and `src/worker.ts` exist | Not deployed (needs account and approval). |
 
 ## Notes against the admin-control request

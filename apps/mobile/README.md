@@ -3,8 +3,8 @@
 Package `pk.zahi.bazaar`. Customer app: city choice, search, product page with delivery options, local cart,
 COD checkout with an idempotency key, login/register, orders with delivery confirmation codes, Urdu/English.
 
-Build (needs Flutter 3.24+ and Android SDK; not available in the development sandbox, so this source has
-**not been compiled yet**):
+Build (Flutter stable 3.50+, Android SDK, JDK 17). GitHub Actions builds a debug APK on every push (download it from the
+run's Artifacts). Gradle 9.5 / AGP 9.3.1 settings match `flutter create` for that Flutter version:
 
 ```
 flutter pub get

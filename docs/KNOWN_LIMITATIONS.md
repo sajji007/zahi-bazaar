@@ -1,7 +1,7 @@
 # Known Limitations
 
-- **Not deployed.** Runs only locally. Cloudflare, Supabase, R2 and the domain need owner credentials and approval.
-- **Android app not compiled.** Source and resources are complete for the customer flow, but no SDK was available. Seller and
+- **Not deployed.** Code is in the private GitHub repo only. Runs only locally. Cloudflare, Supabase, R2 and the domain need owner credentials and approval.
+- **Android app** builds on GitHub CI (debug APK) but has not been run on a phone yet; release signing needs the owner's keystore. Seller and
   rider use the website (rider page is a mobile web page, not a separate native app).
 - **UI not browser-tested.** Website builds and serves; click-through testing still to do.
 - **OTP/SMS:** provider is configurable; only a development console provider exists. Real OTP must not be simulated in
