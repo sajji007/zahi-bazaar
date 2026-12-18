@@ -1,12 +1,14 @@
 'use client';
 import { useState } from 'react';
-import { api, API_URL } from '@/lib/api';
+import { api, API_URL, freshToken } from '@/lib/api';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { askReason } from '@/components/admin';
 import { MapLink } from '@/components/location';
 
 type S = { id: string; business_name: string; status: string; city_id: string; owner_name?: string; contact_phone?: string; created_at: string };
-type D = { seller: Record<string, any>; documents: { id: string; doc_type: string; status: string; storage_key: string }[] };
+type D = { seller: Record<string, any>; documents: { id: string; doc_type: string; status: string; storage_key: string; created_at: string }[];
+  requirements: { doc_type: string; label_en: string; is_required: boolean }[] };
+const STATUS: Record<string, string> = { pending_verification: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected', suspended: 'Suspended', temporarily_closed: 'Closed for now' };
 
 export default function Sellers() {
   const [status, setStatus] = useState('pending_verification');
@@ -19,17 +21,18 @@ export default function Sellers() {
     act.run(() => api(`/admin/sellers/${id}/decision`, { method: 'POST', body: { action, reason } }), `Seller ${action}d`).then(() => { reload(); detail.reload(); });
   };
   const viewDoc = async (key: string) => {
-    const r = await fetch(`${API_URL}/v1/media/private?key=${encodeURIComponent(key)}`, { headers: { authorization: `Bearer ${sessionStorage.getItem('zb_access')}` } });
+    const token = await freshToken().catch(() => sessionStorage.getItem('zb_access'));
+    const r = await fetch(`${API_URL}/v1/media/private?key=${encodeURIComponent(key)}`, { headers: { authorization: `Bearer ${token}` } });
     if (!r.ok) { alert('Could not open document'); return; }
     window.open(URL.createObjectURL(await r.blob()), '_blank', 'noopener');
   };
   return (
     <div className="stack">
       <h1 style={{ margin: 0 }}>Sellers</h1>
-      <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 260 }}>{['pending_verification', 'approved', 'rejected', 'suspended', 'temporarily_closed'].map((s) => <option key={s}>{s}</option>)}</select>
+      <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 260 }}>{['pending_verification', 'approved', 'rejected', 'suspended', 'temporarily_closed'].map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}</select>
       <Msg error={error ?? act.error} ok={act.ok} />
       <table><thead><tr><th>Business</th><th>Status</th><th></th></tr></thead><tbody>
-        {data?.sellers.map((s) => <tr key={s.id}><td>{s.business_name}<div className="muted">{s.owner_name} · {s.contact_phone}</div></td><td><span className="badge">{s.status}</span></td>
+        {data?.sellers.map((s) => <tr key={s.id}><td>{s.business_name}<div className="muted">{s.owner_name} · {s.contact_phone}</div></td><td><span className="badge">{STATUS[s.status] ?? s.status}</span></td>
           <td><button className="btn ghost" onClick={() => setOpen(s.id)}>Open</button></td></tr>)}
       </tbody></table>
       {open && detail.data && (
@@ -38,10 +41,26 @@ export default function Sellers() {
           <div className="muted">{detail.data.seller.shop_address}</div>
           <MapLink p={detail.data.seller} label="Shop on map" />
           <b>Documents</b>
-          {detail.data.documents.map((d) => <div key={d.id} className="row">{d.doc_type} <span className="badge gray">{d.status}</span>
-            <button className="btn ghost" onClick={() => viewDoc(d.storage_key)}>View</button>
-            {d.status !== 'accepted' && <button className="btn ghost" onClick={() => act.run(() => api(`/admin/sellers/${open}/documents/${d.id}`, { method: 'POST', body: { accept: true } }), 'Accepted').then(detail.reload)}>Accept</button>}
-            {d.status !== 'rejected' && <button className="btn ghost" onClick={() => { if (confirm('Reject this document?')) act.run(() => api(`/admin/sellers/${open}/documents/${d.id}`, { method: 'POST', body: { accept: false } }), 'Rejected').then(detail.reload); }}>Reject</button>}</div>)}
+          {(() => {
+            const docs = detail.data.documents; const reqs = detail.data.requirements ?? [];
+            const latest = (t: string) => docs.find((d) => d.doc_type === t);
+            const missing = reqs.filter((r) => r.is_required && latest(r.doc_type)?.status !== 'accepted');
+            return <>
+              {missing.length > 0
+                ? <div className="alert info">Before approving, accept: {missing.map((m) => `${m.label_en}${latest(m.doc_type) ? '' : ' (not uploaded yet)'}`).join(', ')}.</div>
+                : <div className="alert ok">All required documents are accepted. You can approve this shop.</div>}
+              {reqs.map((r) => { const d = latest(r.doc_type); return (
+                <div key={r.doc_type} className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <b style={{ minWidth: 120 }}>{r.label_en}</b>{!r.is_required && <span className="muted">(optional)</span>}
+                  {!d ? <span className="badge gray">not uploaded</span> : <>
+                    <span className={`badge ${d.status === 'accepted' ? 'green' : d.status === 'rejected' ? 'red' : 'orange'}`}>{d.status === 'submitted' ? 'waiting for review' : d.status}</span>
+                    <button className="btn ghost" onClick={() => viewDoc(d.storage_key)}>View</button>
+                    {d.status !== 'accepted' && <button className="btn ghost" onClick={() => act.run(() => api(`/admin/sellers/${open}/documents/${d.id}`, { method: 'POST', body: { accept: true } }), 'Accepted').then(detail.reload)}>Accept</button>}
+                    {d.status !== 'rejected' && <button className="btn ghost" onClick={() => { if (confirm('Reject this document? The seller will be asked to upload it again.')) act.run(() => api(`/admin/sellers/${open}/documents/${d.id}`, { method: 'POST', body: { accept: false } }), 'Rejected').then(detail.reload); }}>Reject</button>}
+                  </>}
+                </div>); })}
+            </>;
+          })()}
           <div className="row">{['approve', 'reject', 'suspend', 'reinstate', 'close_temporarily'].map((a) => <button key={a} className={a === 'approve' ? 'btn' : 'btn ghost'} onClick={() => decide(open, a)}>{a.replace('_', ' ')}</button>)}</div>
         </div>
       )}

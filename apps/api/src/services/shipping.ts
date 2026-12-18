@@ -147,7 +147,9 @@ export function deliverableSql(db: Db, dest: Destination, flags: Record<string, 
                AND (r.origin_city_id IS NULL OR r.origin_city_id = s.city_id)
                AND (r.dest_city_id IS NULL OR r.dest_city_id = ${dest.cityId})))`
     : db`false`;
-  const base = db`p.status = 'published' AND s.status = 'approved' AND NOT s.new_orders_restricted AND oc.launch_state NOT IN ('paused','coming_soon')`;
+  // A category switched off for the customer's city (Admin → Cities → Categories) is not offered there.
+  const base = db`p.status = 'published' AND s.status = 'approved' AND NOT s.new_orders_restricted AND oc.launch_state NOT IN ('paused','coming_soon')
+    AND NOT EXISTS (SELECT 1 FROM city_categories cc WHERE cc.city_id = ${dest.cityId} AND cc.category_id = p.category_id AND NOT cc.enabled)`;
   if (mode === 'local') return db`(${base} AND ${local})`;
   if (mode === 'nationwide') return db`(${base} AND s.city_id <> ${dest.cityId} AND ${nationwide})`;
   return db`(${base} AND (${local} OR ${nationwide}))`;

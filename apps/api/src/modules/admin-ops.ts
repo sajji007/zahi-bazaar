@@ -55,7 +55,60 @@ const CITY_COLS: Record<string, string> = { nameEn: 'name_en', nameUr: 'name_ur'
 adminOpsRoutes.get('/cities', async (c) => {
   requireUser(c.get('principal'));
   const cities = scopeList(c, 'city.manage');
-  return c.json({ cities: await c.get('db')`SELECT * FROM cities WHERE (${cities}::uuid[] IS NULL OR id = ANY(${cities}::uuid[])) ORDER BY sort_order` });
+  return c.json({ cities: await c.get('db')`SELECT ci.*, d.name_en AS district_name, pr.name_en AS province_name,
+      (SELECT count(*)::int FROM sellers s WHERE s.city_id = ci.id AND s.status = 'approved') AS approved_sellers,
+      (SELECT count(*)::int FROM areas a WHERE a.city_id = ci.id AND a.deleted_at IS NULL) AS area_count
+      FROM cities ci JOIN districts d ON d.id = ci.district_id JOIN provinces pr ON pr.id = d.province_id
+     WHERE (${cities}::uuid[] IS NULL OR ci.id = ANY(${cities}::uuid[]))
+     ORDER BY ci.is_visible DESC, ci.sort_order, pr.name_en, ci.name_en` });
+});
+adminOpsRoutes.get('/provinces', async (c) => {
+  requireUser(c.get('principal'));
+  const db = c.get('db');
+  return c.json({ provinces: await db`SELECT id, name_en, name_ur FROM provinces ORDER BY name_en`,
+    districts: await db`SELECT id, province_id, name_en FROM districts ORDER BY name_en` });
+});
+
+/** Which categories a city offers. A category with no row is on. */
+adminOpsRoutes.get('/cities/:id/categories', async (c) => {
+  const id = param(c, 'id');
+  requirePerm(c.get('principal'), 'city.manage', id);
+  return c.json({ categories: await c.get('db')`SELECT ca.id, ca.slug, ca.name_en, ca.name_ur, ca.parent_id, coalesce(cc.enabled, true) AS enabled
+      FROM categories ca LEFT JOIN city_categories cc ON cc.category_id = ca.id AND cc.city_id = ${id}
+     WHERE ca.deleted_at IS NULL AND ca.is_active AND NOT ca.is_prohibited ORDER BY ca.sort_order, ca.name_en` });
+});
+adminOpsRoutes.put('/cities/:id/categories/:categoryId', async (c) => {
+  const id = param(c, 'id'); const categoryId = param(c, 'categoryId');
+  const p = requirePerm(c.get('principal'), 'city.manage', id);
+  const b = await body(c, z.object({ enabled: z.boolean() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [ok] = await tx`SELECT 1 FROM categories WHERE id = ${categoryId} AND deleted_at IS NULL`;
+    if (!ok) fail('not_found', 'Category not found');
+    await tx`INSERT INTO city_categories (city_id, category_id, enabled) VALUES (${id}, ${categoryId}, ${b.enabled})
+             ON CONFLICT (city_id, category_id) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()`;
+    await audit(tx, p, 'city.category_switched', 'city', id, { after: { categoryId, enabled: b.enabled }, cityId: id });
+    await bumpRevision(tx);
+    return { cityId: id, categoryId, enabled: b.enabled };
+  }));
+});
+adminOpsRoutes.get('/cities/:id/areas', async (c) => {
+  const id = param(c, 'id');
+  requirePerm(c.get('principal'), 'city.manage', id);
+  return c.json({ areas: await c.get('db')`SELECT id, kind, name_en, name_ur, postal_code, is_serviceable FROM areas
+                                             WHERE city_id = ${id} AND deleted_at IS NULL ORDER BY name_en` });
+});
+adminOpsRoutes.patch('/cities/:id/areas/:areaId', async (c) => {
+  const id = param(c, 'id'); const areaId = param(c, 'areaId');
+  const p = requirePerm(c.get('principal'), 'geo.manage', id);
+  const b = await body(c, z.object({ isServiceable: z.boolean().optional(), nameEn: z.string().min(2).max(80).optional(), nameUr: z.string().max(80).optional() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [r] = await tx`UPDATE areas SET is_serviceable = coalesce(${b.isServiceable ?? null}, is_serviceable),
+        name_en = coalesce(${b.nameEn ?? null}, name_en), name_ur = coalesce(${b.nameUr ?? null}, name_ur)
+      WHERE id = ${areaId} AND city_id = ${id} AND deleted_at IS NULL RETURNING *`;
+    if (!r) fail('not_found', 'Area not found');
+    await audit(tx, p, 'area.updated', 'area', areaId, { after: r, cityId: id });
+    return r;
+  }));
 });
 adminOpsRoutes.post('/cities', async (c) => {
   const p = requirePerm(c.get('principal'), 'geo.manage');
@@ -87,7 +140,7 @@ adminOpsRoutes.post('/cities/:id/areas', async (c) => {
   const cityId = param(c, 'id');
   const p = requirePerm(c.get('principal'), 'geo.manage', cityId);
   const b = await body(c, z.object({ nameEn: z.string().min(2).max(80), nameUr: z.string().max(80).optional(),
-    kind: z.enum(['area', 'village', 'colony', 'market', 'mohalla']).default('area'), postalCode: z.string().max(10).optional() }));
+    kind: z.enum(['area', 'village', 'mohalla', 'market', 'other']).default('area'), postalCode: z.string().max(10).optional() }));
   return c.json(await inTx(c, async (tx) => {
     const [r] = await tx`INSERT INTO areas (city_id, kind, name_en, name_ur, postal_code) VALUES (${cityId}, ${b.kind}, ${b.nameEn}, ${b.nameUr ?? null}, ${b.postalCode ?? null}) RETURNING *`;
     await audit(tx, p, 'area.created', 'area', r.id as string, { after: r, cityId });
@@ -130,8 +183,9 @@ adminOpsRoutes.get('/sellers/:id', async (c) => {
   if (!s) fail('not_found', 'Seller not found');
   const p = requirePerm(c.get('principal'), 'sellers.view', s.city_id as string);
   const docs = can(p, 'documents.view', s.city_id as string)
-    ? await db`SELECT id, doc_type, status, created_at, reviewed_at FROM seller_documents WHERE seller_id = ${id}` : [];
-  return c.json({ seller: s, documents: docs, balances: can(p, 'finance.view') ? await fin.sellerBalances(db, id) : null,
+    ? await db`SELECT id, doc_type, status, storage_key, created_at, reviewed_at FROM seller_documents WHERE seller_id = ${id} ORDER BY created_at DESC` : [];
+  const requirements = await db`SELECT doc_type, label_en, label_ur, is_required FROM verification_requirements ORDER BY is_required DESC, doc_type`;
+  return c.json({ seller: s, documents: docs, requirements, balances: can(p, 'finance.view') ? await fin.sellerBalances(db, id) : null,
     commission: can(p, 'finance.view', s.city_id as string) ? await fin.commissionStatus(db, id) : null });
 });
 adminOpsRoutes.post('/sellers/:id/decision', async (c) => {
@@ -148,10 +202,10 @@ adminOpsRoutes.post('/sellers/:id/decision', async (c) => {
       suspend: ['approved', 'temporarily_closed'], reinstate: ['suspended', 'temporarily_closed'], close_temporarily: ['approved'] };
     if (!allowed[b.action].includes(s.status as string)) fail('invalid_transition', `A ${s.status} seller cannot be moved to ${to}`);
     if (b.action === 'approve') {
-      const [missing] = await tx`SELECT count(*)::int AS n FROM verification_requirements vr
+      const missing = await tx`SELECT vr.label_en FROM verification_requirements vr
          WHERE vr.is_required
            AND NOT EXISTS (SELECT 1 FROM seller_documents d WHERE d.seller_id = ${id} AND d.doc_type = vr.doc_type AND d.status = 'accepted')`;
-      if ((missing?.n as number) > 0) fail('conflict', 'Required documents are not accepted yet');
+      if (missing.length) fail('conflict', `Accept these documents first: ${missing.map((m) => m.label_en).join(', ')}`);
     }
     await tx`UPDATE sellers SET status = ${to}, rejection_reason = ${b.action === 'reject' ? b.reason! : null},
               approved_at = CASE WHEN ${to} = 'approved' AND approved_at IS NULL THEN now() ELSE approved_at END,

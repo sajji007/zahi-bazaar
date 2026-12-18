@@ -154,6 +154,16 @@ sellerRoutes.put('/seller/:sellerId/coverage', async (c) => {
   return c.json({ ok: true, entries: b.entries.length });
 });
 
+/** The seller's verification checklist: which documents are needed, and the latest upload of each with its review status. */
+sellerRoutes.get('/seller/:sellerId/documents', async (c) => {
+  const { sellerId } = await gate(c, OWNER, 'sellers.view');
+  const db = c.get('db');
+  const requirements = await db`SELECT doc_type, label_en, label_ur, is_required FROM verification_requirements ORDER BY is_required DESC, doc_type`;
+  const documents = await db`SELECT DISTINCT ON (doc_type) id, doc_type, status, created_at, reviewed_at FROM seller_documents
+                              WHERE seller_id = ${sellerId} ORDER BY doc_type, created_at DESC`;
+  return c.json({ requirements, documents });
+});
+
 sellerRoutes.post('/seller/:sellerId/documents', async (c) => {
   const { p, sellerId } = await gate(c, OWNER);
   const b = await body(c, z.object({ docType: z.enum(['cnic_front', 'cnic_back', 'shop_photo', 'ntn', 'other']), storageKey: z.string().min(5).max(300) }));
@@ -215,15 +225,18 @@ const productSchema = z.object({
   variants: z.array(variantSchema).min(1).max(100),
 });
 
-async function checkCategory(db: Db, categoryId: string) {
+async function checkCategory(db: Db, categoryId: string, sellerId: string) {
   const [cat] = await db`SELECT is_prohibited, is_active, returns_allowed FROM categories WHERE id = ${categoryId}`;
   if (!cat || !cat.is_active) fail('validation_failed', 'Category not found');
   if (cat.is_prohibited) fail('validation_failed', 'Products in this category cannot be listed on Zahi Bazaar');
+  const [off] = await db`SELECT 1 FROM city_categories cc JOIN sellers s ON s.city_id = cc.city_id
+                          WHERE s.id = ${sellerId} AND cc.category_id = ${categoryId} AND NOT cc.enabled`;
+  if (off) fail('validation_failed', 'This category is not open in your city yet');
   return cat;
 }
 
 async function createProduct(tx: Db, p: Principal, sellerId: string, b: z.infer<typeof productSchema>) {
-  const cat = await checkCategory(tx, b.categoryId);
+  const cat = await checkCategory(tx, b.categoryId, sellerId);
   const [store] = await tx`SELECT id FROM stores WHERE seller_id = ${sellerId}`;
   const slugBase = toSlug(b.titleEn);
   const [prod] = await tx`INSERT INTO products (seller_id, store_id, category_id, brand_id, slug, title_en, title_ur, description_en, description_ur,
@@ -279,7 +292,7 @@ sellerRoutes.patch('/seller/:sellerId/products/:productId', async (c) => {
   await inTx(c, async (tx) => {
     const [cur] = await tx`SELECT status FROM products WHERE id = ${productId} AND seller_id = ${sellerId} FOR UPDATE`;
     if (!cur) fail('not_found', 'Product not found');
-    if (b.categoryId) await checkCategory(tx, b.categoryId);
+    if (b.categoryId) await checkCategory(tx, b.categoryId, sellerId);
     // content edits to a live listing send it back to review; price/stock edits are on variants and stay live
     const back = cur.status === 'published' || cur.status === 'rejected' ? 'pending_review' : cur.status;
     await tx`UPDATE products SET category_id = coalesce(${b.categoryId ?? null}, category_id), title_en = coalesce(${b.titleEn ?? null}, title_en),

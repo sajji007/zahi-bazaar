@@ -88,6 +88,8 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
       if (!v) fail('not_found', 'A product in your cart is no longer available');
       const available = (v.on_hand as number) - (v.reserved as number);
       if (available < it.qty) throw new AppError('out_of_stock', `Only ${Math.max(0, available)} left of ${v.title_en}`, { variantId: it.variantId, available });
+      const [catOff] = await db`SELECT 1 FROM city_categories WHERE city_id = ${dest.cityId} AND category_id = ${v.category_id as string} AND NOT enabled`;
+      if (catOff) throw new AppError('not_deliverable', `${v.title_en} is not offered in this city`, { variantId: it.variantId, available: [] });
       const opts = await deliveryOptions(db, it.variantId, { cityId: dest.cityId, areaId: dest.areaId });
       const option = opts.find((o) => o.method === it.method);
       if (!option) throw new AppError('not_deliverable', `${v.title_en} cannot be delivered to this address by the chosen method`,

@@ -32,8 +32,11 @@ function Header() {
     const on = () => setAuthed(isLoggedIn());
     window.addEventListener('zb-auth', on); window.addEventListener('zb-cart', readCart); window.addEventListener('storage', readCart);
     api<{ cities: City[] }>('/cities').then((r) => setCities(r.cities)).catch(() => {});
-    api<{ categories: Cat[] }>('/categories').then((r) => setCats(r.categories.filter((c) => !c.parent_id))).catch(() => {});
-    return () => { window.removeEventListener('zb-auth', on); window.removeEventListener('zb-cart', readCart); window.removeEventListener('storage', readCart); };
+    // categories follow the chosen city (a city can switch categories off in Admin → Cities)
+    const loadCats = () => api<{ categories: Cat[] }>('/categories').then((r) => setCats(r.categories.filter((c) => !c.parent_id))).catch(() => {});
+    loadCats();
+    window.addEventListener('zb-city', loadCats);
+    return () => { window.removeEventListener('zb-auth', on); window.removeEventListener('zb-cart', readCart); window.removeEventListener('storage', readCart); window.removeEventListener('zb-city', loadCats); };
   }, []);
   const ur = locale === 'ur';
   return (

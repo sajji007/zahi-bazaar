@@ -6,6 +6,7 @@ import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
 
+const STATUS_LABEL: Record<string, string> = { pending_verification: 'Waiting for approval', rejected: 'Not approved', suspended: 'Suspended', temporarily_closed: 'Closed for now', draft: 'Draft' };
 const TAB_LABEL: Record<string, string> = { dashboard: 'Dashboard', products: 'Products', orders: 'Orders', documents: 'Documents' };
 const DASH_LABEL: Record<string, string> = {
   new_orders: 'New orders', in_progress: 'In progress', delivered_30d: 'Delivered (30 days)', sales_30d: 'Sales (30 days)',
@@ -19,25 +20,71 @@ const NEXT: Record<string, string[]> = {
 };
 
 function Register({ onDone }: { onDone: () => void }) {
-  const cities = useApi<{ cities: { id: string; name_en: string; seller_registration_open?: boolean; launch_state: string }[] }>('/cities');
+  const cities = useApi<{ cities: { id: string; name_en: string; name_ur: string | null; seller_registration: boolean; launch_state: string }[] }>('/cities');
   const [f, setF] = useState({ businessName: '', ownerName: '', contactPhone: '', cityId: '', shopAddress: '', storeName: '' });
   const [loc, setLoc] = useState<Point | null>(null);
   const act = useAction();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const open = cities.data?.cities.filter((c) => c.seller_registration) ?? [];
   return (
-    <form className="card stack" style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault(); act.run(() => api('/seller/register', { method: 'POST', body: { ...f, ...(loc ?? {}) } }), 'Application received').then((r) => r && onDone()); }}>
+    <form className="card stack" style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault(); act.run(() => api('/seller/register', { method: 'POST', body: { ...f, storeName: f.storeName || f.businessName, ...(loc ?? {}) } }), 'Shop details saved. Now upload your documents.').then((r) => r && onDone()); }}>
       <h2 style={{ marginTop: 0 }}>Become a Zahi Bazaar seller</h2>
-      <label>Business name</label><input value={f.businessName} onChange={set('businessName')} required />
-      <label>Owner name</label><input value={f.ownerName} onChange={set('ownerName')} required />
-      <label>Contact mobile</label><input value={f.contactPhone} onChange={set('contactPhone')} inputMode="tel" required />
-      <label>City</label><select value={f.cityId} onChange={set('cityId')} required><option value="">—</option>{cities.data?.cities.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select>
-      <label>Shop address</label><input value={f.shopAddress} onChange={set('shopAddress')} required />
+      <ol className="muted" style={{ margin: 0, paddingInlineStart: 18 }}>
+        <li><b>Shop details</b> (this form)</li>
+        <li>Upload your <b>CNIC front and back</b> and a <b>shop photo</b> (next screen)</li>
+        <li>Zahi Bazaar checks them and approves your shop. Then you add your products.</li>
+      </ol>
+      <label>Shop / business name</label><input value={f.businessName} onChange={set('businessName')} required />
+      <label>Owner name (as on CNIC)</label><input value={f.ownerName} onChange={set('ownerName')} required />
+      <label>Contact mobile</label><input value={f.contactPhone} onChange={set('contactPhone')} inputMode="tel" placeholder="03001234567" required />
+      <label>City</label><select value={f.cityId} onChange={set('cityId')} required><option value="">—</option>{open.map((c) => <option key={c.id} value={c.id}>{c.name_en}{c.name_ur ? ` · ${c.name_ur}` : ''}</option>)}</select>
+      {cities.data && !open.length && <div className="alert info">Seller sign-up is not open in any city yet.</div>}
+      <label>Shop address</label><input value={f.shopAddress} onChange={set('shopAddress')} placeholder="Bazaar, street, landmark" required />
       <label>Shop location on the map (optional, best done standing at the shop)</label>
       <LocationPicker value={loc} onChange={setLoc} />
-      <label>Store name (shown to customers)</label><input value={f.storeName} onChange={set('storeName')} required />
-      <button className="btn" disabled={act.busy}>Submit application</button>
+      <label>Store name shown to customers (leave empty to use the shop name)</label><input value={f.storeName} onChange={set('storeName')} />
+      <button className="btn" disabled={act.busy}>Next: upload documents</button>
       <Msg error={act.error} ok={act.ok} />
     </form>
+  );
+}
+
+type DocState = { requirements: { doc_type: string; label_en: string; label_ur: string | null; is_required: boolean }[];
+  documents: { id: string; doc_type: string; status: string; created_at: string }[] };
+const DOC_STATUS: Record<string, [string, string]> = {
+  submitted: ['Waiting for review', 'orange'], pending: ['Waiting for review', 'orange'], accepted: ['Accepted', 'green'], rejected: ['Rejected: upload again', 'red'],
+};
+
+/** Verification checklist: what is needed, what was uploaded, and the review result. Shown until the shop is approved. */
+function Documents({ sellerId, compact }: { sellerId: string; compact?: boolean }) {
+  const st = useApi<DocState>(`/seller/${sellerId}/documents`, [sellerId]);
+  const act = useAction();
+  const upload = (docType: string, file?: File) => file && act.run(async () => {
+    const u = await uploadFile(file, 'seller_document', sellerId);
+    await api(`/seller/${sellerId}/documents`, { method: 'POST', body: { docType, storageKey: u.key } });
+    st.reload();
+  }, 'Uploaded. Zahi Bazaar will review it.');
+  const latest = (t: string) => st.data?.documents.find((d) => d.doc_type === t);
+  const missing = st.data?.requirements.filter((r) => r.is_required && !['accepted', 'submitted', 'pending'].includes(latest(r.doc_type)?.status ?? '')) ?? [];
+  return (
+    <div className="card stack" style={{ maxWidth: 620 }}>
+      <h3 style={{ marginTop: 0 }}>{compact ? 'Step 2: verification documents' : 'Verification documents'}</h3>
+      {missing.length > 0
+        ? <div className="alert info">Please upload: {missing.map((m) => m.label_en).join(', ')}. Your shop can be approved after these are checked.</div>
+        : st.data && <div className="alert ok">All required documents are uploaded. Zahi Bazaar will review them.</div>}
+      {st.data?.requirements.map((r) => { const d = latest(r.doc_type); const [label, tone] = DOC_STATUS[d?.status ?? ''] ?? ['Not uploaded', 'gray'];
+        return (
+          <div key={r.doc_type} className="row between" style={{ flexWrap: 'wrap', gap: 8, borderBottom: '1px solid var(--zb-border)', paddingBottom: 8 }}>
+            <div><b>{r.label_en}</b> {r.label_ur && <span dir="rtl" className="muted">{r.label_ur}</span>} {r.is_required ? '' : <span className="muted">(optional)</span>}
+              <div><span className={`badge ${tone}`}>{label}</span></div></div>
+            {d?.status !== 'accepted' && <label className="btn secondary" style={{ cursor: 'pointer' }}>{d ? 'Upload again' : 'Upload'}
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={{ display: 'none' }} disabled={act.busy}
+                onChange={(e) => { upload(r.doc_type, e.target.files?.[0]); e.target.value = ''; }} /></label>}
+          </div>
+        ); })}
+      <p className="muted" style={{ margin: 0 }}>Photo or PDF, up to 8 MB. Documents are stored privately: only you and the Zahi Bazaar verification team can open them.</p>
+      <Msg error={act.error ?? st.error} ok={act.ok} />
+    </div>
   );
 }
 
@@ -102,21 +149,6 @@ function Orders({ sellerId }: { sellerId: string }) {
   );
 }
 
-function Documents({ sellerId }: { sellerId: string }) {
-  const [type, setType] = useState('cnic_front');
-  const act = useAction();
-  return (
-    <div className="card stack" style={{ maxWidth: 520 }}>
-      <h3 style={{ marginTop: 0 }}>Verification documents</h3>
-      <p className="muted">Documents are stored privately. Only you and the Zahi Bazaar verification team can open them.</p>
-      <select value={type} onChange={(e) => setType(e.target.value)}>{['cnic_front', 'cnic_back', 'shop_photo', 'ntn', 'other'].map((d) => <option key={d}>{d}</option>)}</select>
-      <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => { const file = e.target.files?.[0]; if (!file) return;
-        act.run(async () => { const u = await uploadFile(file, 'seller_document', sellerId); await api(`/seller/${sellerId}/documents`, { method: 'POST', body: { docType: type, storageKey: u.key } }); }, 'Document submitted for review'); }} />
-      <Msg error={act.error} ok={act.ok} />
-    </div>
-  );
-}
-
 function ShopLocation({ seller, onSaved }: { seller: Mine; onSaved: () => void }) {
   const [edit, setEdit] = useState(false);
   const [loc, setLoc] = useState<Point | null>(null);
@@ -152,7 +184,8 @@ export default function SellerCenter() {
     <div className="stack">
       <div className="row between"><h1 style={{ margin: 0 }}>Seller Center · {seller.business_name}</h1>
         {mine.data.sellers.length > 1 && <select style={{ width: 'auto' }} value={seller.id} onChange={(e) => setSel(e.target.value)}>{mine.data.sellers.map((s) => <option key={s.id} value={s.id}>{s.business_name}</option>)}</select>}</div>
-      {seller.status !== 'approved' && <div className="alert info">Status: <b>{seller.status.replaceAll('_', ' ')}</b>. {seller.rejection_reason ?? 'Upload your CNIC (front and back) below. Our team will review your application.'}</div>}
+      {seller.status !== 'approved' && <div className="alert info">Status: <b>{STATUS_LABEL[seller.status] ?? seller.status.replaceAll('_', ' ')}</b>. {seller.rejection_reason ?? (seller.status === 'pending_verification' ? 'Upload your documents below. Zahi Bazaar will check them and approve your shop.' : '')}</div>}
+      {['pending_verification', 'rejected'].includes(seller.status) && <Documents sellerId={seller.id} compact />}
       {seller.new_orders_restricted && <div className="alert err">New orders are paused: {seller.restriction_reason}</div>}
       <ShopLocation seller={seller} onSaved={mine.reload} />
       <div className="tabs">{['dashboard', 'products', 'orders', 'documents'].map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{TAB_LABEL[t]}</button>)}</div>
@@ -163,7 +196,7 @@ export default function SellerCenter() {
       </div> : <p className="muted">The dashboard opens after approval.</p>)}
       {tab === 'products' && <Products sellerId={seller.id} />}
       {tab === 'orders' && <Orders sellerId={seller.id} />}
-      {tab === 'documents' && <Documents sellerId={seller.id} />}
+      {tab === 'documents' && !['pending_verification', 'rejected'].includes(seller.status) && <Documents sellerId={seller.id} />}
     </div>
   );
 }

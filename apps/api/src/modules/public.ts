@@ -85,8 +85,14 @@ publicRoutes.get('/flags', async (c) => {
 });
 
 publicRoutes.get('/categories', async (c) => {
+  // With ?city= (or x-city), categories switched off for that city are left out.
+  const city = await cityFrom(c).catch(() => null);
+  const cityId = (city?.id as string) ?? null;
   const rows = await c.get('db')`SELECT id, parent_id, slug, name_en, name_ur, icon_key, returns_allowed, return_window_days
-                                  FROM categories WHERE is_active AND NOT is_prohibited AND deleted_at IS NULL ORDER BY sort_order, name_en`;
+                                  FROM categories ca WHERE is_active AND NOT is_prohibited AND deleted_at IS NULL
+                                   AND (${cityId}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM city_categories cc
+                                        WHERE cc.city_id = ${cityId}::uuid AND cc.category_id = ca.id AND NOT cc.enabled))
+                                 ORDER BY sort_order, name_en`;
   return c.json({ categories: rows });
 });
 
