@@ -84,16 +84,20 @@ await step('Add a shop with its map location (Seller Center)', async () => {
   await inputs.nth(0).fill('E2E Test Shop');
   await inputs.nth(1).fill('E2E check (auto removed)');
   await inputs.nth(2).fill(PHONE);
-  await form.locator('select').selectOption({ label: 'Khairpur Tamewali' });
+  const citySel = form.locator('select');
+  await citySel.locator('option', { hasText: 'Khairpur Tamewali' }).first().waitFor({ state: 'attached', timeout: 15000 });
+  await citySel.selectOption(await citySel.locator('option', { hasText: 'Khairpur Tamewali' }).first().getAttribute('value'));
   await inputs.nth(3).fill('Main Bazaar, Khairpur Tamewali (test)');
   await form.getByRole('button', { name: /use my current location/i }).click();
   await form.getByText(/29\.58123/).waitFor({ timeout: 10000 });
   await inputs.last().fill('E2E Test Shop');
   const resp = page.waitForResponse((r) => r.url().includes('/v1/seller/register'), { timeout: 20000 });
-  await form.getByRole('button', { name: /submit application/i }).click();
+  await form.getByRole('button', { name: /next: upload documents|submit application/i }).click();
   const r = await resp;
   if (r.status() !== 201) throw new Error(`seller register answered ${r.status()}: ${(await r.text()).slice(0, 200)}`);
   await page.getByText(/Shop on map/).first().waitFor({ timeout: 15000 });
+  await page.getByText(/verification documents/i).first().waitFor({ timeout: 15000 });
+  for (const t of ['CNIC front', 'CNIC back']) await page.getByText(t, { exact: true }).first().waitFor({ timeout: 10000 });
 });
 
 await step('Move the shop location and see it saved', async () => {
