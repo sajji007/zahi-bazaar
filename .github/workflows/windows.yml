@@ -4,9 +4,8 @@
 # The app also carries an offline demo (test shops, products, orders) that runs on the computer itself, 127.0.0.1 only,
 # and a "shop server" mode: the real backend + website on the owner's PC, reachable from phones on the same WiFi.
 name: Windows admin app
+# Not on every push any more (Windows build minutes count double): built by the Staging workflow or by hand.
 on:
-  push:
-    paths: ['apps/desktop/**', 'apps/api/**', 'apps/web/**', 'db/**', '.github/workflows/windows.yml']
   workflow_dispatch:
     inputs:
       server_url: { description: 'Website address the app opens (empty = ask on first start)', required: false, default: '' }
