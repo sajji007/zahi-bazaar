@@ -141,7 +141,7 @@ export function zodMessage(err: ZodError): string {
     if (!key) return '';
     const known: Record<string, string> = { titleEn: 'Title (English)', titleUr: 'Title (Urdu)', categoryId: 'Category', price: 'Price',
       salePrice: 'Discount price', stock: 'Stock', sku: 'SKU', contactPhone: 'Mobile number', phone: 'Mobile number', shopAddress: 'Shop address',
-      businessName: 'Shop name', ownerName: 'Owner name', storeName: 'Store name', fullName: 'Name', password: 'Password', cityId: 'City', areaId: 'Area' };
+      businessName: 'Shop name', ownerName: 'Owner name', storeName: 'Store name', fullName: 'Name', password: 'Password', cityId: 'City', areaId: 'Area', line1: 'House / street', landmark: 'Landmark', recipientName: 'Name' };
     if (known[key]) return known[key];
     const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
     return words.charAt(0).toUpperCase() + words.slice(1);
