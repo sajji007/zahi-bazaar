@@ -145,7 +145,14 @@ await step('Add an item with a photo (Seller Center → Products)', async () => 
   await page.locator('input[type=file]').setInputFiles({ name: 'e2e.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   const created = page.waitForResponse((r) => /\/v1\/seller\/[^/]+\/products$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST', { timeout: 20000 });
   const media = page.waitForResponse((r) => /\/products\/[^/]+\/media$/.test(new URL(r.url()).pathname), { timeout: 30000 });
-  await page.getByRole('button', { name: /save product/i }).click();
+  media.catch(() => {}); // a failed save must fail this step only, not stop the whole check
+  created.catch(() => {});
+  const save = page.getByRole('button', { name: /save product/i });
+  console.log(`  save button: ${await save.count()} found, disabled=${await save.first().isDisabled().catch(() => 'n/a')}, category=${await cat.inputValue().catch(() => '?')}`);
+  await save.click({ timeout: 15000 }).catch(async (e) => {
+    console.log('  page text:', (await page.locator('main').innerText().catch(() => '')).slice(0, 1500).replace(/\s+/g, ' '));
+    throw e;
+  });
   const r = await created;
   if (r.status() !== 201) throw new Error(`save product answered ${r.status()}: ${(await r.text()).slice(0, 200)}`);
   const m = await media;
