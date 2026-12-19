@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { NotificationBell } from './Notifications';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LocaleProvider, useI18n } from '@/lib/i18n';
@@ -67,10 +68,11 @@ function Header() {
             <select aria-label={t('chooseCity')} value={city ?? ''}
               onChange={(e) => { setCity(e.target.value, cities.find((c) => c.slug === e.target.value)?.id); setCityState(e.target.value); window.location.reload(); }}>
               <option value="" disabled>{t('chooseCity')}</option>
-              {cities.map((c) => <option key={c.id} value={c.slug}>{ur ? c.name_ur : c.name_en}{c.launch_state === 'coming_soon' ? ` (${t('comingSoon')})` : ''}</option>)}
+              {cities.map((c) => <option key={c.id} value={c.slug}>{ur ? (c.name_ur ?? c.name_en) : c.name_en}{c.launch_state === 'coming_soon' ? ` (${t('comingSoon')})` : ''}</option>)}
             </select>
           </label>}
           {authed ? <>
+            <NotificationBell />
             <Link href="/orders">📦 <span>{t('orders')}</span></Link>
             <a href="#" onClick={(e) => { e.preventDefault(); api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/'); }); }}>{t('logout')}</a>
           </> : on('show_login_button') && <Link href="/login">👤 <span>{t('login')}</span></Link>}

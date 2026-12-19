@@ -267,6 +267,11 @@ customerRoutes.get('/notifications', async (c) => {
   return c.json({ notifications: await c.get('db')`SELECT id, event, title, body, data, read_at, created_at FROM notifications
       WHERE user_id = ${p.userId} ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset}` });
 });
+customerRoutes.get('/notifications/unread', async (c) => {
+  const p = requireUser(c.get('principal'));
+  const [r] = await c.get('db')`SELECT count(*)::int AS n FROM notifications WHERE user_id = ${p.userId} AND read_at IS NULL`;
+  return c.json({ unread: r.n });
+});
 customerRoutes.post('/notifications/read-all', async (c) => {
   const p = requireUser(c.get('principal'));
   await c.get('db')`UPDATE notifications SET read_at = now() WHERE user_id = ${p.userId} AND read_at IS NULL`;

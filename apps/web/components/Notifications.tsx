@@ -1,0 +1,43 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+
+type N = { id: string; event: string; title: string; body: string; data: Record<string, string>; read_at: string | null; created_at: string };
+
+/** Bell with the number of unread messages (new orders, order updates, shop approval). Checks every minute. */
+export function NotificationBell() {
+  const [unread, setUnread] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<N[] | null>(null);
+  useEffect(() => {
+    const check = () => api<{ unread: number }>('/notifications/unread').then((r) => setUnread(r.unread)).catch(() => {});
+    check();
+    const t = setInterval(check, 60000);
+    return () => clearInterval(t);
+  }, []);
+  const toggle = () => {
+    if (open) { setOpen(false); return; }
+    setOpen(true);
+    api<{ notifications: N[] }>('/notifications?limit=10').then((r) => {
+      setItems(r.notifications);
+      if (r.notifications.some((n) => !n.read_at)) api('/notifications/read-all', { method: 'POST' }).then(() => setUnread(0)).catch(() => {});
+    }).catch(() => setItems([]));
+  };
+  const href = (n: N) => n.data?.orderId ? `/orders/${n.data.orderId}` : n.data?.sellerOrderId && n.event === 'order.new' ? '/seller' : n.data?.sellerId ? '/seller' : n.data?.sellerOrderId ? '/orders' : null;
+  return (
+    <span style={{ position: 'relative' }}>
+      <a href="#" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} onClick={(e) => { e.preventDefault(); toggle(); }} className="cartlink">
+        🔔{unread > 0 && <b className="count">{unread}</b>}</a>
+      {open && <div className="card" style={{ position: 'absolute', right: 0, top: '120%', width: 320, zIndex: 50, color: 'var(--zb-ink, #10254C)', maxHeight: 420, overflow: 'auto' }}>
+        <b>Notifications</b>
+        {!items && <p className="muted">Loading…</p>}
+        {items && !items.length && <p className="muted">Nothing yet.</p>}
+        {items?.map((n) => { const h = href(n); const inner = <><b style={{ display: 'block' }}>{n.title}</b><span>{n.body}</span>
+          <div className="muted" style={{ fontSize: 12 }}>{new Date(n.created_at).toLocaleString()}</div></>;
+          return <div key={n.id} style={{ padding: '8px 0', borderTop: '1px solid var(--zb-border)', fontWeight: n.read_at ? 400 : 600 }}>
+            {h ? <Link href={h} onClick={() => setOpen(false)} style={{ color: 'inherit' }}>{inner}</Link> : inner}</div>; })}
+      </div>}
+    </span>
+  );
+}

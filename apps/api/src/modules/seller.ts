@@ -88,7 +88,32 @@ sellerRoutes.get('/seller/:sellerId/dashboard', async (c) => {
   const [lowStock] = await db`SELECT count(*)::int AS n FROM inventory i JOIN product_variants v ON v.id = i.variant_id JOIN products p ON p.id = v.product_id
                                WHERE p.seller_id = ${sellerId} AND p.status = 'published' AND i.on_hand - i.reserved <= i.low_stock_threshold`;
   const [seller] = await db`SELECT status, new_orders_restricted, restriction_reason, commission_free_until FROM sellers WHERE id = ${sellerId}`;
-  return c.json({ seller, counts, lowStock: lowStock.n, balances: await sellerBalances(db, sellerId), commission: await commissionStatus(db, sellerId) });
+  return c.json({ seller, counts, lowStock: lowStock.n, balances: await sellerBalances(db, sellerId), commission: await commissionStatus(db, sellerId),
+    setup: await setupSteps(db, sellerId) });
+});
+
+/** "Getting started" checklist for a shop: each step done or not, in the order a new seller does them. */
+async function setupSteps(db: Db, sellerId: string) {
+  const [r] = await db`SELECT s.status, s.latitude IS NOT NULL AS located,
+      (SELECT count(*) FROM verification_requirements vr WHERE vr.is_required AND NOT EXISTS (SELECT 1 FROM seller_documents d
+          WHERE d.seller_id = s.id AND d.doc_type = vr.doc_type AND d.status IN ('submitted','accepted')))::int AS docs_missing,
+      EXISTS (SELECT 1 FROM audit_logs al WHERE al.action = 'seller.delivery_settings' AND al.entity_id::text = s.id::text) AS delivery_saved,
+      (SELECT count(*) FROM products p WHERE p.seller_id = s.id AND p.deleted_at IS NULL)::int AS products,
+      (SELECT count(*) FROM products p WHERE p.seller_id = s.id AND p.status = 'published' AND p.deleted_at IS NULL)::int AS live_products,
+      st.pickup_enabled
+    FROM sellers s JOIN stores st ON st.seller_id = s.id WHERE s.id = ${sellerId}`;
+  return [
+    { key: 'documents', done: r.docs_missing === 0 },
+    { key: 'approved', done: r.status === 'approved' },
+    { key: 'location', done: !!r.located },
+    { key: 'delivery', done: !!r.delivery_saved || !!r.pickup_enabled },
+    { key: 'first_product', done: r.products > 0 },
+    { key: 'live', done: r.live_products > 0 },
+  ];
+}
+sellerRoutes.get('/seller/:sellerId/setup', async (c) => {
+  const { sellerId } = await gate(c, ['seller_owner', 'seller_manager', 'seller_catalog', 'seller_delivery'], 'sellers.view');
+  return c.json({ steps: await setupSteps(c.get('db'), sellerId) });
 });
 
 // ---------------------------------------------------------------- store, delivery settings, staff, documents
@@ -116,6 +141,18 @@ sellerRoutes.patch('/seller/:sellerId/store', async (c) => {
       pickup_hours = coalesce(${b.pickupHours ? c.get('db').json(b.pickupHours) : null}, pickup_hours) WHERE seller_id = ${sellerId}`;
   if (staff) await audit(c.get('db'), p, 'store.update_by_staff', 'store', sellerId, { sellerId, cityId, after: b });
   return c.json({ ok: true });
+});
+
+/** Current delivery settings, the areas the shop delivers to (with any special charge), and all areas of the shop's city. */
+sellerRoutes.get('/seller/:sellerId/delivery', async (c) => {
+  const { sellerId, cityId } = await gate(c, MANAGERS, 'sellers.view');
+  const db = c.get('db');
+  const [settings] = await db`SELECT self_delivery_enabled, default_charge, free_delivery_above, minimum_order, estimated_minutes, working_hours,
+      weekly_holidays, paused, daily_capacity, updated_at FROM seller_delivery_settings WHERE seller_id = ${sellerId}`;
+  const coverage = await db`SELECT area_id, zone_id, charge FROM seller_delivery_coverage WHERE seller_id = ${sellerId}`;
+  const areas = await db`SELECT id, name_en, name_ur, kind FROM areas WHERE city_id = ${cityId} AND is_serviceable AND deleted_at IS NULL ORDER BY name_en`;
+  const [store] = await db`SELECT pickup_enabled, pickup_address FROM stores WHERE seller_id = ${sellerId}`;
+  return c.json({ settings: settings ?? null, coverage, areas, store });
 });
 
 sellerRoutes.put('/seller/:sellerId/delivery-settings', async (c) => {
@@ -435,7 +472,8 @@ sellerRoutes.get('/seller/:sellerId/orders', async (c) => {
   const { limit, offset } = page(c);
   const status = c.req.query('status') ?? null;
   const rows = await c.get('db')`SELECT so.id, so.sub_number, so.status, so.delivery_method, so.items_total, so.shipping_charge, so.cod_amount,
-      so.created_at, o.order_number, o.payment_method, o.address_snapshot->>'recipientName' AS customer_name, ar.name_en AS area_name
+      so.created_at, o.order_number, o.payment_method, coalesce(o.address_snapshot->>'recipientName', o.address_snapshot->>'name') AS customer_name, o.address_snapshot->>'phone' AS customer_phone,
+      o.address_snapshot->>'line1' AS address_line, o.address_snapshot->>'landmark' AS landmark, ar.name_en AS area_name
       FROM seller_orders so JOIN orders o ON o.id = so.order_id LEFT JOIN areas ar ON ar.id = o.dest_area_id
       WHERE so.seller_id = ${sellerId} AND (${status}::text IS NULL OR so.status = ${status})
       ORDER BY so.created_at DESC LIMIT ${limit} OFFSET ${offset}`;

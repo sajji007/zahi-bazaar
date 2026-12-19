@@ -71,3 +71,36 @@ describe('Seller verification documents', () => {
     expect(det.json.requirements.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('Seller launch tools', () => {
+  it('shows delivery settings and areas, saves them, and the setup checklist follows', async () => {
+    const s = await sellerWithProduct(h, admin);
+    const before = await h.call('GET', `/v1/seller/${s.sellerId}/setup`, { token: s.owner.token });
+    expect(before.status).toBe(200);
+    expect(before.json.steps.find((x: { key: string }) => x.key === 'approved').done).toBe(true);
+    expect(before.json.steps.find((x: { key: string }) => x.key === 'delivery').done).toBe(false);
+    const d = await h.call('GET', `/v1/seller/${s.sellerId}/delivery`, { token: s.owner.token });
+    expect(d.status).toBe(200);
+    expect(d.json.areas.length).toBeGreaterThan(0);
+    const put = await h.call('PUT', `/v1/seller/${s.sellerId}/delivery-settings`, { token: s.owner.token, body: { selfDeliveryEnabled: true, defaultCharge: 15000,
+      freeDeliveryAbove: 300000, minimumOrder: 0, estimatedMinutes: 90, workingHours: { start: '10:00', end: '22:00' }, weeklyHolidays: [5], paused: false, dailyCapacity: null } });
+    expect(put.status).toBe(200);
+    const cov = await h.call('PUT', `/v1/seller/${s.sellerId}/coverage`, { token: s.owner.token, body: { entries: [{ areaId: h.ids.area, charge: 5000 }] } });
+    expect(cov.status).toBe(200);
+    const after = await h.call('GET', `/v1/seller/${s.sellerId}/delivery`, { token: s.owner.token });
+    expect(Number(after.json.settings.default_charge)).toBe(15000);
+    expect(after.json.coverage).toHaveLength(1);
+    expect((await h.call('GET', `/v1/seller/${s.sellerId}/setup`, { token: s.owner.token })).json.steps.find((x: { key: string }) => x.key === 'delivery').done).toBe(true);
+    const stranger = await h.user({ name: 'Other' });
+    expect((await h.call('GET', `/v1/seller/${s.sellerId}/delivery`, { token: stranger.token })).status).toBe(403);
+  });
+
+  it('counts unread notifications and clears them', async () => {
+    const s = await sellerWithProduct(h, admin);
+    const n = await h.call('GET', '/v1/notifications/unread', { token: s.owner.token });
+    expect(n.status).toBe(200);
+    expect(n.json.unread).toBeGreaterThanOrEqual(1); // "shop approved"
+    await h.call('POST', '/v1/notifications/read-all', { token: s.owner.token });
+    expect((await h.call('GET', '/v1/notifications/unread', { token: s.owner.token })).json.unread).toBe(0);
+  });
+});
