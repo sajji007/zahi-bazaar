@@ -1,4 +1,4 @@
-// Control room for the online Zahi Bazaar (the "Lounge POS" way of working):
+// Control room for the online Zahi Bazaar (cloud holds the shop, the PC is the control room):
 //  - every minute it asks the online server what needs the owner (new sellers / products waiting, new orders)
 //    and shows a Windows notification;
 //  - once a day it copies a full backup (all data + every photo) from the online server to this PC

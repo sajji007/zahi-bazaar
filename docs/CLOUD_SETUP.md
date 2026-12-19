@@ -1,6 +1,6 @@
-# Online Zahi Bazaar + Windows control room (the "Lounge POS" way)
+# Online Zahi Bazaar + Windows control room
 
-This is how Zahi Bazaar runs for real customers, the same way as the Lounge Food POS and order.loungefood.pk:
+This is how Zahi Bazaar runs for real customers:
 
 | Where | What lives there | Why |
 |---|---|---|
@@ -15,7 +15,7 @@ The whole backend (more than 60 tables, the money ledger, settlements, stock, fu
 stop wrong money entries) is built on PostgreSQL and checked by 68 automatic tests. D1 is SQLite: moving to it would mean
 rewriting nearly all of that and testing it again from zero, with more risk to orders and money. Supabase's free database
 (500 MB, no card) is plenty for the start, and Cloudflare reaches it through Hyperdrive (free). The website, the API and
-the photos still run on Cloudflare, like the Lounge site.
+the photos still run on Cloudflare.
 
 ## Photos without a card
 
@@ -41,7 +41,7 @@ to R2**. Photo links do not change. R2's free tier is 10 GB; Cloudflare charges 
 4. **Run it:** Actions → **Staging (test site)** → Run workflow. Fill in the Super Admin email. Tick **demo_data** only for a
    test run with demo shops. Leave **use_r2** off until R2 is switched on. The run ends with two free addresses:
    the website `https://zahi-bazaar-web-staging.<name>.workers.dev` and the API `https://zahi-bazaar-api-staging.<name>.workers.dev`.
-   Anyone with the link can open them. It never touches the other Workers on the account (zahi-khata-admin, zahi-tech-mailer).
+   Anyone with the link can open them. It never touches any other Worker on the account.
 5. **Windows app:** Start page → **Online server** → paste the website address → sign in as Super Admin and scan the QR
    code with the authenticator app. From then on:
    - new orders, sellers and products waiting for approval show as Windows notifications (checked every minute);
