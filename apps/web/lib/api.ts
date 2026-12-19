@@ -32,6 +32,24 @@ export function setCity(slug: string, id?: string) {
   window.dispatchEvent(new Event('zb-city'));
 }
 
+// ---- "something is happening" signal for the whole page (top loading line, busy buttons)
+let inFlight = 0;
+let lastPressed: { el: HTMLElement; at: number } | null = null;
+function busyChanged() { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('zb-busy', { detail: inFlight })); }
+export const requestsInFlight = () => inFlight;
+/** Remembers the button the user just pressed, so a save it starts can show "working" on that very button. */
+export function notePress(el: HTMLElement) { lastPressed = { el, at: Date.now() }; }
+function holdPressedButton(): (() => void) {
+  const p = lastPressed;
+  if (!p || Date.now() - p.at > 1500 || !p.el.isConnected) return () => {};
+  lastPressed = null;
+  const el = p.el as HTMLButtonElement;
+  const wasDisabled = el.disabled;
+  el.disabled = true; // a second tap does nothing while the first is being saved
+  el.classList.add('is-busy'); el.setAttribute('aria-busy', 'true');
+  return () => { el.classList.remove('is-busy'); el.removeAttribute('aria-busy'); if (!wasDisabled && el.isConnected) el.disabled = false; };
+}
+
 let refreshing: Promise<boolean> | null = null;
 async function tryRefresh(): Promise<boolean> {
   const rt = store.get('zb_refresh');
@@ -45,7 +63,14 @@ async function tryRefresh(): Promise<boolean> {
   return refreshing;
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; headers?: Record<string, string>; retry?: boolean } = {}): Promise<T> {
+type ApiOpts = { method?: string; body?: unknown; headers?: Record<string, string>; retry?: boolean };
+export async function api<T = any>(path: string, opts: ApiOpts = {}): Promise<T> {
+  const release = opts.retry === false ? () => {} : (opts.method && opts.method !== 'GET' ? holdPressedButton() : () => {});
+  inFlight++; busyChanged();
+  try { return await apiInner<T>(path, opts); } finally { inFlight--; busyChanged(); release(); }
+}
+
+async function apiInner<T>(path: string, opts: ApiOpts): Promise<T> {
   const headers: Record<string, string> = { 'x-client-platform': 'web', ...(opts.headers ?? {}) };
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
   const at = store.get('zb_access');
@@ -67,7 +92,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   try { json = text ? JSON.parse(text) : {}; } catch { json = {}; }
   // only an expired access token is refreshed; wrong passwords, MFA and re-auth prompts are shown to the user
   if (r.status === 401 && json?.error?.code === 'unauthenticated' && !path.startsWith('/auth/') && opts.retry !== false && (await tryRefresh())) {
-    return api<T>(path, { ...opts, retry: false });
+    return apiInner<T>(path, { ...opts, retry: false });
   }
   if (!r.ok) throw new ApiError(r.status, json?.error?.code ?? 'error', json?.error?.message ?? `Request failed (${r.status})`, json?.error?.details);
   return json as T;

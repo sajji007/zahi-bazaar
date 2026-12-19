@@ -339,18 +339,11 @@ jobs:
             target=$(echo "$got" | jq -r '.result.subdomain')
             dir=$(mktemp -d)
             printf 'name = "%s"\npages_build_output_dir = "."\ncompatibility_date = "2026-11-01"\n\n[[services]]\nbinding = "TARGET"\nservice = "%s"\n' "$proj" "$script" > "$dir/wrangler.toml"
+            # The front script (forwarding plus a 30-second edge cache for public shop data) lives in deploy/pages-front.
+            cp "$GITHUB_WORKSPACE/deploy/pages-front/_worker.js" "$dir/_worker.js"
             if [ -n "$api_script" ]; then
               # Same address for the API: /v1/... and /media/... go to the API Worker, everything else to the website.
-              printf '%s\n' \
-                'export default { fetch(request, env) {' \
-                '  const p = new URL(request.url).pathname;' \
-                '  const api = p === "/v1" || p.startsWith("/v1/") || p.startsWith("/media/") || p === "/api-health";' \
-                '  if (p === "/api-health") return env.API.fetch(new Request(new URL("/health", request.url), request));' \
-                '  return (api ? env.API : env.TARGET).fetch(request);' \
-                '} };' > "$dir/_worker.js"
               printf '\n[[services]]\nbinding = "API"\nservice = "%s"\n' "$api_script" >> "$dir/wrangler.toml"
-            else
-              printf 'export default { fetch(request, env) { return env.TARGET.fetch(request); } };\n' > "$dir/_worker.js"
             fi
             (cd "$dir" && "$GITHUB_WORKSPACE/apps/web/node_modules/.bin/wrangler" pages deploy . --project-name "$proj" --branch main --commit-dirty=true)
             # 2. Own name on the Pages project.

@@ -1,0 +1,54 @@
+// Small Cloudflare Pages front for the own addresses (bazaar.zahi.pk, bazaar-api.zahi.pk).
+// - TARGET: the Worker this address belongs to (website or API). API (optional): the API Worker, so the website
+//   address also serves /v1/... and /media/... .
+// - Public shop data that is the same for every visitor (cities, categories, home page, search, product and shop
+//   pages) is kept in Cloudflare's cache near the visitor for 30 seconds, so repeat visits and button presses that
+//   reload it do not wait for the database. Nothing personal is cached: carts, orders, accounts, seller and admin
+//   pages always go to the server.
+const PUBLIC_GET = [
+  /^\/v1\/(cities|categories|flags|config|home|branding|search)$/,
+  /^\/v1\/cities\/[^/]+\/areas$/,
+  /^\/v1\/products\/[^/]+(\/reviews)?$/,
+  /^\/v1\/stores\/[^/]+$/,
+  /^\/v1\/(pages|legal)\/[^/]+$/,
+];
+const TTL = 30;
+
+async function cached(request, target, ctx) {
+  const url = new URL(request.url);
+  const key = new URL(url);
+  key.searchParams.set('__city', request.headers.get('x-city') || request.headers.get('x-city-id') || '');
+  key.searchParams.set('__pf', request.headers.get('x-client-platform') || '');
+  key.searchParams.set('__o', request.headers.get('origin') || '');
+  const cacheKey = new Request(key.toString(), { method: 'GET' });
+  const cache = caches.default;
+  const hit = await cache.match(cacheKey).catch(() => undefined);
+  if (hit) {
+    const r = new Response(hit.body, hit);
+    r.headers.set('Cache-Control', 'no-store');
+    r.headers.set('X-Edge-Cache', 'HIT');
+    return r;
+  }
+  const res = await target.fetch(request);
+  if (res.status === 200 && !res.headers.has('Set-Cookie')) {
+    const copy = new Response(res.clone().body, res);
+    copy.headers.set('Cache-Control', `public, max-age=${TTL}`);
+    ctx.waitUntil(cache.put(cacheKey, copy).catch(() => {}));
+  }
+  const out = new Response(res.body, res);
+  out.headers.set('X-Edge-Cache', 'MISS');
+  return out;
+}
+
+export default {
+  fetch(request, env, ctx) {
+    const p = new URL(request.url).pathname;
+    const api = env.API ?? env.TARGET;
+    const isApi = !env.API || p === '/v1' || p.startsWith('/v1/') || p.startsWith('/media/') || p === '/api-health';
+    if (env.API && p === '/api-health') return env.API.fetch(new Request(new URL('/health', request.url), request));
+    if (!isApi) return env.TARGET.fetch(request);
+    // the API-only address (bazaar-api.zahi.pk) has no API binding: TARGET is the API itself
+    if (request.method === 'GET' && PUBLIC_GET.some((r) => r.test(p))) return cached(request, api, ctx);
+    return api.fetch(request);
+  },
+};

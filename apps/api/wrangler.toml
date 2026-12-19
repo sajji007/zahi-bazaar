@@ -6,6 +6,11 @@ main = "src/worker.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Placement hint (free): Cloudflare runs the API next to the database (Supabase, Mumbai = AWS ap-south-1) instead of
+# next to the visitor, so the several database questions behind one button press do not each travel the whole distance.
+[placement]
+region = "aws:ap-south-1"
+
 [vars]
 APP_ENV = "production"
 CORS_ORIGINS = "https://bazaar.zahi.pk"
@@ -33,6 +38,7 @@ crons = ["*/5 * * * *"]
 [env.staging]
 name = "zahi-bazaar-api-staging"
 workers_dev = true
+placement = { region = "aws:ap-south-1" }
 
 [env.staging.vars]
 APP_ENV = "staging"

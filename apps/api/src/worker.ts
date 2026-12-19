@@ -11,8 +11,11 @@ export default {
     assertEnv(env);
     let sql: Sql | null = null;
     const app = createApp({ env, sql: () => (sql ??= createSql(connectionStringFor(env), { max: 5 })) });
+    const t0 = Date.now();
     const res = await app.fetch(req, env as never, ctx as never);
     if (sql) ctx.waitUntil((sql as Sql).end({ timeout: 5 }));
+    // how long the server itself took (visible in the browser's network panel and in the Speed check)
+    try { res.headers.set('Server-Timing', `app;dur=${Date.now() - t0}`); } catch { /* read-only headers (cached photo) */ }
     return res;
   },
   async scheduled(_event: unknown, env: Env, ctx: Ctx) {

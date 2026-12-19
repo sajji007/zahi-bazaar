@@ -222,3 +222,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--z
 .demo-bar.server-bar { background: var(--zb-blue, #1649A5); }
 .demo-bar.server-bar b { color: #1649A5; }
 .demo-accounts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Instant feedback: top loading line + busy button (spinner, no second tap) */
+.busybar { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 9999; background: var(--zb-orange); opacity: 0;
+  transition: width 8s cubic-bezier(.1,.7,.2,1), opacity .2s; pointer-events: none; }
+.busybar.on { width: 92%; opacity: 1; }
+.btn:active, button:active { transform: scale(.97); }
+.is-busy { position: relative; cursor: progress !important; }
+.is-busy::after { content: ""; width: 12px; height: 12px; margin-left: 6px; border-radius: 50%; display: inline-block;
+  border: 2px solid currentColor; border-right-color: transparent; animation: zb-spin .7s linear infinite; vertical-align: -2px; }
+@keyframes zb-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .busybar { transition: none; } .is-busy::after { animation-duration: 2s; } }

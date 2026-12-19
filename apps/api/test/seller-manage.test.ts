@@ -1,0 +1,91 @@
+// Managing a live shop: stock up/down, hide/show, edit, remove photo, delete (blocked while an order is open), shop details.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { customerWithAddress, openCity, sellerWithProduct, setup, type Harness, type TestUser } from './helpers';
+
+let h: Harness; let admin: TestUser;
+beforeAll(async () => { h = await setup('sellermanage'); admin = await h.user({ name: 'Super Admin', roles: [{ role: 'super_admin' }] }); });
+afterAll(async () => { await h?.close(); });
+
+describe('My products after approval', () => {
+  it('opens a live product with its stock, changes stock both ways, hides and shows it again', async () => {
+    const s = await sellerWithProduct(h, admin, { stock: 10 });
+    const t = s.owner.token;
+    const det = await h.call('GET', `/v1/seller/${s.sellerId}/products/${s.productId}`, { token: t });
+    expect(det.status).toBe(200);
+    expect(det.json.product.status).toBe('published');
+    expect(det.json.variants[0].on_hand).toBe(10);
+    expect(Array.isArray(det.json.images)).toBe(true);
+
+    const up = await h.call('POST', `/v1/seller/${s.sellerId}/inventory/${s.variantId}/adjust`, { token: t, body: { delta: 5, reason: 'Stock updated by the shop', kind: 'stock_in' } });
+    expect(up.status).toBe(200);
+    const down = await h.call('POST', `/v1/seller/${s.sellerId}/inventory/${s.variantId}/adjust`, { token: t, body: { delta: -3, reason: 'Stock updated by the shop', kind: 'adjustment' } });
+    expect(down.status).toBe(200);
+    const [inv] = await h.sql`SELECT on_hand FROM inventory WHERE variant_id = ${s.variantId}`;
+    expect(inv.on_hand).toBe(12);
+    // stock change does not send a live product back to review
+    expect((await h.call('GET', `/v1/products/${s.productSlug}`)).status).toBe(200);
+
+    const hide = await h.call('POST', `/v1/seller/${s.sellerId}/products/${s.productId}/archive`, { token: t });
+    expect(hide.status).toBe(200);
+    expect((await h.call('GET', `/v1/products/${s.productSlug}`)).status).toBe(404);
+    const show = await h.call('POST', `/v1/seller/${s.sellerId}/products/${s.productId}/unarchive`, { token: t });
+    expect(show.status).toBe(200);
+    expect(show.json.status).toBe('published');
+    expect((await h.call('GET', `/v1/products/${s.productSlug}`)).status).toBe(200);
+    // showing a product that is not hidden is refused
+    expect((await h.call('POST', `/v1/seller/${s.sellerId}/products/${s.productId}/unarchive`, { token: t })).status).toBe(409);
+  });
+
+  it('another shop cannot open, hide or delete this product', async () => {
+    const a = await sellerWithProduct(h, admin);
+    const b = await sellerWithProduct(h, admin);
+    expect((await h.call('GET', `/v1/seller/${a.sellerId}/products/${a.productId}`, { token: b.owner.token })).status).toBe(403);
+    expect((await h.call('DELETE', `/v1/seller/${b.sellerId}/products/${a.productId}`, { token: b.owner.token })).status).toBe(404);
+  });
+
+  it('removes a photo', async () => {
+    const s = await sellerWithProduct(h, admin);
+    const [m] = await h.sql`INSERT INTO media_assets (owner_seller_id, bucket, storage_key, mime_type, byte_size, sha256, status)
+      VALUES (${s.sellerId}, 'public', ${`public/test/${s.productId}.jpg`}, 'image/jpeg', 1000, ${'x'.repeat(64)}, 'ready') RETURNING id`;
+    const [pm] = await h.sql`INSERT INTO product_media (product_id, media_id, sort_order) VALUES (${s.productId}, ${m.id}, 0) RETURNING id`;
+    const det = await h.call('GET', `/v1/seller/${s.sellerId}/products/${s.productId}`, { token: s.owner.token });
+    expect(det.json.images.length).toBe(1);
+    const del = await h.call('DELETE', `/v1/seller/${s.sellerId}/products/${s.productId}/media/${pm.id}`, { token: s.owner.token });
+    expect(del.status).toBe(200);
+    expect((await h.call('GET', `/v1/seller/${s.sellerId}/products/${s.productId}`, { token: s.owner.token })).json.images.length).toBe(0);
+  });
+
+  it('a product in an open order cannot be deleted; after the order is cancelled it can', async () => {
+    await openCity(h);
+    const s = await sellerWithProduct(h, admin, { stock: 5 });
+    const { cust, addressId } = await customerWithAddress(h);
+    const o = await h.call('POST', '/v1/checkout/place', { token: cust.token, headers: { 'idempotency-key': `k-${Math.random().toString(36).slice(2)}` },
+      body: { addressId, items: [{ variantId: s.variantId, qty: 1, method: 'seller_delivery' }], paymentMethod: 'cod' } });
+    expect(o.status).toBe(201);
+    const blocked = await h.call('DELETE', `/v1/seller/${s.sellerId}/products/${s.productId}`, { token: s.owner.token });
+    expect(blocked.status).toBe(409);
+    expect(blocked.json.error.message).toMatch(/open order/);
+    await h.sql`UPDATE seller_orders SET status = 'cancelled' WHERE id IN (SELECT seller_order_id FROM order_items WHERE variant_id = ${s.variantId})`;
+    const ok = await h.call('DELETE', `/v1/seller/${s.sellerId}/products/${s.productId}`, { token: s.owner.token });
+    expect(ok.status).toBe(200);
+    expect((await h.call('GET', `/v1/products/${s.productSlug}`)).status).toBe(404);
+    const list = await h.call('GET', `/v1/seller/${s.sellerId}/products`, { token: s.owner.token });
+    expect(JSON.stringify(list.json)).not.toContain(s.productId);
+    const [a] = await h.sql`SELECT count(*)::int AS n FROM audit_logs WHERE action = 'product.delete' AND entity_id = ${s.productId}`;
+    expect(a.n).toBe(1);
+  });
+});
+
+describe('My shop', () => {
+  it('the owner changes mobile and address; the shop page shows the details', async () => {
+    const s = await sellerWithProduct(h, admin);
+    const r = await h.call('PATCH', `/v1/seller/${s.sellerId}/profile`, { token: s.owner.token, body: { contactPhone: '0301 2345678', shopAddress: 'Railway Road, Khairpur Tamewali' } });
+    expect(r.status).toBe(200);
+    const shop = await h.call('GET', `/v1/seller/${s.sellerId}/shop`, { token: s.owner.token });
+    expect(shop.status).toBe(200);
+    expect(JSON.stringify(shop.json)).toContain('Railway Road, Khairpur Tamewali');
+    expect(JSON.stringify(shop.json)).toContain('923012345678');
+    const short = await h.call('PATCH', `/v1/seller/${s.sellerId}/profile`, { token: s.owner.token, body: { shopAddress: 'ab' } });
+    expect(short.status).toBe(422);
+  });
+});

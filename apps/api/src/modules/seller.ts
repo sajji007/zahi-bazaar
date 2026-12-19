@@ -306,7 +306,8 @@ sellerRoutes.get('/seller/:sellerId/products', async (c) => {
   const rows = await c.get('db')`SELECT p.id, p.slug, p.title_en, p.status, p.moderation_note, p.updated_at,
       (SELECT json_agg(json_build_object('id', v.id, 'sku', v.sku, 'price', v.price, 'salePrice', v.sale_price, 'onHand', i.on_hand, 'reserved', i.reserved, 'options', v.options))
          FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id WHERE v.product_id = p.id) AS variants
-      FROM products p WHERE p.seller_id = ${sellerId} AND (${status}::text IS NULL OR p.status = ${status})
+      , (SELECT ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id WHERE pm.product_id = p.id ORDER BY pm.sort_order LIMIT 1) AS image_key
+      FROM products p WHERE p.seller_id = ${sellerId} AND p.deleted_at IS NULL AND (${status}::text IS NULL OR p.status = ${status})
       ORDER BY p.updated_at DESC LIMIT ${limit} OFFSET ${offset}`;
   return c.json({ products: rows });
 });
@@ -357,8 +358,75 @@ sellerRoutes.post('/seller/:sellerId/products/:productId/submit', async (c) => {
 
 sellerRoutes.post('/seller/:sellerId/products/:productId/archive', async (c) => {
   const { sellerId } = await gate(c, CATALOG, 'sellers.manage_catalog');
-  await c.get('db')`UPDATE products SET status = 'archived', updated_at = now() WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId}`;
+  await c.get('db')`UPDATE products SET status = 'archived', updated_at = now() WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND deleted_at IS NULL`;
   return c.json({ ok: true });
+});
+
+/** Shows a hidden product again: one that was live before goes straight back live (nothing in it changed); others go to review. */
+sellerRoutes.post('/seller/:sellerId/products/:productId/unarchive', async (c) => {
+  const { sellerId } = await gate(c, CATALOG, 'sellers.manage_catalog');
+  const [r] = await c.get('db')`UPDATE products SET status = CASE WHEN published_at IS NOT NULL THEN 'published' ELSE 'draft' END, updated_at = now()
+                                 WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND status = 'archived' AND deleted_at IS NULL RETURNING status`;
+  if (!r) fail('conflict', 'Only a hidden product can be shown again');
+  return c.json({ status: r.status });
+});
+
+/** Full product for the edit screen: texts, category, prices, stock and photos. */
+sellerRoutes.get('/seller/:sellerId/products/:productId', async (c) => {
+  const { sellerId } = await gate(c, CATALOG, 'sellers.view');
+  const db = c.get('db');
+  const [prod] = await db`SELECT id, slug, status, title_en, title_ur, description_en, description_ur, category_id, moderation_note, allow_courier,
+      published_at IS NOT NULL AS was_live FROM products WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND deleted_at IS NULL`;
+  if (!prod) fail('not_found', 'Product not found');
+  const variants = await db`SELECT v.id, v.sku, v.price, v.sale_price, v.is_active, v.options, i.on_hand, i.reserved FROM product_variants v
+                             LEFT JOIN inventory i ON i.variant_id = v.id WHERE v.product_id = ${prod.id as string} ORDER BY v.created_at`;
+  const images = await db`SELECT pm.id, ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id
+                           WHERE pm.product_id = ${prod.id as string} ORDER BY pm.sort_order, pm.id`;
+  return c.json({ product: prod, variants, images });
+});
+
+/** Removes a product from the shop. Past orders keep their own copy of it; a product in an open order cannot be removed yet. */
+sellerRoutes.delete('/seller/:sellerId/products/:productId', async (c) => {
+  const { p, sellerId, cityId } = await gate(c, CATALOG, 'sellers.manage_catalog');
+  const productId = param(c, 'productId');
+  await inTx(c, async (tx) => {
+    const [prod] = await tx`SELECT id FROM products WHERE id = ${productId} AND seller_id = ${sellerId} AND deleted_at IS NULL FOR UPDATE`;
+    if (!prod) fail('not_found', 'Product not found');
+    const [open] = await tx`SELECT count(*)::int AS n FROM order_items oi JOIN product_variants v ON v.id = oi.variant_id
+        JOIN seller_orders so ON so.id = oi.seller_order_id
+       WHERE v.product_id = ${productId} AND so.status NOT IN ('delivered','completed','cancelled','returned')`;
+    if ((open.n as number) > 0) fail('conflict', 'This product is in an open order. Finish or cancel that order first, or hide the product for now.');
+    await tx`UPDATE products SET deleted_at = now(), status = 'archived', updated_at = now() WHERE id = ${productId}`;
+    await audit(tx, p, 'product.delete', 'product', productId, { sellerId, cityId });
+  });
+  return c.json({ ok: true });
+});
+
+sellerRoutes.delete('/seller/:sellerId/products/:productId/media/:pmId', async (c) => {
+  const { sellerId } = await gate(c, CATALOG, 'sellers.manage_catalog');
+  const [r] = await c.get('db')`DELETE FROM product_media pm USING products p WHERE pm.id = ${param(c, 'pmId')} AND pm.product_id = p.id
+                                 AND p.id = ${param(c, 'productId')} AND p.seller_id = ${sellerId} RETURNING pm.id`;
+  if (!r) fail('not_found', 'Photo not found');
+  return c.json({ ok: true });
+});
+
+/** Shop details the owner can change: contact mobile and shop address (the shop name shown to customers is on the store). */
+sellerRoutes.patch('/seller/:sellerId/profile', async (c) => {
+  const { p, sellerId, cityId } = await gate(c, OWNER);
+  const b = await body(c, z.object({ contactPhone: z.string().max(20).optional(), shopAddress: z.string().trim().min(5).max(300).optional(),
+    contactEmail: z.string().email().nullable().optional() }));
+  await c.get('db')`UPDATE sellers SET contact_phone = coalesce(${b.contactPhone ? normalizePhone(b.contactPhone) : null}, contact_phone),
+      shop_address = coalesce(${b.shopAddress ?? null}, shop_address),
+      contact_email = CASE WHEN ${b.contactEmail === undefined} THEN contact_email ELSE ${b.contactEmail ?? null} END, updated_at = now() WHERE id = ${sellerId}`;
+  await audit(c.get('db'), p, 'seller.profile', 'seller', sellerId, { sellerId, cityId, after: b });
+  return c.json({ ok: true });
+});
+
+sellerRoutes.get('/seller/:sellerId/shop', async (c) => {
+  const { sellerId } = await gate(c, MANAGERS, 'sellers.view');
+  const [r] = await c.get('db')`SELECT s.business_name, s.owner_name, s.contact_phone, s.contact_email, s.shop_address, st.name, st.name_ur, st.slug,
+      st.description, st.description_ur, st.logo_key, st.pickup_enabled, st.pickup_address FROM sellers s JOIN stores st ON st.seller_id = s.id WHERE s.id = ${sellerId}`;
+  return c.json({ shop: r });
 });
 
 sellerRoutes.post('/seller/:sellerId/products/:productId/variants', async (c) => {

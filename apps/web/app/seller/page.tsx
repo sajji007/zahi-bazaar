@@ -1,13 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api, isLoggedIn, rs } from '@/lib/api';
+import { api, isLoggedIn, mediaUrl, rs } from '@/lib/api';
 import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
 
 const STATUS_LABEL: Record<string, string> = { pending_verification: 'Waiting for approval', rejected: 'Not approved', suspended: 'Suspended', temporarily_closed: 'Closed for now', draft: 'Draft' };
-const TAB_LABEL: Record<string, string> = { dashboard: 'Dashboard', orders: 'Orders', products: 'Products', delivery: 'Delivery', documents: 'Documents' };
+const TAB_LABEL: Record<string, string> = { dashboard: 'Dashboard', orders: 'Orders', products: 'Products', shop: 'My shop', delivery: 'Delivery', documents: 'Documents' };
 const PRODUCT_STATUS: Record<string, string> = { draft: 'Draft (not sent)', pending_review: 'Waiting for Zahi Bazaar check', published: 'Live', rejected: 'Needs changes', archived: 'Hidden' };
 const ORDER_STATUS: Record<string, string> = {
   pending: 'New order', confirmed: 'Accepted', preparing: 'Being prepared', ready_for_pickup: 'Ready for pickup', assigned_for_delivery: 'Rider assigned',
@@ -107,12 +107,102 @@ function Documents({ sellerId, compact }: { sellerId: string; compact?: boolean 
   );
 }
 
+type ProductRow = { id: string; slug: string; title_en: string; status: string; moderation_note: string | null; image_key: string | null;
+  variants: { id: string; sku: string; price: number; salePrice: number | null; onHand: number | null; reserved: number | null }[] | null };
+type ProductDetail = { product: { id: string; slug: string; status: string; title_en: string; title_ur: string | null; description_en: string | null;
+  category_id: string; moderation_note: string | null; was_live: boolean };
+  variants: { id: string; sku: string; price: number; sale_price: number | null; on_hand: number | null; reserved: number | null }[];
+  images: { id: string; storage_key: string }[] };
+
+/** Stock for one item: − / + one, or type the new count. Changes go live at once (no review). */
+function StockBox({ sellerId, v, onDone }: { sellerId: string; v: { id: string; onHand: number | null; reserved: number | null }; onDone: () => void }) {
+  const act = useAction();
+  const [val, setVal] = useState(String(v.onHand ?? 0));
+  useEffect(() => setVal(String(v.onHand ?? 0)), [v.onHand]);
+  const setTo = (next: number) => {
+    const delta = next - (v.onHand ?? 0);
+    if (!Number.isInteger(next) || next < 0 || delta === 0) return;
+    act.run(() => api(`/seller/${sellerId}/inventory/${v.id}/adjust`, { method: 'POST', body: { delta, reason: 'Stock updated by the shop', kind: delta > 0 ? 'stock_in' : 'adjustment' } }), 'Stock saved').then(onDone);
+  };
+  return (
+    <div>
+      <div className="row" style={{ gap: 4 }}>
+        <button type="button" className="btn ghost" style={{ padding: '2px 10px' }} disabled={act.busy || (v.onHand ?? 0) <= 0} onClick={() => setTo((v.onHand ?? 0) - 1)} aria-label="One less">−</button>
+        <input type="number" min={0} value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => setTo(Number(val))}
+          onKeyDown={(e) => { if (e.key === 'Enter') setTo(Number(val)); }} style={{ width: 70, textAlign: 'center' }} aria-label="Stock" />
+        <button type="button" className="btn ghost" style={{ padding: '2px 10px' }} disabled={act.busy} onClick={() => setTo((v.onHand ?? 0) + 1)} aria-label="One more">+</button>
+      </div>
+      {(v.reserved ?? 0) > 0 && <div className="muted" style={{ fontSize: 12 }}>{v.reserved} in open orders</div>}
+      {act.error && <div className="alert err" style={{ fontSize: 12 }}>{act.error}</div>}
+    </div>
+  );
+}
+
+function EditProduct({ sellerId, id, cats, onClose }: { sellerId: string; id: string; cats: { id: string; name_en: string }[]; onClose: (changed: boolean) => void }) {
+  const d = useApi<ProductDetail>(`/seller/${sellerId}/products/${id}`, [id]);
+  const [f, setF] = useState<null | { titleEn: string; titleUr: string; descriptionEn: string; categoryId: string; price: string; salePrice: string }>(null);
+  const act = useAction();
+  useEffect(() => {
+    if (!d.data || f) return;
+    const v = d.data.variants[0];
+    setF({ titleEn: d.data.product.title_en, titleUr: d.data.product.title_ur ?? '', descriptionEn: d.data.product.description_en ?? '',
+      categoryId: d.data.product.category_id, price: v ? String(Number(v.price) / 100) : '', salePrice: v?.sale_price != null ? String(Number(v.sale_price) / 100) : '' });
+  }, [d.data, f]);
+  if (!d.data || !f) return <div className="card"><Msg error={d.error} />{!d.error && 'Loading…'}</div>;
+  const pr = d.data.product; const v = d.data.variants[0];
+  const priceN = Number(f.price), saleN = f.salePrice ? Number(f.salePrice) : null;
+  const priceErr = !(priceN > 0) ? 'Enter the price in rupees, above 0.' : null;
+  const saleErr = saleN != null && (!(saleN > 0) || saleN >= priceN) ? `Discount price must be lower than the price (Rs ${f.price}). Leave it empty if there is no discount.` : null;
+  const textChanged = f.titleEn !== pr.title_en || f.titleUr !== (pr.title_ur ?? '') || f.descriptionEn !== (pr.description_en ?? '') || f.categoryId !== pr.category_id;
+  const save = () => (priceErr || saleErr) ? undefined : act.run(async () => {
+    if (textChanged) await api(`/seller/${sellerId}/products/${id}`, { method: 'PATCH', body: { titleEn: f.titleEn, titleUr: f.titleUr || undefined,
+      descriptionEn: f.descriptionEn || undefined, categoryId: f.categoryId } });
+    if (v) await api(`/seller/${sellerId}/variants/${v.id}`, { method: 'PATCH', body: { price: Math.round(priceN * 100), salePrice: saleN != null ? Math.round(saleN * 100) : null } });
+    onClose(true);
+  }, textChanged && pr.status === 'published' ? 'Saved. The new text is checked by Zahi Bazaar before it shows.' : 'Saved');
+  const addPhoto = (file?: File) => file && act.run(async () => {
+    const u = await uploadFile(file, 'product', sellerId);
+    await api(`/seller/${sellerId}/products/${id}/media`, { method: 'POST', body: { mediaId: u.id, sortOrder: d.data!.images.length } });
+    d.reload();
+  }, 'Photo added');
+  const removePhoto = (pmId: string) => confirm('Remove this photo?') && act.run(async () => { await api(`/seller/${sellerId}/products/${id}/media/${pmId}`, { method: 'DELETE' }); d.reload(); }, 'Photo removed');
+  return (
+    <div className="card stack">
+      <div className="row between"><h3 style={{ margin: 0 }}>Edit product</h3><button type="button" className="btn ghost" onClick={() => onClose(false)}>Close</button></div>
+      <p className="muted" style={{ margin: 0 }}>Price, discount and stock change at once. Changing the title, description or category of a live product sends it to Zahi Bazaar for a quick check first.</p>
+      <label>Title (English)</label><input value={f.titleEn} onChange={(e) => setF({ ...f, titleEn: e.target.value })} />
+      <label>عنوان (اردو)</label><input dir="rtl" value={f.titleUr} onChange={(e) => setF({ ...f, titleUr: e.target.value })} />
+      <label>Category</label><select value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select>
+      <label>Description</label><textarea value={f.descriptionEn} onChange={(e) => setF({ ...f, descriptionEn: e.target.value })} />
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div><label>Price (Rs)</label><input type="number" min={1} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></div>
+        <div><label>Discount price (Rs, optional)</label><input type="number" min={0} value={f.salePrice} placeholder="Leave empty if no discount" onChange={(e) => setF({ ...f, salePrice: e.target.value })} /></div>
+      </div>
+      {priceErr && <div className="alert err">{priceErr}</div>}
+      {saleErr && <div className="alert err">{saleErr}</div>}
+      {textChanged && pr.status === 'published' && <div className="alert info">These text changes will be checked before customers see them.</div>}
+      <b>Photos</b>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {d.data.images.map((im) => <div key={im.id} style={{ position: 'relative' }}>
+          <img src={mediaUrl(im.storage_key)} alt="" width={84} height={84} style={{ objectFit: 'cover', borderRadius: 8 }} />
+          <button type="button" className="btn ghost" style={{ position: 'absolute', top: 2, right: 2, padding: '0 6px', background: '#fff' }} onClick={() => removePhoto(im.id)} aria-label="Remove photo">×</button></div>)}
+        <label className="btn secondary" style={{ cursor: 'pointer' }}>Add photo<input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+          onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
+      </div>
+      <p><button className="btn" disabled={act.busy || !!priceErr || !!saleErr || f.titleEn.trim().length < 3} onClick={save}>{act.busy ? 'Saving…' : 'Save changes'}</button></p>
+      <Msg error={act.error} ok={act.ok} />
+    </div>
+  );
+}
+
 function Products({ sellerId }: { sellerId: string }) {
-  const list = useApi<{ products: { id: string; slug: string; title_en: string; status: string; moderation_note: string | null }[] }>(`/seller/${sellerId}/products`);
+  const list = useApi<{ products: ProductRow[] }>(`/seller/${sellerId}/products?limit=100`);
   const cats = useApi<{ categories: { id: string; name_en: string }[] }>('/categories');
+  const [editing, setEditing] = useState<string | null>(null);
   const [f, setF] = useState({ titleEn: '', titleUr: '', categoryId: '', descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false });
   const [img, setImg] = useState<File | null>(null);
   const act = useAction();
+  const rowAct = useAction();
   // Checked here first, so the seller sees exactly what to fix next to the field.
   const priceN = Number(f.price), saleN = f.salePrice ? Number(f.salePrice) : null;
   const priceErr = f.price && !(priceN > 0) ? 'Enter the price in rupees, above 0.' : null;
@@ -123,17 +213,33 @@ function Products({ sellerId }: { sellerId: string }) {
       titleEn: f.titleEn, titleUr: f.titleUr || undefined, categoryId: f.categoryId, descriptionEn: f.descriptionEn || undefined, allowCourier: f.allowCourier,
       variants: [{ sku: f.sku || `SKU-${Date.now()}`, price: Math.round(Number(f.price) * 100), salePrice: f.salePrice ? Math.round(Number(f.salePrice) * 100) : null, stock: Number(f.stock) }] } });
     if (img) { const u = await uploadFile(img, 'product', sellerId); await api(`/seller/${sellerId}/products/${r.id}/media`, { method: 'POST', body: { mediaId: u.id } }); }
+    setF({ titleEn: '', titleUr: '', categoryId: f.categoryId, descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false }); setImg(null);
     list.reload();
-  }, 'Product saved as draft. Submit it for review when ready.');
+  }, 'Product saved. Tap "Send for check" next to it so Zahi Bazaar can put it live.');
+  const rowDo = (path: string, method: string, ok: string, ask?: string) => { if (ask && !confirm(ask)) return; rowAct.run(() => api(`/seller/${sellerId}/products/${path}`, { method }), ok).then(list.reload); };
   return (
     <div className="two">
       <div className="stack">
-        <table><thead><tr><th>Product</th><th>Status</th><th></th></tr></thead><tbody>
-          {list.data?.products.map((p) => <tr key={p.id}><td>{p.title_en}{p.moderation_note && <div className="muted">{p.moderation_note}</div>}</td><td><span className="badge">{PRODUCT_STATUS[p.status] ?? p.status}</span></td>
-            <td>{['draft', 'rejected'].includes(p.status) && <button className="btn ghost" onClick={() => act.run(() => api(`/seller/${sellerId}/products/${p.id}/submit`, { method: 'POST' }), 'Sent for review').then(list.reload)}>Send for check</button>}
-              {p.status === 'published' && <Link href={`/p/${p.slug}`}>View</Link>}</td></tr>)}
+        <Msg error={rowAct.error ?? list.error} ok={rowAct.ok} />
+        {list.data && !list.data.products.length && <p className="muted">No products yet. Add your first one with the form.</p>}
+        <table><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th></th></tr></thead><tbody>
+          {list.data?.products.map((p) => { const v = p.variants?.[0]; return <tr key={p.id}>
+            <td><div className="row" style={{ gap: 8 }}><img src={mediaUrl(p.image_key)} alt="" width={44} height={44} style={{ objectFit: 'cover', borderRadius: 6 }} />
+              <div>{p.title_en}<div><span className={`badge ${p.status === 'published' ? 'green' : p.status === 'rejected' ? 'red' : p.status === 'archived' ? 'gray' : 'orange'}`}>{PRODUCT_STATUS[p.status] ?? p.status}</span></div>
+              {p.moderation_note && <div className="muted">{p.moderation_note}</div>}</div></div></td>
+            <td>{v ? <>{rs(v.salePrice ?? v.price)}{v.salePrice != null && <div className="muted" style={{ textDecoration: 'line-through' }}>{rs(v.price)}</div>}</> : '—'}</td>
+            <td>{v && <StockBox sellerId={sellerId} v={v} onDone={list.reload} />}</td>
+            <td className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
+              <button className="btn secondary" onClick={() => setEditing(p.id)}>Edit</button>
+              {['draft', 'rejected'].includes(p.status) && <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/submit`, 'POST', 'Sent for check')}>Send for check</button>}
+              {p.status === 'published' && <Link className="btn ghost" href={`/p/${p.slug}`}>View</Link>}
+              {p.status !== 'archived' ? <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/archive`, 'POST', 'Hidden from customers', `Hide "${p.title_en}" from customers? You can show it again later.`)}>Hide</button>
+                : <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/unarchive`, 'POST', 'Shown again')}>Show</button>}
+              <button className="btn ghost" style={{ color: 'var(--zb-bad)' }} disabled={rowAct.busy} onClick={() => rowDo(p.id, 'DELETE', 'Product deleted', `Delete "${p.title_en}" for good? Past orders keep their own copy.`)}>Delete</button>
+            </td></tr>; })}
         </tbody></table>
       </div>
+      {editing ? <EditProduct sellerId={sellerId} id={editing} cats={cats.data?.categories ?? []} onClose={(changed) => { setEditing(null); if (changed) list.reload(); }} /> :
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Add product</h3>
         <label>Title (English)</label><input value={f.titleEn} onChange={(e) => setF({ ...f, titleEn: e.target.value })} />
@@ -155,7 +261,7 @@ function Products({ sellerId }: { sellerId: string }) {
         <label>Photo (JPG, PNG or WEBP, up to 5 MB)</label><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImg(e.target.files?.[0] ?? null)} />
         <p><button className="btn" disabled={act.busy || !f.titleEn || !f.categoryId || !f.price || !!priceErr || !!saleErr || !!titleErr} onClick={create}>Save product</button></p>
         <Msg error={act.error} ok={act.ok} />
-      </div>
+      </div>}
     </div>
   );
 }
@@ -266,6 +372,55 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
   );
 }
 
+type ShopData = { shop: { business_name: string; owner_name: string; contact_phone: string | null; contact_email: string | null; shop_address: string | null;
+  name: string; name_ur: string | null; slug: string; description: string | null; description_ur: string | null; logo_key: string | null } };
+
+/** "My shop": what customers see (name, logo, about) and the shop's contact details. Timings and pickup are on the Delivery tab. */
+function MyShop({ sellerId, isOwner, onSaved }: { sellerId: string; isOwner: boolean; onSaved: () => void }) {
+  const d = useApi<ShopData>(`/seller/${sellerId}/shop`, [sellerId]);
+  const [f, setF] = useState<null | { name: string; nameUr: string; description: string; descriptionUr: string; phone: string; address: string }>(null);
+  const act = useAction();
+  useEffect(() => {
+    if (!d.data || f) return;
+    const sh = d.data.shop;
+    setF({ name: sh.name, nameUr: sh.name_ur ?? '', description: sh.description ?? '', descriptionUr: sh.description_ur ?? '', phone: sh.contact_phone ?? '', address: sh.shop_address ?? '' });
+  }, [d.data, f]);
+  if (!d.data || !f) return <Msg error={d.error} />;
+  const sh = d.data.shop;
+  const save = () => act.run(async () => {
+    await api(`/seller/${sellerId}/store`, { method: 'PATCH', body: { name: f.name, nameUr: f.nameUr, description: f.description, descriptionUr: f.descriptionUr } });
+    if (isOwner) await api(`/seller/${sellerId}/profile`, { method: 'PATCH', body: { contactPhone: f.phone || undefined, shopAddress: f.address || undefined } });
+    d.reload(); onSaved();
+  }, 'Shop details saved');
+  const logo = (file?: File) => file && act.run(async () => {
+    const u = await uploadFile(file, 'store_logo', sellerId);
+    await api(`/seller/${sellerId}/store`, { method: 'PATCH', body: { logoKey: u.key } });
+    d.reload();
+  }, 'Logo saved');
+  return (
+    <div className="card stack" style={{ maxWidth: 640 }}>
+      <h3 style={{ marginTop: 0 }}>My shop</h3>
+      <div className="row" style={{ gap: 12 }}>
+        <img src={mediaUrl(sh.logo_key)} alt="Shop logo" width={72} height={72} style={{ objectFit: 'cover', borderRadius: 12, background: '#fff' }} />
+        <label className="btn secondary" style={{ cursor: 'pointer' }}>{sh.logo_key ? 'Change logo' : 'Add logo'}<input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+          onChange={(e) => { logo(e.target.files?.[0]); e.target.value = ''; }} /></label>
+        <Link href={`/store/${sh.slug}`} className="btn ghost">See my shop page</Link>
+      </div>
+      <label>Shop name shown to customers</label><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <label>دکان کا نام (اردو)</label><input dir="rtl" value={f.nameUr} onChange={(e) => setF({ ...f, nameUr: e.target.value })} />
+      <label>About the shop</label><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="What you sell, since when, anything special" />
+      <label>دکان کے بارے میں (اردو)</label><textarea dir="rtl" value={f.descriptionUr} onChange={(e) => setF({ ...f, descriptionUr: e.target.value })} />
+      {isOwner && <>
+        <label>Shop mobile number</label><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" />
+        <label>Shop address</label><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
+      </>}
+      <p className="muted" style={{ margin: 0 }}>Map location is at the top of this page. Timings, delivery and pickup are on the Delivery tab.</p>
+      <p><button className="btn" disabled={act.busy || f.name.trim().length < 2} onClick={save}>{act.busy ? 'Saving…' : 'Save shop details'}</button></p>
+      <Msg error={act.error} ok={act.ok} />
+    </div>
+  );
+}
+
 function Setup({ steps, onGo }: { steps: { key: string; done: boolean }[]; onGo: (tab: string) => void }) {
   const left = steps.filter((x) => !x.done).length;
   if (!left) return null;
@@ -347,7 +502,7 @@ export default function SellerCenter() {
       {alertMsg && <div className="alert ok row between" role="status"><span>{alertMsg}</span><span className="row" style={{ gap: 6 }}>
         <button className="btn" onClick={() => { setTab('orders'); setAlertMsg(null); }}>Open orders</button><button className="btn ghost" onClick={() => setAlertMsg(null)}>Close</button></span></div>}
       {setup.data && <Setup steps={setup.data.steps} onGo={setTab} />}
-      <div className="tabs">{['dashboard', 'orders', 'products', 'delivery', 'documents'].map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+      <div className="tabs">{['dashboard', 'orders', 'products', 'shop', 'delivery', 'documents'].map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
         {TAB_LABEL[t]}{t === 'orders' && newOrders ? ` (${newOrders} new)` : ''}</button>)}</div>
       {tab === 'dashboard' && (dash.data ? <div className="kpi">
         {Object.entries(dash.data.counts ?? {}).map(([k, v]) => <div key={k} className="card">{DASH_LABEL[k] ?? k.replaceAll('_', ' ')}<b>{k === 'sales_30d' ? rs(Number(v)) : v}</b></div>)}
@@ -357,6 +512,7 @@ export default function SellerCenter() {
       {tab === 'products' && <Products sellerId={seller.id} />}
       {tab === 'orders' && <Orders sellerId={seller.id} />}
       {tab === 'delivery' && <Delivery sellerId={seller.id} onSaved={setup.reload} />}
+      {tab === 'shop' && <MyShop sellerId={seller.id} isOwner={(seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true} onSaved={mine.reload} />}
       {tab === 'documents' && !['pending_verification', 'rejected'].includes(seller.status) && <Documents sellerId={seller.id} />}
     </div>
   );

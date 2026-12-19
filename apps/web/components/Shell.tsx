@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { NotificationBell } from './Notifications';
+import { BusyBar } from './Busy';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LocaleProvider, useI18n } from '@/lib/i18n';
@@ -153,6 +154,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <LocaleProvider>
       <FlagsProvider>
+        <BusyBar />
         <DemoBar />
         <Header />
         <main><div className="container">{children}</div></main>

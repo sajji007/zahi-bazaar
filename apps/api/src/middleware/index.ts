@@ -70,14 +70,15 @@ export const authenticate: MiddlewareHandler<{ Variables: AppVars }> = async (c,
     const claims = await verifyJwt(h.slice(7), c.get('env').JWT_SECRET);
     if (claims) {
       const db = c.get('db');
-      const [row] = await db`SELECT s.mfa_verified, s.reauth_at, s.revoked_at, s.expires_at, u.full_name, u.status
+      // both questions go to the database at the same time (one wait instead of two)
+      const [[row], grants] = await Promise.all([db`SELECT s.mfa_verified, s.reauth_at, s.revoked_at, s.expires_at, u.full_name, u.status
                                FROM sessions s JOIN users u ON u.id = s.user_id
-                              WHERE s.id = ${claims.sid} AND s.user_id = ${claims.sub}`;
+                              WHERE s.id = ${claims.sid} AND s.user_id = ${claims.sub}`, loadGrants(db, claims.sub)]);
       if (row && !row.revoked_at && new Date(row.expires_at as string) > new Date() && row.status === 'active') {
         const p: Principal = {
           userId: claims.sub, sessionId: claims.sid, mfaVerified: Boolean(row.mfa_verified),
           reauthAt: row.reauth_at ? new Date(row.reauth_at as string) : null, fullName: row.full_name as string,
-          grants: await loadGrants(db, claims.sub),
+          grants,
         };
         c.set('principal', p);
       }

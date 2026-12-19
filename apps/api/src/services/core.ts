@@ -23,15 +23,18 @@ export async function securityEvent(db: Db, userId: string | null, kind: string,
 export interface FlagCtx { cityId?: string | null; sellerId?: string | null; categoryId?: string | null; platform?: string | null; role?: string | null }
 
 export async function flagStates(db: Db, ctx: FlagCtx = {}): Promise<Record<string, boolean>> {
-  const flags = await db`SELECT key, enabled, depends_on FROM feature_flags`;
-  const cityRows = ctx.cityId ? await db`SELECT flag_key, enabled FROM feature_flag_city_overrides WHERE city_id = ${ctx.cityId}` : [];
   const pairs: [string, string][] = [];
   if (ctx.sellerId) pairs.push(['seller', ctx.sellerId]);
   if (ctx.categoryId) pairs.push(['category', ctx.categoryId]);
   if (ctx.platform) pairs.push(['platform', ctx.platform]);
   if (ctx.role) pairs.push(['role', ctx.role]);
-  const scoped = pairs.length ? await db`SELECT o.flag_key, o.enabled FROM feature_flag_overrides o
-      JOIN unnest(${pairs.map((x) => x[0])}::text[], ${pairs.map((x) => x[1])}::text[]) AS m(t, v) ON o.scope_type = m.t AND o.scope_value = m.v` : [];
+  // the three lookups are independent, so they are asked at the same time
+  const [flags, cityRows, scoped] = await Promise.all([
+    db`SELECT key, enabled, depends_on FROM feature_flags`,
+    ctx.cityId ? db`SELECT flag_key, enabled FROM feature_flag_city_overrides WHERE city_id = ${ctx.cityId}` : Promise.resolve([]),
+    pairs.length ? db`SELECT o.flag_key, o.enabled FROM feature_flag_overrides o
+      JOIN unnest(${pairs.map((x) => x[0])}::text[], ${pairs.map((x) => x[1])}::text[]) AS m(t, v) ON o.scope_type = m.t AND o.scope_value = m.v` : Promise.resolve([]),
+  ]);
   const overrides = new Map<string, boolean[]>();
   for (const r of [...cityRows, ...scoped]) {
     const k = r.flag_key as string; overrides.set(k, [...(overrides.get(k) ?? []), r.enabled as boolean]);

@@ -106,30 +106,31 @@ publicRoutes.get('/home', async (c) => {
   const db = c.get('db');
   const city = await cityFrom(c);
   const cityId = (city?.id as string) ?? null;
-  const flags = await allFlags(db, cityId, { platform: platformOf(c) });
-  const home = (await getPublished<{ sections: Record<string, unknown>[] }>(db, 'homepage')) ?? { sections: [] };
+  const [flags, homeDoc] = await Promise.all([allFlags(db, cityId, { platform: platformOf(c) }),
+    getPublished<{ sections: Record<string, unknown>[] }>(db, 'homepage')]);
+  const home = homeDoc ?? { sections: [] };
   const sectionOn: Record<string, string> = { official_store: 'official_store', flash_sale: 'flash_sales', featured_stores: 'featured_stores',
     local_stores: 'local_marketplace' };
   const sections = home.sections.filter((s) => s.visible
     && (!s.cityIds || (s.cityIds as string[]).length === 0 || (cityId && (s.cityIds as string[]).includes(cityId)))
     && (!sectionOn[s.template as string] || flags[sectionOn[s.template as string]]));
   // Display switches (Feature Manager → Website & app display): hidden parts are simply not sent, so web and app follow at once.
-  const banners = flags.show_home_banners === false ? [] : await db`SELECT id, placement, image_key, link_url, alt_en, alt_ur FROM banners
+  const bannersQ = flags.show_home_banners === false ? Promise.resolve([]) : db`SELECT id, placement, image_key, link_url, alt_en, alt_ur FROM banners
                             WHERE is_active AND deleted_at IS NULL AND archived_at IS NULL AND (city_id IS NULL OR city_id = ${cityId})
                               AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now()) ORDER BY sort_order`;
-  let localStores: readonly unknown[] = [];
-  if (city && city.local_shopping && flags.show_local_stores !== false) {
-    localStores = await db`SELECT st.slug, st.name, st.name_ur, st.logo_key, st.rating_avg, st.is_verified, st.is_official FROM stores st
+  const localQ: Promise<readonly unknown[]> = city && city.local_shopping && flags.show_local_stores !== false
+    ? db`SELECT st.slug, st.name, st.name_ur, st.logo_key, st.rating_avg, st.is_verified, st.is_official FROM stores st
                             JOIN sellers s ON s.id = st.seller_id WHERE s.city_id = ${cityId} AND s.status = 'approved' AND st.is_active
                               AND NOT st.is_official
-                            ORDER BY st.rating_avg DESC, st.created_at LIMIT 12`;
-  }
-  let officialStore: unknown = null;
-  if (flags.official_store && sections.some((s) => s.template === 'official_store')) {
-    const b = await getPublished<Record<string, unknown>>(db, storeDocKey(OFFICIAL_STORE_ID));
-    const [st] = await db`SELECT slug, is_active FROM stores WHERE id = ${OFFICIAL_STORE_ID}`;
-    if (b && b.isActive && st?.is_active && (b.homepage as { visible: boolean }).visible) officialStore = { id: OFFICIAL_STORE_ID, slug: st.slug, ...b };
-  }
+                            ORDER BY st.rating_avg DESC, st.created_at LIMIT 12` : Promise.resolve([]);
+  const officialQ = (async () => {
+    if (!(flags.official_store && sections.some((s) => s.template === 'official_store'))) return null;
+    const [b, [st]] = await Promise.all([getPublished<Record<string, unknown>>(db, storeDocKey(OFFICIAL_STORE_ID)),
+      db`SELECT slug, is_active FROM stores WHERE id = ${OFFICIAL_STORE_ID}`]);
+    return b && b.isActive && st?.is_active && (b.homepage as { visible: boolean }).visible ? { id: OFFICIAL_STORE_ID, slug: st.slug, ...b } : null;
+  })();
+  // the remaining lookups do not depend on each other, so they run together
+  const [banners, localStores, officialStore] = await Promise.all([bannersQ, localQ, officialQ]);
   return c.json({
     city: city ? Object.fromEntries(PUBLIC_CITY_COLS.map((k) => [k, city[k]])) : null,
     comingSoon: city ? city.launch_state === 'coming_soon' : false,
