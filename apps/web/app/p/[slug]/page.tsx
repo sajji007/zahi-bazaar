@@ -66,7 +66,7 @@ export default function ProductPage() {
             <label key={o.method} style={{ fontWeight: 400, display: 'flex', gap: 8, alignItems: 'center' }}>
               <input type="radio" name="m" checked={chosen === o.method} onChange={() => setMethod(o.method)} />
               {METHOD[o.method]} · {o.charge ? rs(o.charge) : 'Free'}
-              {o.etaMinutes ? ` · ~${o.etaMinutes} min` : o.etaDays ? ` · ${o.etaDays[0]}–${o.etaDays[1]} days` : ''}
+              {o.etaMinutes ? ` · about ${o.etaMinutes < 60 ? `${o.etaMinutes} min` : o.etaMinutes < 1440 ? `${Math.round(o.etaMinutes / 30) / 2} hours` : `${Math.round(o.etaMinutes / 1440)} days`}` : o.etaDays ? ` · ${o.etaDays[0]}–${o.etaDays[1]} days` : ''}
               {!o.codAllowed && <span className="badge gray">No COD</span>}
             </label>
           ))}

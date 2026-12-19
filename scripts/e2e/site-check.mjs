@@ -174,8 +174,12 @@ await step('Item goes live (stand-in for the admin) and its page opens with the 
   productSlug = p.slug;
   await page.goto(BASE + '/', { waitUntil: 'networkidle' });
   const pick = page.locator('select[aria-label]').first();
-  if (await pick.count()) await pick.selectOption({ label: 'Khairpur Tamewali' }).catch(() => {});
-  await page.goto(`${BASE}/p/${productSlug}`, { waitUntil: 'networkidle' });
+  // choosing the city reloads the page; wait for that before opening the item, or the reload cancels it
+  if (await pick.count()) await Promise.all([page.waitForEvent('load', { timeout: 15000 }).catch(() => {}),
+    pick.selectOption({ label: 'Khairpur Tamewali' }).catch(() => {})]);
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.goto(`${BASE}/p/${productSlug}`, { waitUntil: 'networkidle' })
+    .catch(async () => page.goto(`${BASE}/p/${productSlug}`, { waitUntil: 'networkidle' }));
   await page.getByText('E2E test item (auto removed)').first().waitFor({ timeout: 15000 });
   const img = page.locator('main img[alt="E2E test item (auto removed)"]').first();
   await img.waitFor({ timeout: 15000 });

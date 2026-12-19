@@ -19,6 +19,13 @@ const ACTION_LABEL: Record<string, string> = {
 const SETUP_LABEL: Record<string, [string, string]> = {
   documents: ['Upload CNIC front and back', 'documents'], approved: ['Zahi Bazaar approves your shop', 'documents'], location: ['Set your shop on the map', ''],
   delivery: ['Set delivery charges and areas (or pickup)', 'delivery'], first_product: ['Add your first product', 'products'], live: ['First product goes live', 'products'] };
+/** How a delivery time reads for customers: "30 min", "1 hour", "1.5 hours", "1 day". */
+function etaText(m: number): string {
+  if (!m || m < 1) return '—';
+  if (m < 60) return `${m} min`;
+  if (m < 1440) { const h = Math.round(m / 30) / 2; return `${h} hour${h === 1 ? '' : 's'}`; }
+  const d = Math.round(m / 1440); return `${d} day${d === 1 ? '' : 's'}`;
+}
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DASH_LABEL: Record<string, string> = {
   new_orders: 'New orders', in_progress: 'In progress', delivered_30d: 'Delivered (30 days)', sales_30d: 'Sales (30 days)',
@@ -195,7 +202,7 @@ type DeliveryData = {
 /** Delivery charges, hours and areas, plus store pickup: one simple form. Amounts are typed in rupees. */
 function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => void }) {
   const d = useApi<DeliveryData>(`/seller/${sellerId}/delivery`, [sellerId]);
-  const [f, setF] = useState<null | { self: boolean; charge: string; freeAbove: string; minOrder: string; hours: string; start: string; end: string; holidays: number[]; paused: boolean;
+  const [f, setF] = useState<null | { self: boolean; charge: string; freeAbove: string; minOrder: string; minutes: string; start: string; end: string; holidays: number[]; paused: boolean;
     pickup: boolean; pickupAddress: string; allAreas: boolean; areas: Record<string, string> }>(null);
   const act = useAction();
   useEffect(() => {
@@ -203,7 +210,7 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
     const st = d.data.settings;
     const areaRows = d.data.coverage.filter((c) => c.area_id);
     setF({ self: st?.self_delivery_enabled ?? true, charge: String((st?.default_charge ?? 10000) / 100), freeAbove: st?.free_delivery_above != null ? String(st.free_delivery_above / 100) : '',
-      minOrder: String((st?.minimum_order ?? 0) / 100), hours: String(Math.round((st?.estimated_minutes ?? 120) / 60 * 10) / 10),
+      minOrder: String((st?.minimum_order ?? 0) / 100), minutes: String(st?.estimated_minutes ?? 60),
       start: st?.working_hours?.start ?? '09:00', end: st?.working_hours?.end ?? '21:00', holidays: st?.weekly_holidays ?? [], paused: st?.paused ?? false,
       pickup: d.data.store?.pickup_enabled ?? false, pickupAddress: d.data.store?.pickup_address ?? '',
       allAreas: areaRows.length === 0, areas: Object.fromEntries(areaRows.map((c) => [c.area_id!, c.charge != null ? String(c.charge / 100) : ''])) });
@@ -212,7 +219,7 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
   const paisa = (v: string) => Math.round(Number(v || '0') * 100);
   const save = () => act.run(async () => {
     await api(`/seller/${sellerId}/delivery-settings`, { method: 'PUT', body: { selfDeliveryEnabled: f.self, defaultCharge: paisa(f.charge),
-      freeDeliveryAbove: f.freeAbove ? paisa(f.freeAbove) : null, minimumOrder: paisa(f.minOrder), estimatedMinutes: Math.max(10, Math.round(Number(f.hours || '2') * 60)),
+      freeDeliveryAbove: f.freeAbove ? paisa(f.freeAbove) : null, minimumOrder: paisa(f.minOrder), estimatedMinutes: Math.min(10080, Math.max(10, Math.round(Number(f.minutes || '60')))),
       workingHours: { start: f.start, end: f.end }, weeklyHolidays: f.holidays, paused: f.paused, dailyCapacity: null } });
     await api(`/seller/${sellerId}/coverage`, { method: 'PUT', body: { entries: f.allAreas ? [] : Object.entries(f.areas).map(([areaId, ch]) => ({ areaId, charge: ch ? paisa(ch) : null })) } });
     await api(`/seller/${sellerId}/store`, { method: 'PATCH', body: { pickupEnabled: f.pickup, ...(f.pickupAddress ? { pickupAddress: f.pickupAddress } : {}) } });
@@ -228,7 +235,10 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
           <div><label>Delivery charge (Rs)</label><input type="number" min={0} value={f.charge} onChange={(e) => set({ charge: e.target.value })} style={{ maxWidth: 140 }} /></div>
           <div><label>Free delivery above (Rs, optional)</label><input type="number" min={0} value={f.freeAbove} onChange={(e) => set({ freeAbove: e.target.value })} style={{ maxWidth: 160 }} /></div>
           <div><label>Minimum order (Rs)</label><input type="number" min={0} value={f.minOrder} onChange={(e) => set({ minOrder: e.target.value })} style={{ maxWidth: 140 }} /></div>
-          <div><label>Delivery time (hours)</label><input type="number" min={0.5} step={0.5} value={f.hours} onChange={(e) => set({ hours: e.target.value })} style={{ maxWidth: 120 }} /></div>
+          <div><label>Delivery time (minutes)</label><input type="number" min={10} step={5} value={f.minutes} onChange={(e) => set({ minutes: e.target.value })} style={{ maxWidth: 120 }} />
+            <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 4 }}>{[30, 45, 60, 90, 120].map((m) => (
+              <button key={m} type="button" className={Number(f.minutes) === m ? 'btn' : 'btn ghost'} style={{ padding: '2px 8px' }} onClick={() => set({ minutes: String(m) })}>{m < 60 ? `${m} min` : m % 60 ? `${m / 60} hr` : `${m / 60} hr`}</button>))}</div>
+            <div className="muted" style={{ fontSize: 12 }}>Customers see: {etaText(Number(f.minutes) || 0)}</div></div>
         </div>
         <b>Where do you deliver?</b>
         <label><input type="radio" checked={f.allAreas} onChange={() => set({ allAreas: true })} /> All areas of my city, same charge</label>
