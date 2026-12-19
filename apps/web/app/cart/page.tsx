@@ -41,7 +41,7 @@ export default function CartPage() {
     items: lines.map((l) => ({ variantId: l.variantId, qty: l.qty, method: l.method })),
     paymentMethod: lines.every((l) => l.method === 'pickup') ? 'pay_at_pickup' : 'cod',
     couponCode: coupon || null,
-    ...(authed && addressId ? { addressId } : { guest: { ...guest, areaId: guest.areaId || null, cityId: guest.cityId || cityId } }),
+    ...(authed && addressId && addressId !== 'new' ? { addressId } : { guest: { ...guest, areaId: guest.areaId || null, cityId: guest.cityId || cityId } }),
   }), [lines, coupon, authed, addressId, guest, cityId]);
 
   const update = (i: number, qty: number) => { const n = [...lines]; if (qty <= 0) n.splice(i, 1); else n[i] = { ...n[i], qty }; setLines(n); saveCart(n); setQuote(null); };
@@ -62,19 +62,26 @@ export default function CartPage() {
       </div>
       <div className="stack card">
         <h2 style={{ marginTop: 0 }}>{locale === 'ur' ? 'ڈیلیوری کا پتہ' : 'Delivery address'}</h2>
-        {authed && addresses.length > 0 ? (
+        {authed && addresses.length > 0 && (
           <select value={addressId} onChange={(e) => { setAddressId(e.target.value); setQuote(null); }}>
             {addresses.map((a) => <option key={a.id} value={a.id}>{a.recipient_name} — {a.line1}, {a.area_name ?? ''} {a.city_name}</option>)}
+            <option value="new">+ New address</option>
           </select>
-        ) : (
+        )}
+        {(!authed || addresses.length === 0 || addressId === 'new') && (
           <>
             {!authed && <p className="muted"><Link href="/login?next=/cart">{t('login')}</Link> · or continue as a guest</p>}
-            <label>Name</label><input value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} />
-            <label>Mobile number</label><input value={guest.phone} inputMode="tel" placeholder="03XX XXXXXXX" onChange={(e) => setGuest({ ...guest, phone: e.target.value })} />
-            <label>Area</label>
-            <select value={guest.areaId} onChange={(e) => setGuest({ ...guest, areaId: e.target.value })}><option value="">—</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name_en}</option>)}</select>
-            <label>House / street</label><input value={guest.line1} onChange={(e) => setGuest({ ...guest, line1: e.target.value })} />
-            <label>Landmark</label><input value={guest.landmark} onChange={(e) => setGuest({ ...guest, landmark: e.target.value })} />
+            {authed && <p className="muted">This address is saved to your account when you place the order.</p>}
+            <label>Name</label><input value={guest.name} onChange={(e) => { setGuest({ ...guest, name: e.target.value }); setQuote(null); }} />
+            <label>Mobile number</label><input value={guest.phone} inputMode="tel" placeholder="03XX XXXXXXX" onChange={(e) => { setGuest({ ...guest, phone: e.target.value }); setQuote(null); }} />
+            {areas.length > 0 ? (
+              <>
+                <label>Area (optional)</label>
+                <select value={guest.areaId} onChange={(e) => { setGuest({ ...guest, areaId: e.target.value }); setQuote(null); }}><option value="">Not listed / choose later</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name_en}</option>)}</select>
+              </>
+            ) : <p className="muted">Write your mohalla or area with the house / street below.</p>}
+            <label>House / street / mohalla</label><input value={guest.line1} onChange={(e) => { setGuest({ ...guest, line1: e.target.value }); setQuote(null); }} />
+            <label>Landmark</label><input value={guest.landmark} onChange={(e) => { setGuest({ ...guest, landmark: e.target.value }); setQuote(null); }} />
           </>
         )}
         <label>Coupon</label><input value={coupon} onChange={(e) => { setCoupon(e.target.value.toUpperCase()); setQuote(null); }} />

@@ -89,3 +89,29 @@ describe('My shop', () => {
     expect(short.status).toBe(422);
   });
 });
+
+describe('Checkout with a typed address', () => {
+  it('a signed-in customer can type a new address (no area) even with guest checkout off; it is saved to the account', async () => {
+    await openCity(h);
+    await h.sql`UPDATE feature_flags SET enabled = false WHERE key = 'guest_checkout'`;
+    const s = await sellerWithProduct(h, admin, { stock: 5 });
+    const cust = await h.user({ name: 'Typed Address Customer' });
+    const guest = { name: 'Typed Address Customer', phone: cust.phone, cityId: h.ids.kpt, areaId: null, line1: 'People Bazar', landmark: 'KPT' };
+    const items = [{ variantId: s.variantId, qty: 1, method: 'seller_delivery' }];
+    const q = await h.call('POST', '/v1/checkout/quote', { token: cust.token, body: { guest, items, paymentMethod: 'cod' } });
+    expect(q.status).toBe(200);
+    const o = await h.call('POST', '/v1/checkout/place', { token: cust.token, headers: { 'idempotency-key': `k-${Math.random().toString(36).slice(2)}` },
+      body: { guest, items, paymentMethod: 'cod' } });
+    expect(o.status).toBe(201);
+    const [ord] = await h.sql`SELECT customer_id, guest_contact FROM orders WHERE id = ${o.json.orderId as string}`;
+    expect(ord.customer_id).toBe(cust.id);
+    expect(ord.guest_contact).toBeNull();
+    const saved = await h.call('GET', '/v1/me/addresses', { token: cust.token });
+    expect(saved.json.addresses.length).toBe(1);
+    expect(saved.json.addresses[0].line1).toBe('People Bazar');
+    // not logged in, guest checkout off: refused with a clear message
+    const anon = await h.call('POST', '/v1/checkout/quote', { body: { guest, items, paymentMethod: 'cod' } });
+    expect(anon.status).toBe(403);
+    expect(anon.json.error.message).toMatch(/log in or create an account/);
+  });
+});

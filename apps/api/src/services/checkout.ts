@@ -10,6 +10,7 @@ import { allFlags, enqueueJob, notify } from './core';
 import { deliveryOptions, setting, type DeliveryMethod, type DeliveryOption } from './shipping';
 import { commissionAmount, resolveCommission } from './commission';
 import { addEvent } from './orders';
+import { normalizePhone } from './auth';
 
 export interface CheckoutItem { variantId: string; qty: number; method: DeliveryMethod }
 export interface CheckoutInput {
@@ -63,9 +64,23 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
       if (!a) fail('not_found', 'Address not found');
       dest = { cityId: a.city_id as string, areaId: (a.area_id as string) ?? null,
         snapshot: { name: a.recipient_name, phone: a.phone, cityId: a.city_id, areaId: a.area_id, line1: a.line1, landmark: a.landmark, label: a.label } };
+    } else if (inp.guest && actor) {
+      // a signed-in customer typed a new address at checkout: it is their own delivery address, not a guest order.
+      // When the order is placed the address is also saved to their account, so next time they can just pick it.
+      const g = { ...inp.guest, phone: normalizePhone(inp.guest.phone) };
+      dest = { cityId: g.cityId, areaId: g.areaId ?? null, snapshot: { ...g } };
+      if (place) {
+        const [same] = await db`SELECT id FROM addresses WHERE user_id = ${actor.userId} AND city_id = ${g.cityId}
+                                 AND area_id IS NOT DISTINCT FROM ${g.areaId ?? null} AND lower(line1) = lower(${g.line1})`;
+        if (!same) {
+          const [{ n }] = await db`SELECT count(*)::int AS n FROM addresses WHERE user_id = ${actor.userId}`;
+          await db`INSERT INTO addresses (user_id, label, recipient_name, phone, city_id, area_id, line1, landmark, is_default)
+                   VALUES (${actor.userId}, 'home', ${g.name}, ${g.phone}, ${g.cityId}, ${g.areaId ?? null}, ${g.line1}, ${g.landmark ?? null}, ${n === 0})`;
+        }
+      }
     } else if (inp.guest) {
       const flags = await allFlags(db, inp.guest.cityId);
-      if (!flags.guest_checkout) fail('feature_disabled', 'Guest checkout is not available; please create an account');
+      if (!flags.guest_checkout) fail('feature_disabled', 'Guest checkout is not available. Please log in or create an account first.');
       dest = { cityId: inp.guest.cityId, areaId: inp.guest.areaId ?? null, snapshot: { ...inp.guest } };
     } else {
       fail('validation_failed', 'A delivery address is required'); throw 0;
