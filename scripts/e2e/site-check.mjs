@@ -160,7 +160,8 @@ await step('Add an item with a photo (Seller Center → Products)', async () => 
   const row = page.locator('tr', { hasText: 'E2E test item' });
   await row.waitFor({ timeout: 15000 });
   const sub = page.waitForResponse((x) => x.url().includes('/submit'), { timeout: 20000 });
-  await row.getByRole('button', { name: /submit/i }).click();
+  sub.catch(() => {});
+  await row.getByRole('button', { name: /send for check|submit/i }).click();
   const s2 = await sub;
   if (s2.status() !== 200) throw new Error(`submit for review answered ${s2.status()}`);
 });
