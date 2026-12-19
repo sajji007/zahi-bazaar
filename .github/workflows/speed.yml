@@ -1,0 +1,37 @@
+# Measures how long the test site takes to answer (from GitHub's own computers, so it shows the server side, not a phone's network).
+name: Speed check
+on:
+  workflow_dispatch:
+    inputs:
+      site: { description: Website address, default: 'https://bazaar.zahi.pk' }
+permissions:
+  contents: read
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Time each address (5 tries each; first try includes a fresh connection)
+        env:
+          SITE: ${{ inputs.site }}
+        run: |
+          t() { # name url
+            printf '%-34s' "$1"
+            for i in 1 2 3 4 5; do
+              curl -s -o /dev/null -H 'x-city: khairpur-tamewali' -w '%{time_starttransfer} ' "$2"
+            done; echo
+          }
+          echo "seconds until the first byte arrives, 5 tries:"
+          t "home page (website)"           "$SITE/"
+          t "seller page (website)"         "$SITE/seller"
+          t "API health (no database)"      "$SITE/api-health"
+          t "API cities (1 query)"          "$SITE/v1/cities"
+          t "API categories"                "$SITE/v1/categories"
+          t "API flags"                     "$SITE/v1/flags"
+          t "API home"                      "$SITE/v1/home?city=khairpur-tamewali"
+          t "API search"                    "$SITE/v1/search?city=khairpur-tamewali"
+          t "login, wrong password"         "$SITE/v1/auth/login" 
+          curl -s -o /dev/null -w 'login POST (wrong password): %{time_starttransfer}\n' -H 'content-type: application/json' -d '{"identifier":"03990000000","password":"x"}' "$SITE/v1/auth/login"
+          echo; echo "server timing header (if present):"
+          curl -s -D - -o /dev/null "$SITE/v1/cities" | grep -i -E 'server-timing|cf-cache-status|cache-control' || true
+          echo; echo "size of the website's main script files:"
+          curl -s "$SITE/" | grep -oE '/_next/static/[^"]+\.js' | sort -u | head -20 | while read f; do printf '%8s %s\n' "$(curl -s "$SITE$f" | wc -c)" "$f"; done
