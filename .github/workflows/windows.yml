@@ -13,11 +13,14 @@ on:
   workflow_call:
     inputs:
       server_url: { type: string, required: false, default: '' }
+      release_tag: { type: string, required: false, default: '' }
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write   # only used to put the finished .exe files on the test-site release (release_tag set by the staging workflow)
     defaults:
       run: { shell: bash, working-directory: apps/desktop }
     steps:
@@ -83,9 +86,22 @@ jobs:
         run: ls -la dist/*.exe
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: windows-app-screenshots, path: "${{ runner.temp }}/shots", if-no-files-found: ignore }
+        continue-on-error: true
+        with: { name: windows-app-screenshots, path: "${{ runner.temp }}/shots", if-no-files-found: ignore, retention-days: 3 }
+      - name: Put the .exe files on the test-site release (download page that does not use GitHub's build-file storage)
+        if: inputs.release_tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "Zahi Bazaar test builds" \
+            --notes "Latest Windows admin app and Android test app for the test site. Replaced on every test-site update."
+          gh release upload "$TAG" apps/desktop/dist/Zahi-Bazaar-Admin-Setup-*.exe apps/desktop/dist/Zahi-Bazaar-Admin-Portable-*.exe --clobber
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
+          retention-days: 7
           name: zahi-bazaar-admin-windows
           path: |
             apps/desktop/dist/Zahi-Bazaar-Admin-Setup-*.exe
