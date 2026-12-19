@@ -132,10 +132,31 @@ export function rateLimit(name: string, max: number, windowSec: number): Middlew
   };
 }
 
+/** Plain message naming what is wrong (first two problems), e.g. "Sale price cannot be above the price",
+ *  "Title: must be at least 3 characters". Falls back to the general sentence. */
+export function zodMessage(err: ZodError): string {
+  const label = (path: (string | number)[]) => {
+    const key = [...path].reverse().find((x) => typeof x === 'string') as string | undefined;
+    if (!key) return '';
+    const known: Record<string, string> = { titleEn: 'Title (English)', titleUr: 'Title (Urdu)', categoryId: 'Category', price: 'Price',
+      salePrice: 'Discount price', stock: 'Stock', sku: 'SKU', contactPhone: 'Mobile number', phone: 'Mobile number', shopAddress: 'Shop address',
+      businessName: 'Shop name', ownerName: 'Owner name', storeName: 'Store name', fullName: 'Name', password: 'Password', cityId: 'City', areaId: 'Area' };
+    if (known[key]) return known[key];
+    const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  };
+  const plain = (m: string) => m.replace(/^String must contain at least (\d+) character\(s\)$/, 'must be at least $1 characters')
+    .replace(/^String must contain at most (\d+) character\(s\)$/, 'must be at most $1 characters')
+    .replace(/^Required$/, 'is required').replace(/^Expected number, received \w+$/, 'must be a number')
+    .replace(/^Number must be greater than or equal to (\S+)$/, 'must be $1 or more').replace(/^Invalid uuid$/, 'is not chosen');
+  const parts = err.issues.slice(0, 2).map((i) => (i.code === 'custom' ? i.message : `${label(i.path as (string | number)[]) || 'A field'} ${plain(i.message)}`.trim()));
+  return parts.length ? parts.join('. ') : 'Some fields are missing or invalid';
+}
+
 export function onError(err: Error, c: C) {
   if (err instanceof AppError) return c.json({ error: { code: err.code, message: err.message, details: err.details } }, err.status as 400);
   if (err instanceof ZodError)
-    return c.json({ error: { code: 'validation_failed', message: 'Some fields are missing or invalid', details: err.flatten() } }, 422);
+    return c.json({ error: { code: 'validation_failed', message: zodMessage(err), details: err.flatten() } }, 422);
   const pg = err as { code?: string; constraint_name?: string };
   if (pg.code === '23505') return c.json({ error: { code: 'conflict', message: 'This record already exists', details: { constraint: pg.constraint_name } } }, 409);
   if (pg.code === '23514' || pg.code === '23503' || pg.code === '22P02')

@@ -106,7 +106,12 @@ function Products({ sellerId }: { sellerId: string }) {
   const [f, setF] = useState({ titleEn: '', titleUr: '', categoryId: '', descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false });
   const [img, setImg] = useState<File | null>(null);
   const act = useAction();
-  const create = () => act.run(async () => {
+  // Checked here first, so the seller sees exactly what to fix next to the field.
+  const priceN = Number(f.price), saleN = f.salePrice ? Number(f.salePrice) : null;
+  const priceErr = f.price && !(priceN > 0) ? 'Enter the price in rupees, above 0.' : null;
+  const saleErr = saleN != null && (!(saleN > 0) || saleN >= priceN) ? `Sale price must be lower than the price (Rs ${f.price || '?'}). Leave it empty if there is no discount.` : null;
+  const titleErr = f.titleEn && f.titleEn.trim().length < 3 ? 'Title must be at least 3 letters.' : null;
+  const create = () => (priceErr || saleErr || titleErr) ? undefined : act.run(async () => {
     const r = await api<{ id: string }>(`/seller/${sellerId}/products`, { method: 'POST', body: {
       titleEn: f.titleEn, titleUr: f.titleUr || undefined, categoryId: f.categoryId, descriptionEn: f.descriptionEn || undefined, allowCourier: f.allowCourier,
       variants: [{ sku: f.sku || `SKU-${Date.now()}`, price: Math.round(Number(f.price) * 100), salePrice: f.salePrice ? Math.round(Number(f.salePrice) * 100) : null, stock: Number(f.stock) }] } });
@@ -125,16 +130,23 @@ function Products({ sellerId }: { sellerId: string }) {
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Add product</h3>
         <label>Title (English)</label><input value={f.titleEn} onChange={(e) => setF({ ...f, titleEn: e.target.value })} />
+        {titleErr && <div className="alert err">{titleErr}</div>}
         <label>عنوان (اردو)</label><input dir="rtl" value={f.titleUr} onChange={(e) => setF({ ...f, titleUr: e.target.value })} />
         <label>Category</label><select value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}><option value="">—</option>{cats.data?.categories.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select>
         <label>Description</label><textarea value={f.descriptionEn} onChange={(e) => setF({ ...f, descriptionEn: e.target.value })} />
-        <div className="row"><div><label>Price (Rs)</label><input type="number" min={1} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></div>
-          <div><label>Sale price (Rs)</label><input type="number" min={0} value={f.salePrice} onChange={(e) => setF({ ...f, salePrice: e.target.value })} /></div>
-          <div><label>Stock</label><input type="number" min={0} value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} /></div></div>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <div><label>Price (Rs)</label><input type="number" min={1} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
+            <div className="muted" style={{ fontSize: 12 }}>Normal price of the item</div></div>
+          <div><label>Discount price (Rs, optional)</label><input type="number" min={0} value={f.salePrice} onChange={(e) => setF({ ...f, salePrice: e.target.value })} placeholder="Leave empty if no discount" />
+            <div className="muted" style={{ fontSize: 12 }}>Must be lower than the price</div></div>
+          <div><label>Stock</label><input type="number" min={0} value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} />
+            <div className="muted" style={{ fontSize: 12 }}>How many you have</div></div></div>
+        {priceErr && <div className="alert err">{priceErr}</div>}
+        {saleErr && <div className="alert err">{saleErr}</div>}
         <label>SKU</label><input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} />
         <label><input type="checkbox" checked={f.allowCourier} onChange={(e) => setF({ ...f, allowCourier: e.target.checked })} /> Also sell nationwide by courier</label>
         <label>Photo (JPG, PNG or WEBP, up to 5 MB)</label><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImg(e.target.files?.[0] ?? null)} />
-        <p><button className="btn" disabled={act.busy || !f.titleEn || !f.categoryId || !f.price} onClick={create}>Save product</button></p>
+        <p><button className="btn" disabled={act.busy || !f.titleEn || !f.categoryId || !f.price || !!priceErr || !!saleErr || !!titleErr} onClick={create}>Save product</button></p>
         <Msg error={act.error} ok={act.ok} />
       </div>
     </div>

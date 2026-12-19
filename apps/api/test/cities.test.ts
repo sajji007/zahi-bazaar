@@ -95,6 +95,17 @@ describe('Seller launch tools', () => {
     expect((await h.call('GET', `/v1/seller/${s.sellerId}/delivery`, { token: stranger.token })).status).toBe(403);
   });
 
+  it('a wrong product form says exactly what to fix', async () => {
+    const s = await sellerWithProduct(h, admin);
+    const r = await h.call('POST', `/v1/seller/${s.sellerId}/products`, { token: s.owner.token, body: { categoryId: h.ids.electronics,
+      titleEn: 'Zinger burger', variants: [{ sku: 'ZB-1', price: 25_000, salePrice: 37_000, stock: 5 }] } });
+    expect(r.status).toBe(422);
+    expect(r.json.error.message).toBe('Sale price cannot be above the price');
+    const t = await h.call('POST', `/v1/seller/${s.sellerId}/products`, { token: s.owner.token, body: { categoryId: h.ids.electronics,
+      titleEn: 'Zi', variants: [{ sku: 'ZB-2', price: 25_000, stock: 5 }] } });
+    expect(t.json.error.message).toBe('Title (English) must be at least 3 characters');
+  });
+
   it('counts unread notifications and clears them', async () => {
     const s = await sellerWithProduct(h, admin);
     const n = await h.call('GET', '/v1/notifications/unread', { token: s.owner.token });
