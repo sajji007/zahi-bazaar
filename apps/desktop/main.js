@@ -219,7 +219,10 @@ function createWindow(start = true) {
       { type: 'separator' },
       { role: 'quit', label: 'Exit' },
     ] },
-    { label: 'View', submenu: [{ role: 'reload' }, { role: 'forceReload' }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+    // Refresh is its own item on the menu bar (and F5 / Ctrl+R), so the page can always be reloaded with one click.
+    { label: '⟳ Refresh', accelerator: 'F5', click: () => win?.webContents.reload() },
+    { label: 'View', submenu: [{ label: 'Refresh', accelerator: 'CmdOrCtrl+R', click: () => win?.webContents.reload() },
+      { label: 'Refresh (clear page cache)', accelerator: 'CmdOrCtrl+Shift+R', click: () => win?.webContents.reloadIgnoringCache() }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' },
       { role: 'resetZoom' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
     { label: 'Help', submenu: [{ label: 'About Zahi Bazaar Admin', click: () => dialog.showMessageBox(win, { type: 'info', title: 'Zahi Bazaar Admin',
       message: `Zahi Bazaar Admin ${app.getVersion()}`, detail: `A Product of Zahi Tech\n${({ demo: 'Demo mode (this computer only)',

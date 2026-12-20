@@ -13,8 +13,11 @@ const PUBLIC_GET = [
   /^\/v1\/(pages|legal)\/[^/]+$/,
 ];
 const TTL = 30;
+// Photos never change once uploaded (a new photo gets a new name), so they are kept a full day near the visitor.
+const MEDIA = /^\/media\/public\/[a-z0-9_/-]+\.(jpg|png|webp)$/;
+const MEDIA_TTL = 86400;
 
-async function cached(request, target, ctx) {
+async function cached(request, target, ctx, ttl = TTL) {
   const url = new URL(request.url);
   const key = new URL(url);
   key.searchParams.set('__city', request.headers.get('x-city') || request.headers.get('x-city-id') || '');
@@ -25,14 +28,14 @@ async function cached(request, target, ctx) {
   const hit = await cache.match(cacheKey).catch(() => undefined);
   if (hit) {
     const r = new Response(hit.body, hit);
-    r.headers.set('Cache-Control', 'no-store');
+    r.headers.set('Cache-Control', ttl === TTL ? 'no-store' : `public, max-age=${ttl}`);
     r.headers.set('X-Edge-Cache', 'HIT');
     return r;
   }
   const res = await target.fetch(request);
   if (res.status === 200 && !res.headers.has('Set-Cookie')) {
     const copy = new Response(res.clone().body, res);
-    copy.headers.set('Cache-Control', `public, max-age=${TTL}`);
+    copy.headers.set('Cache-Control', `public, max-age=${ttl}`);
     ctx.waitUntil(cache.put(cacheKey, copy).catch(() => {}));
   }
   const out = new Response(res.body, res);
@@ -49,6 +52,7 @@ export default {
     if (!isApi) return env.TARGET.fetch(request);
     // the API-only address (bazaar-api.zahi.pk) has no API binding: TARGET is the API itself
     if (request.method === 'GET' && PUBLIC_GET.some((r) => r.test(p))) return cached(request, api, ctx);
+    if (request.method === 'GET' && MEDIA.test(p)) return cached(request, api, ctx, MEDIA_TTL);
     return api.fetch(request);
   },
 };

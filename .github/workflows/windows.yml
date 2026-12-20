@@ -96,6 +96,11 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "Zahi Bazaar test builds" \
             --notes "Latest Windows admin app and Android test app for the test site. Replaced on every test-site update."
+          # older versions of the .exe are removed, so the page only shows the newest app
+          keep=$(cd apps/desktop/dist && ls Zahi-Bazaar-Admin-*.exe)
+          for a in $(gh release view "$TAG" --json assets --jq '.assets[].name' | grep -E '^Zahi-Bazaar-Admin-.*\.exe$' || true); do
+            echo "$keep" | grep -qx "$a" || gh release delete-asset "$TAG" "$a" --yes
+          done
           gh release upload "$TAG" apps/desktop/dist/Zahi-Bazaar-Admin-Setup-*.exe apps/desktop/dist/Zahi-Bazaar-Admin-Portable-*.exe --clobber
       - uses: actions/upload-artifact@v4
         continue-on-error: true

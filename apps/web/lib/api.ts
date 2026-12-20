@@ -47,7 +47,10 @@ function holdPressedButton(): (() => void) {
   const wasDisabled = el.disabled;
   el.disabled = true; // a second tap does nothing while the first is being saved
   el.classList.add('is-busy'); el.setAttribute('aria-busy', 'true');
-  return () => { el.classList.remove('is-busy'); el.removeAttribute('aria-busy'); if (!wasDisabled && el.isConnected) el.disabled = false; };
+  let done = false;
+  const release = () => { if (done) return; done = true; el.classList.remove('is-busy'); el.removeAttribute('aria-busy'); if (!wasDisabled && el.isConnected) el.disabled = false; };
+  setTimeout(release, 20_000); // never leave a button stuck, even if the network hangs
+  return release;
 }
 
 let refreshing: Promise<boolean> | null = null;
@@ -82,8 +85,10 @@ async function apiInner<T>(path: string, opts: ApiOpts): Promise<T> {
   let r: Response;
   try {
     r = await fetch(`${API_URL}/v1${path}`, { method: opts.method ?? 'GET', headers,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
-  } catch {
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(30_000) : undefined });
+  } catch (e) {
+    if ((e as Error)?.name === 'TimeoutError') throw new ApiError(0, 'timeout', 'The server took too long to answer. Please try again.');
     // the browser could not reach the server at all (no internet, blocked address); "Failed to fetch" tells nobody anything
     throw new ApiError(0, 'network', 'Could not reach the Zahi Bazaar server. Check your internet connection and try again.');
   }
