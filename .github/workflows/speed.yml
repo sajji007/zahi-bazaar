@@ -35,3 +35,5 @@ jobs:
           curl -s -D - -o /dev/null "$SITE/v1/cities" | grep -i -E 'server-timing|cf-cache-status|cache-control' || true
           echo; echo "size of the website's main script files:"
           curl -s "$SITE/" | grep -oE '/_next/static/[^"]+\.js' | sort -u | head -20 | while read f; do printf '%8s %s\n' "$(curl -s "$SITE$f" | wc -c)" "$f"; done
+          echo; echo "pilot city switches as customers see them (public data):"
+          curl -s "$SITE/v1/cities" | jq -c '.cities[] | select(.slug=="khairpur-tamewali" or .slug=="bahawalpur" or .slug=="hasilpur") | {slug, launch_state, checkout_enabled, local_shopping, seller_self_delivery, store_pickup}'
