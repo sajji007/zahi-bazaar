@@ -42,6 +42,12 @@ async function list() {
     FROM audit_logs a LEFT JOIN cities c ON c.id::text = a.entity_id::text WHERE a.action LIKE 'city%' ORDER BY a.created_at DESC LIMIT 10`;
   for (const a of changes) console.log(`  change ${new Date(a.created_at as string).toISOString()} ${a.action} ${a.slug ?? ''} orders=${a.orders ?? '-'} launch=${a.launch ?? '-'}`);
   if (!changes.length) console.log('  no city changes saved yet');
+  // stuck database work (a save that never finishes waits on these)
+  const stuck = await sql`SELECT state, now() - xact_start AS age, wait_event_type, left(query, 60) AS q FROM pg_stat_activity
+    WHERE datname = current_database() AND pid <> pg_backend_pid() AND (state = 'idle in transaction' OR wait_event_type = 'Lock')
+    ORDER BY xact_start LIMIT 10`;
+  for (const x of stuck) console.log(`  stuck: ${x.state} for ${x.age} wait=${x.wait_event_type ?? '-'} ${x.q}`);
+  if (!stuck.length) console.log('  no stuck database work');
   const keep = await staffIds();
   for (const u of users) {
     const roles = (u.roles as string[]).join(', ') || 'customer';
