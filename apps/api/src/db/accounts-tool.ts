@@ -34,6 +34,14 @@ async function list() {
   const [orders] = await sql`SELECT count(*)::int AS n FROM orders`;
   const [products] = await sql`SELECT count(*)::int AS n FROM products`;
   console.log(`Accounts: ${users.length}   Orders: ${orders.n}   Items: ${products.n}`);
+  // pilot cities and their recent changes (read only), so "the switch does not stay on" can be checked
+  const pilots = await sql`SELECT slug, is_visible, launch_state, checkout_enabled, local_shopping, seller_self_delivery, store_pickup
+    FROM cities WHERE slug IN ('khairpur-tamewali','bahawalpur','hasilpur') ORDER BY sort_order`;
+  for (const c of pilots) console.log(`City ${c.slug}: shown=${c.is_visible} launch=${c.launch_state} orders=${c.checkout_enabled} local=${c.local_shopping}`);
+  const changes = await sql`SELECT a.created_at, a.action, a.after->>'checkout_enabled' AS orders, a.after->>'launch_state' AS launch, c.slug
+    FROM audit_logs a LEFT JOIN cities c ON c.id::text = a.entity_id::text WHERE a.action LIKE 'city%' ORDER BY a.created_at DESC LIMIT 10`;
+  for (const a of changes) console.log(`  change ${new Date(a.created_at as string).toISOString()} ${a.action} ${a.slug ?? ''} orders=${a.orders ?? '-'} launch=${a.launch ?? '-'}`);
+  if (!changes.length) console.log('  no city changes saved yet');
   const keep = await staffIds();
   for (const u of users) {
     const roles = (u.roles as string[]).join(', ') || 'customer';
