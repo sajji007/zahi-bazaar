@@ -18,7 +18,7 @@ export default function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
   const { t, locale } = useI18n();
   const { data, error } = useApi<P>(`/products/${slug}`);
-  const reviews = useApi<{ reviews: { id: string; product_rating: number; body: string | null; reviewer: string; is_verified_purchase: boolean }[] }>(`/products/${slug}/reviews`);
+  const reviews = useApi<{ reviews: { id: string; product_rating: number; body: string | null; reviewer: string; is_verified_purchase: boolean; image_keys: string[] }[] }>(`/products/${slug}/reviews`);
   const showReviews = useFlag('product_reviews');
   const canBuy = useFlag('show_cart_button');
   const [vi, setVi] = useState(0);
@@ -52,6 +52,7 @@ export default function ProductPage() {
       <div className="stack">
         <h1 style={{ margin: 0 }}>{pick(locale, p.title_en, p.title_ur)}</h1>
         <div className="muted">{t('soldBy')} <Link href={`/store/${p.store_slug}`}>{p.store_name}</Link> {p.store_verified && <span className="badge green">✓</span>} · {p.origin_city_name}</div>
+        {p.storeOpen && !p.storeOpen.open && <div className="alert err">🔴 {p.store_name} abhi band hai{p.storeOpen.opensText ? ` · khulegi: ${p.storeOpen.opensText}` : ''}. Tab order karein.</div>}
         <div className="price" style={{ fontSize: 24 }}>{rs(price)} {v?.sale_price != null && <span className="strike">{rs(v.price)}</span>}</div>
         {data.variants.length > 1 && (
           <div><label>Option</label>
@@ -91,7 +92,9 @@ export default function ProductPage() {
         {showReviews && <div>
           <h3>Reviews</h3>
           {reviews.data?.reviews.length ? reviews.data.reviews.map((r) => (
-            <div key={r.id} className="card" style={{ marginBottom: 8 }}>{'★'.repeat(r.product_rating)} <b>{r.reviewer}</b> {r.is_verified_purchase && <span className="badge green">Verified purchase</span>}<div>{r.body}</div></div>
+            <div key={r.id} className="card" style={{ marginBottom: 8 }}>{'★'.repeat(r.product_rating)} <b>{r.reviewer}</b> {r.is_verified_purchase && <span className="badge green">Verified purchase</span>}<div>{r.body}</div>
+              {r.image_keys?.length > 0 && <div className="row" style={{ gap: 6, marginTop: 6 }}>{r.image_keys.map((k) => <a key={k} href={mediaUrl(k)} target="_blank" rel="noopener noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element */}<img src={mediaUrl(k)} alt="Customer photo" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} /></a>)}</div>}</div>
           )) : <p className="muted">No reviews yet.</p>}
         </div>}
       </div>

@@ -11,6 +11,7 @@ import { deliveryOptions, setting, type DeliveryMethod, type DeliveryOption } fr
 import { commissionAmount, resolveCommission } from './commission';
 import { addEvent } from './orders';
 import { normalizePhone } from './auth';
+import { openState, type Hours } from './hours';
 
 export interface CheckoutItem { variantId: string; qty: number; method: DeliveryMethod }
 export interface CheckoutInput {
@@ -111,6 +112,10 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
         { variantId: it.variantId, available: opts.map((o) => o.method) });
       const [origin] = await db`SELECT checkout_enabled, name_en FROM cities WHERE id = ${v.origin_city_id as string}`;
       if (!origin.checkout_enabled) throw new AppError('checkout_disabled', `Checkout is not open yet for sellers in ${origin.name_en}`);
+      const [shop] = await db`SELECT name, opens_at, closes_at, closed_days, is_closed_now FROM stores WHERE id = ${v.store_id as string}`;
+      const os = openState(shop as Hours);
+      if (!os.open) throw new AppError('seller_unavailable', `${shop.name} is closed now${os.opensText ? `. It opens ${os.opensText}` : ''}. Please order then, or from another shop.`,
+        { variantId: it.variantId, opensText: os.opensText });
       const [promo] = await db`SELECT promo_price FROM promotions WHERE kind = 'flash_sale' AND is_active AND variant_id = ${it.variantId}
                                 AND starts_at <= now() AND ends_at > now() ORDER BY promo_price ASC LIMIT 1`;
       let unit = Number(v.sale_price ?? v.price);

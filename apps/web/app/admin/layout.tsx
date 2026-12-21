@@ -3,13 +3,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, isLoggedIn, setSession } from '@/lib/api';
-
-const NAV = [
-  ['/admin', 'Dashboard · ڈیش بورڈ'], ['/admin/official-store', 'Official Store'], ['/admin/config', 'Website & branding'],
-  ['/admin/settings', 'Settings Center'], ['/admin/features', 'Feature Manager'], ['/admin/cities', 'Cities & areas'],
-  ['/admin/sellers', 'Sellers'], ['/admin/products', 'Product review'], ['/admin/orders', 'Orders'], ['/admin/finance', 'Finance'], ['/admin/commission', 'Commission & earnings'],
-  ['/admin/roles', 'Roles & permissions'], ['/admin/audit', 'Audit log'], ['/admin/trash', 'Trash'], ['/admin/backups', 'Backups & health'],
-];
+import { useApi } from '@/components/ui';
+import { NAV_GROUPS } from '@/lib/admin-nav';
 
 // Roles that are NOT staff. Every other role (super_admin, admin_staff, finance, city_manager, support_agent, custom staff roles) is staff.
 const NON_STAFF = new Set(['customer', 'rider', 'seller_owner', 'seller_manager', 'seller_catalog', 'seller_delivery']);
@@ -63,14 +58,32 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       </div>
     );
   }
+  return <AdminShell path={path} mfaWarn={st.me.mfaRequired && !st.me.mfaVerified} onRelogin={switchToAdmin}>{children}</AdminShell>;
+}
+
+function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaWarn: boolean; onRelogin: () => void; children: ReactNode }) {
+  const counts = useApi<Record<string, number>>('/admin/dashboard', [path]);
+  const n = (k?: string) => (k && counts.data ? Number(counts.data[k] ?? 0) : 0);
+  const active = (href: string) => (href === '/admin' ? path === '/admin' : path === href || path.startsWith(href + '/'));
   return (
-    <div className="admin">
+    <div className="admin2">
       <aside aria-label="Admin navigation">
-        <div style={{ fontWeight: 800, padding: '6px 10px', color: 'var(--zb-navy)' }}>ZAHI BAZAAR Admin</div>
-        {NAV.map(([href, label]) => <Link key={href} href={href} className={path === href ? 'active' : ''}>{label}</Link>)}
+        <div className="abrand">🛒 ZAHI BAZAAR <small>Admin</small></div>
+        {NAV_GROUPS.map((g) => (
+          <div key={g.title}>
+            <div className="agroup">{g.title}</div>
+            {g.items.map((i) => (
+              <Link key={i.href} href={i.href} className={active(i.href) ? 'on' : ''}>
+                <span className="aico">{i.icon}</span><span className="alabel">{i.label}</span>
+                {n(i.key) > 0 && <span className="acount">{n(i.key)}</span>}
+              </Link>
+            ))}
+          </div>
+        ))}
       </aside>
       <section>
-        {st.me.mfaRequired && !st.me.mfaVerified && <div className="alert info">Two-step check is not done for this session. <a href="#" onClick={(e) => { e.preventDefault(); switchToAdmin(); }}>Log in again</a> and enter the code from your authenticator app.</div>}
+        {path !== '/admin' && <Link href="/admin" className="amobile">← Admin menu</Link>}
+        {mfaWarn && <div className="alert info">Two-step check is not done for this session. <a href="#" onClick={(e) => { e.preventDefault(); onRelogin(); }}>Log in again</a> and enter the code from your authenticator app.</div>}
         {children}
       </section>
     </div>

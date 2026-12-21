@@ -8,6 +8,7 @@ import { publicSettings } from '../services/settings';
 import { platformOf } from '../middleware';
 import { deliverableSql, deliveryOptions } from '../services/shipping';
 import { page, type C } from './util';
+import { openState, type Hours } from '../services/hours';
 
 export const publicRoutes = new Hono<{ Variables: AppVars }>();
 
@@ -193,12 +194,14 @@ publicRoutes.get('/products/:slug', async (c) => {
   const db = c.get('db');
   const city = await cityFrom(c);
   const [p] = await db`SELECT p.*, st.name AS store_name, st.slug AS store_slug, st.is_verified AS store_verified, s.city_id AS origin_city_id,
+                              st.opens_at, st.closes_at, st.closed_days, st.is_closed_now,
                               ci.name_en AS origin_city_name, c.name_en AS category_name, c.slug AS category_slug, c.returns_allowed, c.return_window_days
                          FROM products p JOIN stores st ON st.id = p.store_id JOIN sellers s ON s.id = p.seller_id
                          JOIN cities ci ON ci.id = s.city_id JOIN categories c ON c.id = p.category_id
                         WHERE p.slug = ${c.req.param('slug')} AND p.status = 'published' AND s.status = 'approved' AND p.deleted_at IS NULL AND st.is_active`;
   if (!p) fail('not_found', 'Product not found');
-  const { search_vector: _sv, ...product } = p;
+  const { search_vector: _sv, opens_at, closes_at, closed_days, is_closed_now, ...rest } = p;
+  const product = { ...rest, storeOpen: openState({ opens_at, closes_at, closed_days, is_closed_now } as Hours) };
   const variants = await db`SELECT v.id, v.sku, v.options, v.color_hex, v.price, v.sale_price, v.image_key,
                                    greatest(0, i.on_hand - i.reserved) AS available
                               FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id
@@ -237,6 +240,7 @@ publicRoutes.get('/stores/:slug', async (c) => {
   const [st] = await db`SELECT st.id, st.slug, st.name, st.name_ur, st.description, st.description_ur, st.logo_key, st.banner_key, st.is_verified,
                                st.is_official, st.show_badge, st.theme, st.is_active,
                                st.pickup_enabled, st.pickup_address, st.pickup_hours, st.rating_avg, st.rating_count,
+                               st.opens_at, st.closes_at, st.closed_days, st.is_closed_now,
                                ci.name_en AS city_name, ci.slug AS city_slug, s.status
                           FROM stores st JOIN sellers s ON s.id = st.seller_id JOIN cities ci ON ci.id = s.city_id
                          WHERE st.slug = ${c.req.param('slug')}`;
@@ -246,5 +250,5 @@ publicRoutes.get('/stores/:slug', async (c) => {
   const products = await db`SELECT ${productCard(db)} FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
                              WHERE p.store_id = ${st.id as string} AND p.status = 'published' AND p.deleted_at IS NULL ORDER BY p.sold_count DESC LIMIT ${limit} OFFSET ${offset}`;
   const { status: _s, is_active: _a, ...store } = st;
-  return c.json({ store, products });
+  return c.json({ store: { ...store, open: openState(st as Hours) }, products });
 });

@@ -122,8 +122,9 @@ customerRoutes.get('/orders/:id', async (c) => {
   if (!o) fail('not_found', 'Order not found');
   const subs = await db`SELECT so.id, so.sub_number, so.status, so.delivery_method, so.items_total, so.shipping_charge, so.seller_discount,
                                so.platform_discount, so.tax_amount, so.cod_amount, st.name AS store_name, st.slug AS store_slug, st.pickup_address,
+                               sl.contact_phone AS store_phone,
                                sh.tracking_number, cp.name AS courier_name, cp.tracking_url_template
-                          FROM seller_orders so JOIN stores st ON st.id = so.store_id
+                          FROM seller_orders so JOIN stores st ON st.id = so.store_id JOIN sellers sl ON sl.id = so.seller_id
                           LEFT JOIN shipments sh ON sh.seller_order_id = so.id LEFT JOIN courier_providers cp ON cp.id = sh.courier_provider_id
                          WHERE so.order_id = ${o.id as string} ORDER BY so.sub_number`;
   const items = await db`SELECT oi.id, oi.seller_order_id, oi.title_snapshot, oi.options_snapshot, oi.unit_price, oi.qty, oi.line_total,
@@ -169,6 +170,7 @@ customerRoutes.post('/reviews', async (c) => {
   const b = await body(c, z.object({ orderItemId: z.string().uuid(), productRating: z.number().int().min(1).max(5),
     sellerRating: z.number().int().min(1).max(5).optional(), deliveryRating: z.number().int().min(1).max(5).optional(),
     body: z.string().max(2000).optional(), imageKeys: z.array(z.string().max(200)).max(5).optional() }));
+  for (const k of b.imageKeys ?? []) if (!k.startsWith(`public/reviews/${p.userId}/`)) fail('validation_failed', 'Please upload the review photo again');
   const id = await inTx(c, async (tx) => {
     const [it] = await tx`SELECT oi.product_id, so.seller_id, so.status, so.store_id FROM order_items oi JOIN seller_orders so ON so.id = oi.seller_order_id
                             JOIN orders o ON o.id = so.order_id WHERE oi.id = ${b.orderItemId} AND o.customer_id = ${p.userId}`;

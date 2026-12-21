@@ -9,6 +9,7 @@ import { transition, type SubStatus } from '../services/orders';
 import * as fin from '../services/finance';
 import { trialBalance } from '../services/ledger';
 import { bumpRevision } from '../services/config';
+import { salesReport } from '../services/report';
 import { body, inTx, page, param, paisa, slug, uuid, codeSecret, type C } from './util';
 
 export const adminOpsRoutes = new Hono<{ Variables: AppVars }>();
@@ -27,6 +28,7 @@ adminOpsRoutes.get('/dashboard', async (c) => {
   if (cities && cities.length === 0 && !can(p, 'reports.view')) fail('forbidden', 'You do not have permission for this action');
   const db = c.get('db');
   const [o] = await db`SELECT count(*)::int AS orders_today, coalesce(sum(items_total),0)::bigint AS gmv_today,
+                              coalesce(sum(commission_total) FILTER (WHERE status <> 'cancelled'),0)::bigint AS commission_today,
                               count(*) FILTER (WHERE status = 'pending')::int AS pending
                          FROM seller_orders WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Karachi') AT TIME ZONE 'Asia/Karachi'
                           AND (${cities}::uuid[] IS NULL OR origin_city_id = ANY(${cities}::uuid[]))`;
@@ -37,7 +39,55 @@ adminOpsRoutes.get('/dashboard', async (c) => {
                               (SELECT count(*) FROM support_tickets WHERE status IN ('open','assigned') AND (${cities}::uuid[] IS NULL OR city_id = ANY(${cities}::uuid[])))::int AS tickets_open,
                               (SELECT count(*) FROM fraud_flags WHERE status = 'open')::int AS fraud_open,
                               (SELECT count(*) FROM commission_payments WHERE status = 'submitted')::int AS commission_payments_waiting`;
-  return c.json({ ...o, ...q, scope: cities ?? 'all' });
+  // the latest orders for the "Aaj" screen
+  const latest = await db`SELECT so.id, so.order_id, so.sub_number, so.status, so.items_total + so.shipping_charge AS total, so.created_at,
+        st.name AS store_name, coalesce(u.full_name, o.guest_contact->>'name') AS customer
+      FROM seller_orders so JOIN orders o ON o.id = so.order_id JOIN stores st ON st.id = so.store_id
+      LEFT JOIN users u ON u.id = o.customer_id
+     WHERE (${cities}::uuid[] IS NULL OR so.origin_city_id = ANY(${cities}::uuid[]))
+     ORDER BY so.created_at DESC LIMIT 8`;
+  return c.json({ ...o, ...q, scope: cities ?? 'all', latest });
+});
+
+/** Weekly (or N-day) report for the owner: sales, commission, top products and top shops. */
+adminOpsRoutes.get('/report', async (c) => {
+  requirePerm(c.get('principal'), 'reports.view');
+  const days = Math.min(90, Math.max(1, Number(c.req.query('days') ?? 7) || 7));
+  return c.json(await salesReport(c.get('db'), { days }));
+});
+
+// ---------------------------------------------------------------- coupons paid by Zahi Bazaar (platform)
+const couponSchema = z.object({ code: z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_-]+$/, 'Use letters and numbers only, like KPT10'),
+  kind: z.enum(['percentage', 'fixed', 'free_delivery']), valueBps: z.number().int().min(1).max(9000).optional(), valueAmount: paisa.optional(),
+  maxDiscount: paisa.optional(), minOrder: paisa.default(0), usageLimit: z.number().int().positive().optional(), perUserLimit: z.number().int().min(1).max(10).default(1),
+  firstOrderOnly: z.boolean().default(false), cityId: uuid.optional(), endsAt: z.string().datetime().optional() });
+adminOpsRoutes.get('/coupons', async (c) => {
+  requirePerm(c.get('principal'), 'coupons.manage');
+  return c.json({ coupons: await c.get('db')`SELECT c.id, c.code, c.funded_by, c.kind, c.value_bps, c.value_amount, c.max_discount, c.min_order, c.usage_limit,
+      c.per_user_limit, c.used_count, c.is_welcome, c.ends_at, c.is_active, c.created_at, ci.name_en AS city_name, s.business_name
+    FROM coupons c LEFT JOIN cities ci ON ci.id = c.city_id LEFT JOIN sellers s ON s.id = c.seller_id ORDER BY c.is_active DESC, c.created_at DESC LIMIT 200` });
+});
+adminOpsRoutes.post('/coupons', async (c) => {
+  const p = requirePerm(c.get('principal'), 'coupons.manage');
+  const b = await body(c, couponSchema);
+  if (b.kind === 'percentage' && !b.valueBps) fail('validation_failed', 'Give the % off');
+  if (b.kind === 'fixed' && !b.valueAmount) fail('validation_failed', 'Give the amount off');
+  const db = c.get('db');
+  const [dup] = await db`SELECT 1 FROM coupons WHERE code = ${b.code}`;
+  if (dup) fail('conflict', 'This coupon code already exists');
+  const [r] = await db`INSERT INTO coupons (code, funded_by, city_id, kind, value_bps, value_amount, max_discount, min_order, usage_limit, per_user_limit, is_welcome, starts_at, ends_at)
+    VALUES (${b.code.toUpperCase()}, 'platform', ${b.cityId ?? null}, ${b.kind}, ${b.kind === 'percentage' ? b.valueBps! : null}, ${b.kind === 'fixed' ? b.valueAmount! : null},
+            ${b.maxDiscount ?? null}, ${b.minOrder}, ${b.usageLimit ?? null}, ${b.perUserLimit}, ${b.firstOrderOnly}, now(), ${b.endsAt ?? null}) RETURNING id`;
+  await audit(db, p, 'coupon.create', 'coupon', r.id as string, { after: b });
+  return c.json({ id: r.id }, 201);
+});
+adminOpsRoutes.patch('/coupons/:id', async (c) => {
+  const p = requirePerm(c.get('principal'), 'coupons.manage');
+  const b = await body(c, z.object({ isActive: z.boolean() }));
+  const [r] = await c.get('db')`UPDATE coupons SET is_active = ${b.isActive} WHERE id = ${param(c, 'id')} RETURNING id`;
+  if (!r) fail('not_found', 'Coupon not found');
+  await audit(c.get('db'), p, b.isActive ? 'coupon.on' : 'coupon.off', 'coupon', r.id as string, {});
+  return c.json({ ok: true });
 });
 
 // ---------------------------------------------------------------- cities, areas, zones

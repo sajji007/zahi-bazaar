@@ -13,7 +13,8 @@ type City = { id: string; slug: string; name_en: string; name_ur: string; launch
 
 export const CAT_ICON: Record<string, string> = {
   grocery: '🛒', 'drinking-water': '💧', food: '🍲', mobiles: '📱', electronics: '💡', fashion: '👕', 'home-kitchen': '🍳',
-  'health-beauty': '🧴', 'baby-kids': '🧸', 'books-stationery': '📚',
+  'health-beauty': '🧴', 'baby-kids': '🧸', 'books-stationery': '📚', clothes: '👗', kapre: '👗', shoes: '👟', jewelry: '💍', jewellery: '💍',
+  bakery: '🍞', meat: '🥩', vegetables: '🥬', fruits: '🍎', pharmacy: '💊', medicine: '💊', cosmetics: '💄', toys: '🧸', sports: '🏏',
 };
 type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null };
 
@@ -49,7 +50,6 @@ function Header() {
           <span className="nav">
             {on('show_sell_link') && <Link href="/seller">{ur ? 'دکان کھولیں' : 'Sell on Zahi Bazaar'}</Link>}
             {on('show_rider_link') && <Link href="/rider">{t('rider')}</Link>}
-            {on('show_language_switch') && <button className="linkbtn" onClick={() => setLocale(ur ? 'en' : 'ur')}>{ur ? 'English' : 'اردو'}</button>}
           </span>
         </div>
       </div>
@@ -64,6 +64,12 @@ function Header() {
           <button className="btn" type="submit" aria-label={t('search')}>{ur ? 'تلاش' : 'Search'}</button>
         </form> : <div style={{ flex: 1 }} />}
         <nav className="nav icons">
+          {on('show_language_switch') && (
+            <span className="langpill" role="group" aria-label="Language">
+              <button type="button" className={ur ? '' : 'on'} onClick={() => setLocale('en')} aria-pressed={!ur}>EN</button>
+              <button type="button" className={ur ? 'on' : ''} onClick={() => setLocale('ur')} aria-pressed={ur} lang="ur">اردو</button>
+            </span>
+          )}
           {on('show_city_picker') && <label className="citysel">
             <span aria-hidden>📍</span>
             <select aria-label={t('chooseCity')} value={city ?? ''}
@@ -83,7 +89,7 @@ function Header() {
       {cats.length > 0 && on('show_category_menu') && (
         <div className="catbar">
           <div className="container">
-            {cats.map((c) => <Link key={c.id} href={`/search?category=${c.slug}`}>{CAT_ICON[c.slug] ?? '🏷️'} {ur ? c.name_ur ?? c.name_en : c.name_en}</Link>)}
+            {cats.map((c) => <Link key={c.id} href={`/search?category=${c.slug}`}><i aria-hidden>{CAT_ICON[c.slug] ?? '🏷️'}</i><span>{ur ? c.name_ur ?? c.name_en : c.name_en}</span></Link>)}
           </div>
         </div>
       )}

@@ -7,7 +7,9 @@ import { Msg, useAction, useApi } from '@/components/ui';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
 
 const STATUS_LABEL: Record<string, string> = { pending_verification: 'Waiting for approval', rejected: 'Not approved', suspended: 'Suspended', temporarily_closed: 'Closed for now', draft: 'Draft' };
-const TAB_LABEL: Record<string, string> = { dashboard: 'Dashboard', orders: 'Orders', products: 'Products', shop: 'My shop', delivery: 'Delivery', documents: 'Documents' };
+const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', products: 'Products', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai' };
+const TAB_ICON: Record<string, string> = { dashboard: '🏠', orders: '📦', products: '🏷️', shop: '🏪', delivery: '🚚', documents: '📄', earnings: '💰' };
+const UR_DAYS = ['Itwar', 'Peer', 'Mangal', 'Budh', 'Jumeraat', 'Juma', 'Hafta'];
 const PRODUCT_STATUS: Record<string, string> = { draft: 'Draft (not sent)', pending_review: 'Waiting for Zahi Bazaar check', published: 'Live', rejected: 'Needs changes', archived: 'Hidden' };
 const ORDER_STATUS: Record<string, string> = {
   pending: 'New order', confirmed: 'Accepted', preparing: 'Being prepared', ready_for_pickup: 'Ready for pickup', assigned_for_delivery: 'Rider assigned',
@@ -277,7 +279,8 @@ function Orders({ sellerId }: { sellerId: string }) {
     if (['cancelled', 'delivery_failed'].includes(to)) { const r = prompt('Reason (the customer will see it)'); if (!r) return; body = { to, failedReason: r, note: r }; }
     act.run(() => api(`/seller/${sellerId}/orders/${id}/status`, { method: 'POST', body }), 'Updated').then(list.reload);
   };
-  const wa = (phone: string) => `https://wa.me/${phone.replace(/[^0-9]/g, '').replace(/^0/, '92')}`;
+  const wa = (phone: string, o: { customer_name: string; sub_number: string; status: string }) => `https://wa.me/${phone.replace(/[^0-9]/g, '').replace(/^0/, '92')}?text=${encodeURIComponent(
+    `Assalam o Alaikum ${o.customer_name}, aap ka Zahi Bazaar order ${o.sub_number}: ${ORDER_STATUS[o.status] ?? o.status}.`)}`;
   return (
     <div className="stack"><Msg error={act.error ?? list.error} ok={act.ok} />
       {list.data && !list.data.orders.length && <p className="muted">No orders yet. New orders appear here, and the page checks every 30 seconds.</p>}
@@ -285,7 +288,7 @@ function Orders({ sellerId }: { sellerId: string }) {
         {list.data?.orders.map((o) => <tr key={o.id} style={o.status === 'pending' ? { background: '#fff6e8' } : undefined}>
           <td>{o.sub_number}<div className="muted">{new Date(o.created_at).toLocaleString()}</div></td>
           <td>{o.customer_name}<div className="muted">{[o.address_line, o.area_name, o.landmark].filter(Boolean).join(', ')}</div>
-            {o.customer_phone && <div className="row" style={{ gap: 6 }}><a href={`tel:${o.customer_phone}`}>Call</a><a href={wa(o.customer_phone)} target="_blank" rel="noopener noreferrer">WhatsApp</a></div>}</td>
+            {o.customer_phone && <div className="row" style={{ gap: 6 }}><a href={`tel:${o.customer_phone}`}>Call</a><a href={wa(o.customer_phone, o)} target="_blank" rel="noopener noreferrer">WhatsApp</a></div>}</td>
           <td>{({ seller_delivery: 'Shop delivers', zahi_rider: 'Zahi rider', courier: 'Courier', pickup: 'Customer picks up' } as Record<string, string>)[o.delivery_method] ?? o.delivery_method}</td>
           <td>{rs(o.items_total)}<div className="muted">Collect {rs(o.cod_amount)}</div></td>
           <td><span className={`badge ${o.status === 'pending' ? 'orange' : ''}`}>{ORDER_STATUS[o.status] ?? o.status}</span></td>
@@ -422,16 +425,92 @@ function MyShop({ sellerId, isOwner, onSaved }: { sellerId: string; isOwner: boo
 }
 
 function Setup({ steps, onGo }: { steps: { key: string; done: boolean }[]; onGo: (tab: string) => void }) {
+  const [open, setOpen] = useState(false);
   const left = steps.filter((x) => !x.done).length;
   if (!left) return null;
+  const next = steps.find((x) => !x.done)!;
+  const [nextLabel, nextTab] = SETUP_LABEL[next.key] ?? [next.key, ''];
+  const pct = Math.round(((steps.length - left) / steps.length) * 100);
   return (
     <div className="card stack">
-      <b>Getting your shop ready: {steps.length - left} of {steps.length} done</b>
-      {steps.map((x) => { const [label, tab] = SETUP_LABEL[x.key] ?? [x.key, '']; return (
+      <div className="row between"><b>Dukaan tayyar: {steps.length - left} / {steps.length}</b>
+        <span>Agla kaam: {nextTab ? <a href="#" onClick={(e) => { e.preventDefault(); onGo(nextTab); }}>{nextLabel}</a> : nextLabel}</span></div>
+      <div className="progress"><i style={{ width: `${pct}%` }} /></div>
+      <a href="#" className="muted" onClick={(e) => { e.preventDefault(); setOpen(!open); }}>{open ? 'Chhupayein' : 'Poori list dekhein'}</a>
+      {open && steps.map((x) => { const [label, tab] = SETUP_LABEL[x.key] ?? [x.key, '']; return (
         <div key={x.key} className="row" style={{ gap: 8 }}>
-          <span className={`badge ${x.done ? 'green' : 'gray'}`}>{x.done ? 'Done' : 'To do'}</span>
+          <span className={`badge ${x.done ? 'green' : 'gray'}`}>{x.done ? 'Ho gaya' : 'Baqi'}</span>
           {!x.done && tab ? <a href="#" onClick={(e) => { e.preventDefault(); onGo(tab); }}>{label}</a> : <span>{label}</span>}
         </div>); })}
+    </div>
+  );
+}
+
+/** "Dukaan khuli hai / band hai" switch. A closed shop takes no new orders; customers see when it opens. */
+function OpenSwitch({ sellerId }: { sellerId: string }) {
+  const d = useApi<{ shop: { is_closed_now: boolean; opens_at: string | null; closes_at: string | null }; open: { open: boolean; opensText: string | null } }>(`/seller/${sellerId}/shop`, [sellerId]);
+  const act = useAction();
+  if (!d.data) return null;
+  const closedNow = d.data.shop.is_closed_now;
+  const open = d.data.open.open;
+  return (
+    <div className={`card openbar ${open ? 'isopen' : 'isclosed'}`}>
+      <div><b>{open ? '🟢 Dukaan khuli hai' : '🔴 Dukaan band hai'}</b>
+        <div className="muted">{open ? (d.data.shop.opens_at ? `Waqt: ${d.data.shop.opens_at} – ${d.data.shop.closes_at}` : 'Har waqt orders aa sakte hain')
+          : closedNow ? 'Naye orders ruke hue hain' : `Naye orders ruke hue hain${d.data.open.opensText ? ` · khulegi: ${d.data.open.opensText}` : ''}`}</div></div>
+      <button className={closedNow ? 'btn' : 'btn ghost'} disabled={act.busy} onClick={() => act.run(() => api(`/seller/${sellerId}/hours`, { method: 'PUT', body: { closedNow: !closedNow } })).then(d.reload)}>
+        {closedNow ? 'Dukaan kholein' : 'Abhi band karein'}</button>
+      <Msg error={act.error} />
+    </div>
+  );
+}
+
+function ShopHours({ sellerId }: { sellerId: string }) {
+  const d = useApi<{ shop: { opens_at: string | null; closes_at: string | null; closed_days: number[] } }>(`/seller/${sellerId}/shop`, [sellerId]);
+  const [f, setF] = useState<null | { allDay: boolean; opens: string; closes: string; off: number[] }>(null);
+  const act = useAction();
+  useEffect(() => { if (d.data && !f) { const sh = d.data.shop; setF({ allDay: !sh.opens_at, opens: sh.opens_at ?? '09:00', closes: sh.closes_at ?? '22:00', off: (sh.closed_days ?? []).map(Number) }); } }, [d.data, f]);
+  if (!f) return null;
+  const save = () => act.run(() => api(`/seller/${sellerId}/hours`, { method: 'PUT', body: { opensAt: f.allDay ? null : f.opens, closesAt: f.allDay ? null : f.closes, closedDays: f.off } }), 'Waqt save ho gaya');
+  return (
+    <div className="card stack">
+      <b>🕘 Dukaan ka waqt</b>
+      <label className="row" style={{ gap: 8, fontWeight: 400 }}><input type="checkbox" checked={f.allDay} onChange={(e) => setF({ ...f, allDay: e.target.checked })} /> Har waqt khuli (24 ghante)</label>
+      {!f.allDay && <div className="row"><label style={{ margin: 0 }}>Khulti hai <input type="time" value={f.opens} onChange={(e) => setF({ ...f, opens: e.target.value })} style={{ width: 130 }} /></label>
+        <label style={{ margin: 0 }}>Band hoti hai <input type="time" value={f.closes} onChange={(e) => setF({ ...f, closes: e.target.value })} style={{ width: 130 }} /></label></div>}
+      <div><div className="muted">Chhutti ke din</div><div className="row" style={{ gap: 6 }}>{UR_DAYS.map((n, i) => (
+        <button key={n} type="button" className={f.off.includes(i) ? 'btn' : 'btn ghost'} style={{ padding: '6px 10px' }}
+          onClick={() => setF({ ...f, off: f.off.includes(i) ? f.off.filter((x) => x !== i) : [...f.off, i] })}>{n}</button>))}</div></div>
+      <div><button className="btn" disabled={act.busy} onClick={save}>Waqt save karein</button></div>
+      <Msg error={act.error} ok={act.ok} />
+    </div>
+  );
+}
+
+/** Kamai: this week's (or month's) sales, commission and best-selling products. */
+function Earnings({ sellerId }: { sellerId: string }) {
+  const [days, setDays] = useState(7);
+  const r = useApi<{ totals: { orders: number; sales: number; commission: number; delivered: number; cancelled: number };
+    perDay: { day: string; sales: number; orders: number }[]; topProducts: { title: string; qty: number; amount: number }[] }>(`/seller/${sellerId}/report?days=${days}`, [days]);
+  const max = Math.max(1, ...(r.data?.perDay ?? []).map((d) => Number(d.sales)));
+  return (
+    <div className="stack">
+      <div className="row">{[[7, 'Is hafte'], [30, '30 din']].map(([n, l]) => <button key={n} className={days === n ? 'btn secondary' : 'btn ghost'} onClick={() => setDays(Number(n))}>{l}</button>)}</div>
+      <Msg error={r.error} />
+      {r.data && <>
+        <div className="tiles">
+          <div className="tile2 green"><b>{rs(r.data.totals.sales)}</b>Sale</div>
+          <div className="tile2 blue"><b>{r.data.totals.orders}</b>Orders</div>
+          <div className="tile2 orange"><b>{r.data.totals.delivered}</b>Pohanch gaye</div>
+          <div className="tile2 navy"><b>{rs(r.data.totals.commission)}</b>Zahi Bazaar commission</div>
+        </div>
+        <div className="card"><b>Roz ki sale</b>
+          <div className="bars">{r.data.perDay.map((d) => <div key={d.day} title={`${d.day}: ${rs(d.sales)}`}><i style={{ height: `${Math.max(4, Math.round(Number(d.sales) / max * 100))}%` }} /><span>{d.day.slice(8)}</span></div>)}
+            {r.data.perDay.length === 0 && <span className="muted">Is dauran koi sale nahi.</span>}</div></div>
+        <div className="card"><b>Sab se zyada bikne wali cheezein</b>
+          {r.data.topProducts.map((p) => <div key={p.title} className="row between" style={{ padding: '6px 0', borderBottom: '1px solid var(--zb-border)' }}><span>{p.title}</span><span><b>{p.qty}</b> · {rs(p.amount)}</span></div>)}
+          {r.data.topProducts.length === 0 && <p className="muted">Abhi koi nahi.</p>}</div>
+      </>}
     </div>
   );
 }
@@ -491,29 +570,44 @@ export default function SellerCenter() {
   if (authed === false) return <div className="card">Please <Link href="/login?next=/seller">log in</Link> or <Link href="/register">create an account</Link> to open the Seller Center.</div>;
   if (!mine.data) return <Msg error={mine.error} />;
   if (!seller) return <Register onDone={mine.reload} />;
+  const approved = seller.status === 'approved';
+  const tabs = ['dashboard', 'orders', 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings'] : [])];
   return (
-    <div className="stack">
-      <div className="row between"><h1 style={{ margin: 0 }}>Seller Center · {seller.business_name}</h1>
+    <div className="stack seller3">
+      <div className="row between">
+        <div><div className="muted">Assalam o Alaikum</div><h1 style={{ margin: 0 }}>{seller.business_name}</h1></div>
         {mine.data.sellers.length > 1 && <select style={{ width: 'auto' }} value={seller.id} onChange={(e) => setSel(e.target.value)}>{mine.data.sellers.map((s) => <option key={s.id} value={s.id}>{s.business_name}</option>)}</select>}</div>
-      {seller.status !== 'approved' && <div className="alert info">Status: <b>{STATUS_LABEL[seller.status] ?? seller.status.replaceAll('_', ' ')}</b>. {seller.rejection_reason ?? (seller.status === 'pending_verification' ? 'Upload your documents below. Zahi Bazaar will check them and approve your shop.' : '')}</div>}
+      {!approved && <div className="alert info">Status: <b>{STATUS_LABEL[seller.status] ?? seller.status.replaceAll('_', ' ')}</b>. {seller.rejection_reason ?? (seller.status === 'pending_verification' ? 'Neeche apne documents upload karein. Zahi Bazaar check kar ke aap ki dukaan approve karega.' : '')}</div>}
       {['pending_verification', 'rejected'].includes(seller.status) && <Documents sellerId={seller.id} compact />}
-      {seller.new_orders_restricted && <div className="alert err">New orders are paused: {seller.restriction_reason}</div>}
-      <ShopLocation seller={seller} onSaved={mine.reload} />
+      {seller.new_orders_restricted && <div className="alert err">Naye orders ruke hue hain: {seller.restriction_reason}</div>}
       {alertMsg && <div className="alert ok row between" role="status"><span>{alertMsg}</span><span className="row" style={{ gap: 6 }}>
-        <button className="btn" onClick={() => { setTab('orders'); setAlertMsg(null); }}>Open orders</button><button className="btn ghost" onClick={() => setAlertMsg(null)}>Close</button></span></div>}
+        <button className="btn" onClick={() => { setTab('orders'); setAlertMsg(null); }}>Orders kholein</button><button className="btn ghost" onClick={() => setAlertMsg(null)}>Band karein</button></span></div>}
       {setup.data && <Setup steps={setup.data.steps} onGo={setTab} />}
-      <div className="tabs">{['dashboard', 'orders', 'products', 'shop', 'delivery', 'documents'].map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-        {TAB_LABEL[t]}{t === 'orders' && newOrders ? ` (${newOrders} new)` : ''}</button>)}</div>
-      {tab === 'dashboard' && (dash.data ? <div className="kpi">
-        {Object.entries(dash.data.counts ?? {}).map(([k, v]) => <div key={k} className="card">{DASH_LABEL[k] ?? k.replaceAll('_', ' ')}<b>{k === 'sales_30d' ? rs(Number(v)) : v}</b></div>)}
-        <div className="card">Low stock items<b>{dash.data.lowStock}</b></div>
-        {Object.entries(dash.data.balances ?? {}).map(([k, v]) => <div key={k} className="card">{DASH_LABEL[k] ?? k.replaceAll('_', ' ')}<b>{rs(v)}</b></div>)}
-      </div> : <p className="muted">The dashboard opens after approval.</p>)}
+      {approved && tab === 'dashboard' && dash.data && (
+        <div className="tiles">
+          <a href="#" className="tile2 red" onClick={(e) => { e.preventDefault(); setTab('orders'); }}><b>{dash.data.counts.new_orders ?? 0}</b>Naye orders</a>
+          <a href="#" className="tile2 orange" onClick={(e) => { e.preventDefault(); setTab('orders'); }}><b>{dash.data.counts.in_progress ?? 0}</b>Chal rahe orders</a>
+          <a href="#" className="tile2 blue" onClick={(e) => { e.preventDefault(); setTab('products'); }}><b>{dash.data.counts.products_live ?? 0}</b>Live products{dash.data.lowStock ? ` · ${dash.data.lowStock} kam stock` : ''}</a>
+          <a href="#" className="tile2 green" onClick={(e) => { e.preventDefault(); setTab('earnings'); }}><b>{rs(Number(dash.data.counts.sales_today ?? 0))}</b>Aaj ki sale</a>
+        </div>
+      )}
+      <div className="sgrid" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+        <span className="aico">{TAB_ICON[t]}</span>{TAB_LABEL[t]}{t === 'orders' && newOrders ? <span className="acount">{newOrders}</span> : null}</button>)}</div>
+      {tab === 'dashboard' && <>
+        {approved && <OpenSwitch sellerId={seller.id} />}
+        <ShopLocation seller={seller} onSaved={mine.reload} />
+        {dash.data ? <div className="kpi">
+          {Object.entries(dash.data.balances ?? {}).map(([k, v]) => <div key={k} className="card">{DASH_LABEL[k] ?? k.replaceAll('_', ' ')}<b>{rs(v)}</b></div>)}
+          <div className="card">{DASH_LABEL.sales_30d}<b>{rs(Number(dash.data.counts.sales_30d ?? 0))}</b></div>
+        </div> : !approved && <p className="muted">Dukaan approve hone ke baad yahan hisaab dikhega.</p>}
+      </>}
       {tab === 'products' && <Products sellerId={seller.id} />}
       {tab === 'orders' && <Orders sellerId={seller.id} />}
       {tab === 'delivery' && <Delivery sellerId={seller.id} onSaved={setup.reload} />}
-      {tab === 'shop' && <MyShop sellerId={seller.id} isOwner={(seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true} onSaved={mine.reload} />}
+      {tab === 'shop' && <><MyShop sellerId={seller.id} isOwner={(seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true} onSaved={mine.reload} />
+        {approved && <ShopHours sellerId={seller.id} />}</>}
       {tab === 'documents' && !['pending_verification', 'rejected'].includes(seller.status) && <Documents sellerId={seller.id} />}
+      {tab === 'earnings' && approved && <Earnings sellerId={seller.id} />}
     </div>
   );
 }

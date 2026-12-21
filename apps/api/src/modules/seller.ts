@@ -4,6 +4,8 @@ import { z } from 'zod';
 import type { AppVars, Db, Principal } from '../env';
 import { fail } from '../lib/errors';
 import { audit, flagEnabled, requireSeller, requireUser, type SellerRole } from '../services/core';
+import { openState, type Hours } from '../services/hours';
+import { salesReport } from '../services/report';
 import { normalizePhone } from '../services/auth';
 import { cancelItemQty, transition, type SubStatus } from '../services/orders';
 import { commissionStatus, resolveReturn, sellerBalances, submitCommissionPayment } from '../services/finance';
@@ -83,13 +85,22 @@ sellerRoutes.get('/seller/:sellerId/dashboard', async (c) => {
       count(*) FILTER (WHERE status = 'pending')::int AS new_orders,
       count(*) FILTER (WHERE status IN ('confirmed','preparing','ready_for_pickup','assigned_for_delivery','shipped','out_for_delivery'))::int AS in_progress,
       count(*) FILTER (WHERE status IN ('delivered','completed') AND status_changed_at > now() - interval '30 days')::int AS delivered_30d,
-      coalesce(sum(items_total) FILTER (WHERE status IN ('delivered','completed') AND status_changed_at > now() - interval '30 days'), 0) AS sales_30d
+      coalesce(sum(items_total) FILTER (WHERE status IN ('delivered','completed') AND status_changed_at > now() - interval '30 days'), 0) AS sales_30d,
+      coalesce(sum(items_total) FILTER (WHERE status NOT IN ('cancelled','returned') AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Karachi') AT TIME ZONE 'Asia/Karachi'), 0) AS sales_today,
+      (SELECT count(*) FROM products p WHERE p.seller_id = ${sellerId} AND p.status = 'published' AND p.deleted_at IS NULL)::int AS products_live
       FROM seller_orders WHERE seller_id = ${sellerId}`;
   const [lowStock] = await db`SELECT count(*)::int AS n FROM inventory i JOIN product_variants v ON v.id = i.variant_id JOIN products p ON p.id = v.product_id
                                WHERE p.seller_id = ${sellerId} AND p.status = 'published' AND i.on_hand - i.reserved <= i.low_stock_threshold`;
   const [seller] = await db`SELECT status, new_orders_restricted, restriction_reason, commission_free_until FROM sellers WHERE id = ${sellerId}`;
   return c.json({ seller, counts, lowStock: lowStock.n, balances: await sellerBalances(db, sellerId), commission: await commissionStatus(db, sellerId),
     setup: await setupSteps(db, sellerId) });
+});
+
+/** Weekly report for a shop: sales, orders, commission, top products, day by day (Pakistan days). */
+sellerRoutes.get('/seller/:sellerId/report', async (c) => {
+  const { sellerId } = await gate(c, ['seller_owner', 'seller_manager'], 'sellers.view');
+  const days = Math.min(90, Math.max(1, Number(c.req.query('days') ?? 7) || 7));
+  return c.json(await salesReport(c.get('db'), { sellerId, days }));
 });
 
 /** "Getting started" checklist for a shop: each step done or not, in the order a new seller does them. */
@@ -425,8 +436,30 @@ sellerRoutes.patch('/seller/:sellerId/profile', async (c) => {
 sellerRoutes.get('/seller/:sellerId/shop', async (c) => {
   const { sellerId } = await gate(c, MANAGERS, 'sellers.view');
   const [r] = await c.get('db')`SELECT s.business_name, s.owner_name, s.contact_phone, s.contact_email, s.shop_address, st.name, st.name_ur, st.slug,
-      st.description, st.description_ur, st.logo_key, st.pickup_enabled, st.pickup_address FROM sellers s JOIN stores st ON st.seller_id = s.id WHERE s.id = ${sellerId}`;
-  return c.json({ shop: r });
+      st.description, st.description_ur, st.logo_key, st.pickup_enabled, st.pickup_address,
+      to_char(st.opens_at, 'HH24:MI') AS opens_at, to_char(st.closes_at, 'HH24:MI') AS closes_at, st.closed_days, st.is_closed_now
+      FROM sellers s JOIN stores st ON st.seller_id = s.id WHERE s.id = ${sellerId}`;
+  return c.json({ shop: r, open: openState(r as Hours) });
+});
+
+/** Opening hours and the "closed for now" switch. A closed shop takes no new orders; customers see when it opens. */
+sellerRoutes.put('/seller/:sellerId/hours', async (c) => {
+  const { p, sellerId } = await gate(c, MANAGERS, 'sellers.manage_catalog');
+  const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 09:00');
+  const b = await body(c, z.object({ opensAt: hhmm.nullable().optional(), closesAt: hhmm.nullable().optional(),
+    closedDays: z.array(z.number().int().min(0).max(6)).max(6).optional(), closedNow: z.boolean().optional() }));
+  if ((b.opensAt == null) !== (b.closesAt == null) && (b.opensAt !== undefined || b.closesAt !== undefined))
+    fail('validation_failed', 'Give both the opening and the closing time, or leave both empty for open all day');
+  const db = c.get('db');
+  const [r] = await db`UPDATE stores SET
+      opens_at = CASE WHEN ${b.opensAt !== undefined} THEN ${b.opensAt ?? null}::time ELSE opens_at END,
+      closes_at = CASE WHEN ${b.closesAt !== undefined} THEN ${b.closesAt ?? null}::time ELSE closes_at END,
+      closed_days = coalesce(${b.closedDays ?? null}::smallint[], closed_days),
+      is_closed_now = coalesce(${b.closedNow ?? null}, is_closed_now)
+    WHERE seller_id = ${sellerId} RETURNING to_char(opens_at, 'HH24:MI') AS opens_at, to_char(closes_at, 'HH24:MI') AS closes_at, closed_days, is_closed_now`;
+  if (!r) fail('not_found', 'Shop not found');
+  await audit(db, p, 'store.hours', 'seller', sellerId, { sellerId, after: r });
+  return c.json({ hours: r, open: openState(r as Hours) });
 });
 
 sellerRoutes.post('/seller/:sellerId/products/:productId/variants', async (c) => {

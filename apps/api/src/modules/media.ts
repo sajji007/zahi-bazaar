@@ -23,6 +23,7 @@ const PURPOSES = {
   banner: { bucket: 'public', seller: false, perm: 'banners.manage', pdf: false, max: 5 << 20 },
   branding: { bucket: 'public', seller: false, perm: 'branding.manage', pdf: false, max: 5 << 20 },
   official_store: { bucket: 'public', seller: false, perm: 'official_store.manage', pdf: false, max: 5 << 20 },
+  review: { bucket: 'public', seller: false, perm: null, pdf: false, max: 5 << 20 }, // any signed-in customer, for review photos
 } as const;
 type Purpose = keyof typeof PURPOSES;
 
@@ -70,7 +71,7 @@ mediaRoutes.post('/media/upload', async (c) => {
     const [s] = await db`SELECT city_id FROM sellers WHERE id = ${sellerId}`;
     if (!s) fail('not_found', 'Store not found');
     requireSeller(principal, sellerId, [...(spec as { roles: readonly string[] }).roles] as never, 'sellers.manage_catalog', s.city_id as string);
-  } else {
+  } else if ((spec as { perm: string | null }).perm) {
     requirePerm(principal, (spec as { perm: string }).perm);
   }
   const declared = Number(c.req.header('content-length') ?? '0');
@@ -86,9 +87,9 @@ mediaRoutes.post('/media/upload', async (c) => {
   // de-duplicate identical files from the same owner
   const [dup] = await db`SELECT id, storage_key, bucket FROM media_assets
                           WHERE sha256 = ${sha} AND owner_seller_id IS NOT DISTINCT FROM ${sellerId} AND bucket = ${spec.bucket} AND status = 'ready'
-                            AND storage_key LIKE ${keyPrefix(purpose, sellerId) + '%'} LIMIT 1`;
+                            AND storage_key LIKE ${keyPrefix(purpose, sellerId, principal.userId) + '%'} LIMIT 1`;
   if (dup) return c.json({ id: dup.id, key: dup.storage_key, bucket: dup.bucket, deduplicated: true });
-  const key = `${keyPrefix(purpose, sellerId)}${crypto.randomUUID()}.${type!.ext}`;
+  const key = `${keyPrefix(purpose, sellerId, principal.userId)}${crypto.randomUUID()}.${type!.ext}`;
   await bucketFor(c, spec.bucket).put(key, bytes, { httpMetadata: { contentType: type!.mime } });
   const [m] = await db`INSERT INTO media_assets (owner_seller_id, bucket, storage_key, mime_type, byte_size, sha256, status)
                        VALUES (${sellerId}, ${spec.bucket}, ${key}, ${type!.mime}, ${bytes.byteLength}, ${sha}, 'ready') RETURNING id`;
@@ -96,8 +97,9 @@ mediaRoutes.post('/media/upload', async (c) => {
   return c.json({ id: m.id, key, bucket: spec.bucket }, 201);
 });
 
-function keyPrefix(purpose: Purpose, sellerId: string | null): string {
+function keyPrefix(purpose: Purpose, sellerId: string | null, userId?: string): string {
   switch (purpose) {
+    case 'review': return `public/reviews/${userId}/`;
     case 'seller_document': return `private/sellers/${sellerId}/docs/`;
     case 'receipt': return `private/sellers/${sellerId}/receipts/`;
     case 'product': case 'store_logo': case 'store_banner': return `public/sellers/${sellerId}/${purpose}/`;

@@ -151,3 +151,74 @@ describe('Commission set by the admin', () => {
     expect(a.n).toBe(1);
   });
 });
+
+describe('Shop hours, coupons, reports, review photos', () => {
+  it('a closed shop takes no new orders and says when it opens', async () => {
+    await openCity(h);
+    const s = await sellerWithProduct(h, admin, { stock: 5 });
+    const { cust, addressId } = await customerWithAddress(h);
+    const r = await h.call('PUT', `/v1/seller/${s.sellerId}/hours`, { token: s.owner.token, body: { closedNow: true } });
+    expect(r.status).toBe(200);
+    expect(r.json.open.open).toBe(false);
+    const items = [{ variantId: s.variantId, qty: 1, method: 'seller_delivery' }];
+    const q = await h.call('POST', '/v1/checkout/quote', { token: cust.token, body: { addressId, items, paymentMethod: 'cod' } });
+    expect(q.status).toBe(422);
+    expect(q.json.error.message).toMatch(/closed now/);
+    const p = await h.call('GET', `/v1/products/${s.productSlug}`);
+    expect(p.json.product.storeOpen.open).toBe(false);
+    expect((await h.call('PUT', `/v1/seller/${s.sellerId}/hours`, { token: s.owner.token, body: { closedNow: false, opensAt: '09:00' } })).status).toBe(422);
+    const all = await h.call('PUT', `/v1/seller/${s.sellerId}/hours`, { token: s.owner.token, body: { closedNow: false, opensAt: null, closesAt: null, closedDays: [] } });
+    expect(all.json.open.open).toBe(true);
+    expect((await h.call('POST', '/v1/checkout/quote', { token: cust.token, body: { addressId, items, paymentMethod: 'cod' } })).status).toBe(200);
+    const shop = await h.call('GET', `/v1/seller/${s.sellerId}/shop`, { token: s.owner.token });
+    expect(shop.json.shop.is_closed_now).toBe(false);
+  });
+
+  it('the admin makes a first-order coupon; it lowers the total once and can be switched off', async () => {
+    await openCity(h);
+    const s = await sellerWithProduct(h, admin, { stock: 5, price: 100_000 });
+    const { cust, addressId } = await customerWithAddress(h);
+    const c = await h.call('POST', '/v1/admin/coupons', { token: admin.token, body: { code: 'kpt10', kind: 'percentage', valueBps: 1000, firstOrderOnly: true } });
+    expect(c.status).toBe(201);
+    expect((await h.call('POST', '/v1/admin/coupons', { token: admin.token, body: { code: 'KPT10', kind: 'percentage', valueBps: 500 } })).status).toBe(409);
+    const items = [{ variantId: s.variantId, qty: 1, method: 'seller_delivery' }];
+    const plain = await h.call('POST', '/v1/checkout/quote', { token: cust.token, body: { addressId, items, paymentMethod: 'cod' } });
+    const off = await h.call('POST', '/v1/checkout/quote', { token: cust.token, body: { addressId, items, paymentMethod: 'cod', couponCode: 'KPT10' } });
+    expect(off.status).toBe(200);
+    expect(off.json.quote.grandTotal).toBe(plain.json.quote.grandTotal - 10_000);
+    const list = await h.call('GET', '/v1/admin/coupons', { token: admin.token });
+    expect(list.json.coupons.some((x: { code: string; is_welcome: boolean }) => x.code === 'KPT10' && x.is_welcome)).toBe(true);
+    expect((await h.call('PATCH', `/v1/admin/coupons/${c.json.id}`, { token: admin.token, body: { isActive: false } })).status).toBe(200);
+    expect((await h.call('POST', '/v1/checkout/quote', { token: cust.token, body: { addressId, items, paymentMethod: 'cod', couponCode: 'KPT10' } })).status).toBe(422);
+  });
+
+  it('weekly reports for a shop and for the owner', async () => {
+    await openCity(h);
+    const s = await sellerWithProduct(h, admin, { stock: 5 });
+    const { cust, addressId } = await customerWithAddress(h);
+    const o = await h.call('POST', '/v1/checkout/place', { token: cust.token, headers: { 'idempotency-key': `k-${Math.random().toString(36).slice(2)}` },
+      body: { addressId, items: [{ variantId: s.variantId, qty: 2, method: 'seller_delivery' }], paymentMethod: 'cod' } });
+    expect(o.status).toBe(201);
+    const mine = await h.call('GET', `/v1/seller/${s.sellerId}/report?days=7`, { token: s.owner.token });
+    expect(mine.status).toBe(200);
+    expect(mine.json.totals.orders).toBe(1);
+    expect(mine.json.topProducts[0].qty).toBe(2);
+    const all = await h.call('GET', '/v1/admin/report?days=7', { token: admin.token });
+    expect(all.status).toBe(200);
+    expect(all.json.totals.orders).toBeGreaterThanOrEqual(1);
+    expect(all.json.topShops.length).toBeGreaterThan(0);
+    const dash = await h.call('GET', `/v1/seller/${s.sellerId}/dashboard`, { token: s.owner.token });
+    expect(Number(dash.json.counts.sales_today)).toBeGreaterThan(0);
+  });
+
+  it('a customer uploads a review photo; a photo that is not theirs is refused', async () => {
+    const cust = await h.user({ name: 'Photo Reviewer' });
+    const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
+    const res = await h.app.request('/v1/media/upload?purpose=review', { method: 'POST', headers: { authorization: `Bearer ${cust.token}`, 'content-type': 'application/octet-stream' }, body: png as unknown as BodyInit });
+    const up = { status: res.status, json: await res.json() as { key: string } };
+    expect(up.status).toBe(201);
+    expect(up.json.key).toMatch(new RegExp(`^public/reviews/${cust.id}/`));
+    const bad = await h.call('POST', '/v1/reviews', { token: cust.token, body: { orderItemId: '00000000-0000-0000-0000-000000000000', productRating: 5, imageKeys: ['public/reviews/someone-else/x.png'] } });
+    expect(bad.status).toBe(422);
+  });
+});
