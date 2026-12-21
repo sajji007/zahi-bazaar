@@ -7,7 +7,7 @@ import { api, isLoggedIn, setSession } from '@/lib/api';
 const NAV = [
   ['/admin', 'Dashboard · ڈیش بورڈ'], ['/admin/official-store', 'Official Store'], ['/admin/config', 'Website & branding'],
   ['/admin/settings', 'Settings Center'], ['/admin/features', 'Feature Manager'], ['/admin/cities', 'Cities & areas'],
-  ['/admin/sellers', 'Sellers'], ['/admin/products', 'Product review'], ['/admin/orders', 'Orders'], ['/admin/finance', 'Finance'],
+  ['/admin/sellers', 'Sellers'], ['/admin/products', 'Product review'], ['/admin/orders', 'Orders'], ['/admin/finance', 'Finance'], ['/admin/commission', 'Commission & earnings'],
   ['/admin/roles', 'Roles & permissions'], ['/admin/audit', 'Audit log'], ['/admin/trash', 'Trash'], ['/admin/backups', 'Backups & health'],
 ];
 

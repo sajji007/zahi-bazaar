@@ -21,10 +21,13 @@ export async function resolveCommission(db: Db, a: { sellerId: string; categoryI
 
   // category rules also apply to subcategories (walk up the tree)
   const cats = await db`WITH RECURSIVE up AS (
-      SELECT id, parent_id FROM categories WHERE id = ${a.categoryId}
-      UNION ALL SELECT c.id, c.parent_id FROM categories c JOIN up ON c.id = up.parent_id)
-    SELECT id FROM up`;
+      SELECT id, parent_id, 0 AS depth FROM categories WHERE id = ${a.categoryId}
+      UNION ALL SELECT c.id, c.parent_id, up.depth + 1 FROM categories c JOIN up ON c.id = up.parent_id)
+    SELECT id, depth FROM up`;
   const catIds = cats.map((c) => c.id as string);
+  // the product's own category is closer than its parent: a rule on "Shoes" beats one on "Fashion"
+  const depthOf = new Map(cats.map((c) => [c.id as string, c.depth as number]));
+  const depth = (r: Record<string, unknown>) => (r.category_id ? depthOf.get(r.category_id as string) ?? 99 : 99);
 
   const rules = await db`
     SELECT * FROM commission_rules
@@ -36,6 +39,7 @@ export async function resolveCommission(db: Db, a: { sellerId: string; categoryI
   if (rules.length === 0) return { ruleId: null, calcType: 'percentage', rateBps: 0, fixedAmount: 0, includeShipping: false };
   rules.sort((x, y) =>
     (SCOPE_RANK[y.scope as string] - SCOPE_RANK[x.scope as string]) ||
+    (depth(x) - depth(y)) ||
     ((y.priority as number) - (x.priority as number)) ||
     (new Date(y.created_at as string).getTime() - new Date(x.created_at as string).getTime()));
   const r = rules[0];

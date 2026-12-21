@@ -254,12 +254,56 @@ adminOpsRoutes.post('/commission-rules', async (c) => {
     startsAt: z.string().datetime().optional(), endsAt: z.string().datetime().optional(), note: z.string().max(300).optional(), replaces: uuid.optional() }));
   return c.json(await inTx(c, async (tx) => {
     if (b.replaces) await tx`UPDATE commission_rules SET is_active = false, ends_at = coalesce(ends_at, now()) WHERE id = ${b.replaces}`;
+    // one rule per target: a new % for the same category / shop / city / default takes the place of the old one
+    else if (b.scope !== 'promotional') await tx`UPDATE commission_rules SET is_active = false, ends_at = coalesce(ends_at, now())
+        WHERE is_active AND scope = ${b.scope} AND city_id IS NOT DISTINCT FROM ${b.cityId ?? null}
+          AND category_id IS NOT DISTINCT FROM ${b.categoryId ?? null} AND seller_id IS NOT DISTINCT FROM ${b.sellerId ?? null}`;
+    if (b.scope === 'category' && !b.categoryId) fail('validation_failed', 'Choose a category');
+    if (b.scope === 'seller' && !b.sellerId) fail('validation_failed', 'Choose a shop');
+    if (b.scope === 'city' && !b.cityId) fail('validation_failed', 'Choose a city');
     const [r] = await tx`INSERT INTO commission_rules (scope, city_id, category_id, seller_id, calc_type, rate_bps, fixed_amount, include_shipping, priority, starts_at, ends_at, note, created_by)
       VALUES (${b.scope}, ${b.cityId ?? null}, ${b.categoryId ?? null}, ${b.sellerId ?? null}, ${b.calcType}, ${b.rateBps}, ${b.fixedAmount}, ${b.includeShipping},
               ${b.priority}, ${b.startsAt ?? new Date().toISOString()}, ${b.endsAt ?? null}, ${b.note ?? null}, ${p.userId}) RETURNING *`;
     await audit(tx, p, 'commission_rule.created', 'commission_rule', r.id as string, { after: r, before: b.replaces ? { replaced: b.replaces } : undefined });
     return { rule: r, note: 'Existing orders keep the commission recorded when they were placed.' };
   }), 201);
+});
+
+/** Everything the Commission page needs in one call: categories, shops, shown cities, the rules in force and what was earned. */
+adminOpsRoutes.get('/commission/overview', async (c) => {
+  requirePerm(c.get('principal'), 'commission.manage');
+  const db = c.get('db');
+  const [categories, sellers, cities, rules, [earned], perShop] = await Promise.all([
+    db`SELECT id, parent_id, slug, name_en, name_ur, is_active FROM categories WHERE deleted_at IS NULL ORDER BY sort_order, name_en`,
+    db`SELECT s.id, s.business_name, ci.name_en AS city_name, s.commission_free_until FROM sellers s JOIN cities ci ON ci.id = s.city_id
+        WHERE s.status = 'approved' ORDER BY s.business_name`,
+    db`SELECT id, name_en FROM cities WHERE is_visible ORDER BY sort_order, name_en`,
+    db`SELECT r.id, r.scope, r.city_id, r.category_id, r.seller_id, r.calc_type, r.rate_bps, r.fixed_amount, r.starts_at, r.ends_at, r.note, r.created_at
+         FROM commission_rules r WHERE r.is_active AND (r.ends_at IS NULL OR r.ends_at > now()) ORDER BY r.created_at DESC`,
+    db`SELECT coalesce(sum(so.commission_total), 0)::bigint AS total,
+              coalesce(sum(so.commission_total) FILTER (WHERE so.created_at >= date_trunc('month', now())), 0)::bigint AS this_month,
+              coalesce(sum(so.commission_total) FILTER (WHERE so.created_at >= date_trunc('day', now())), 0)::bigint AS today,
+              count(*)::int AS orders
+         FROM seller_orders so WHERE so.status NOT IN ('cancelled')`,
+    db`SELECT s.id, s.business_name, coalesce(sum(so.commission_total), 0)::bigint AS commission,
+              coalesce(sum(so.commission_total) FILTER (WHERE so.cod_collector = 'seller' AND so.status IN ('delivered','completed')), 0)::bigint AS owed_from_cash,
+              coalesce((SELECT sum(cp.amount) FROM commission_payments cp WHERE cp.seller_id = s.id AND cp.status = 'verified'), 0)::bigint AS paid
+         FROM sellers s JOIN seller_orders so ON so.seller_id = s.id AND so.status NOT IN ('cancelled')
+        GROUP BY s.id ORDER BY commission DESC LIMIT 50`,
+  ]);
+  return c.json({ categories, sellers, cities, rules, earned, perShop });
+});
+
+/** Stops a commission rule (orders already placed keep the commission they were charged). */
+adminOpsRoutes.delete('/commission-rules/:id', async (c) => {
+  const p = requirePerm(c.get('principal'), 'commission.manage'); requireReauth(p);
+  const id = param(c, 'id');
+  return c.json(await inTx(c, async (tx) => {
+    const [r] = await tx`UPDATE commission_rules SET is_active = false, ends_at = coalesce(ends_at, now()) WHERE id = ${id} AND is_active RETURNING *`;
+    if (!r) fail('not_found', 'Rule not found');
+    await audit(tx, p, 'commission_rule.stopped', 'commission_rule', id, { before: r });
+    return { ok: true };
+  }));
 });
 
 // ---------------------------------------------------------------- categories

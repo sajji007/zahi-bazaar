@@ -1,6 +1,7 @@
 // Managing a live shop: stock up/down, hide/show, edit, remove photo, delete (blocked while an order is open), shop details.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerWithAddress, openCity, sellerWithProduct, setup, type Harness, type TestUser } from './helpers';
+import { resolveCommission } from '../src/services/commission';
 
 let h: Harness; let admin: TestUser;
 beforeAll(async () => { h = await setup('sellermanage'); admin = await h.user({ name: 'Super Admin', roles: [{ role: 'super_admin' }] }); });
@@ -113,5 +114,40 @@ describe('Checkout with a typed address', () => {
     const anon = await h.call('POST', '/v1/checkout/quote', { body: { guest, items, paymentMethod: 'cod' } });
     expect(anon.status).toBe(403);
     expect(anon.json.error.message).toMatch(/log in or create an account/);
+  });
+});
+
+describe('Commission set by the admin', () => {
+  it('default, per category (own category beats its parent), per shop; one rule per target; stopping goes back', async () => {
+    const s = await sellerWithProduct(h, admin);
+    const t = admin.token;
+    const ov = await h.call('GET', '/v1/admin/commission/overview', { token: t });
+    expect(ov.status).toBe(200);
+    expect(ov.json.categories.length).toBeGreaterThan(0);
+    const parent = await h.call('POST', '/v1/admin/categories', { token: t, body: { slug: 'fashion-test', nameEn: 'Fashion Test' } });
+    expect(parent.status).toBe(201);
+    const child = await h.call('POST', '/v1/admin/categories', { token: t, body: { slug: 'shoes-test', nameEn: 'Shoes Test', parentId: parent.json.id } });
+    expect(child.status).toBe(201);
+    const rule = (body: Record<string, unknown>) => h.call('POST', '/v1/admin/commission-rules', { token: t, body: { calcType: 'percentage', ...body } });
+    const rate = async () => (await resolveCommission(h.sql as never, { sellerId: s.sellerId, categoryId: child.json.id, cityId: h.ids.kpt })).rateBps;
+
+    expect((await rule({ scope: 'platform', rateBps: 500 })).status).toBe(201);
+    expect(await rate()).toBe(500);
+    expect((await rule({ scope: 'category', categoryId: child.json.id, rateBps: 800 })).status).toBe(201);
+    expect((await rule({ scope: 'category', categoryId: parent.json.id, rateBps: 300 })).status).toBe(201);
+    expect(await rate()).toBe(800);            // Shoes' own % wins over Fashion's newer %
+    expect((await rule({ scope: 'category', categoryId: child.json.id, rateBps: 700 })).status).toBe(201);
+    const [n] = await h.sql`SELECT count(*)::int AS n FROM commission_rules WHERE is_active AND category_id = ${child.json.id as string}`;
+    expect(n.n).toBe(1);                      // the new % took the place of the old one
+    expect(await rate()).toBe(700);
+    const shop = await rule({ scope: 'seller', sellerId: s.sellerId, rateBps: 0 });
+    expect(shop.status).toBe(201);
+    expect(await rate()).toBe(0);
+    const stop = await h.call('DELETE', `/v1/admin/commission-rules/${shop.json.rule.id}`, { token: t });
+    expect(stop.status).toBe(200);
+    expect(await rate()).toBe(700);
+    expect((await rule({ scope: 'category', rateBps: 100 })).status).toBe(422);
+    const [a] = await h.sql`SELECT count(*)::int AS n FROM audit_logs WHERE action = 'commission_rule.stopped'`;
+    expect(a.n).toBe(1);
   });
 });
