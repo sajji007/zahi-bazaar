@@ -1,7 +1,12 @@
 # Picture samples (current screen + 4 mockups per part) for the owner to choose from. Runs only on this runner with
 # demo data; nothing is deployed and no real account is used.
 name: Design samples
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      round:
+        description: "1 = phone samples, 2 = refreshed current screens + computer samples"
+        default: '2'
 permissions:
   contents: read
 jobs:
@@ -39,6 +44,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq fonts-noto-core >/dev/null 2>&1 || true
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm i playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
-          cp "$GITHUB_WORKSPACE/scripts/ci/design-samples.mjs" . && PRINT_SHOTS=1 node design-samples.mjs
+          f=design-samples.mjs; [ "${{ inputs.round }}" = 2 ] && f=design-samples-2.mjs
+          cp "$GITHUB_WORKSPACE/scripts/ci/$f" . && PRINT_SHOTS=1 node "$f"
       - if: failure()
         run: tail -40 api.log web.log || true
