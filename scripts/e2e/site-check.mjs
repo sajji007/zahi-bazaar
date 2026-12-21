@@ -128,7 +128,7 @@ await step('Test shop approved (stand-in for the admin, test shop only)', async 
 
 await step('Add an item with a photo (Seller Center → Products)', async () => {
   await page.goto(BASE + '/seller', { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: /^products$/i }).click();
+  await page.getByRole('tab', { name: /products/i }).click(); // Seller Center tabs are icon tabs (role=tab) in the new design
   const field = (label) => page.locator(`label:text-is("${label}") + input`);
   await field('Title (English)').waitFor({ timeout: 15000 });
   await field('Title (English)').fill('E2E test item (auto removed)');
