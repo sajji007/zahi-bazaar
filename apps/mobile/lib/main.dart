@@ -83,3 +83,33 @@ class DemoFrame extends StatelessWidget {
     ]);
   }
 }
+
+/// EN | اردو switch for the top bar (the new design): the chosen language is orange.
+class LangPill extends StatelessWidget {
+  const LangPill({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final ur = Localizations.localeOf(context).languageCode == 'ur';
+    Widget seg(String label, bool on, String code) => GestureDetector(
+          onTap: () => localeNotifier.value = Locale(code),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(color: on ? zbOrange : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+            child: Text(label, style: TextStyle(color: on ? Colors.white : zbNavy, fontWeight: FontWeight.w700, fontSize: 12)),
+          ),
+        );
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [seg('EN', !ur, 'en'), seg('اردو', ur, 'ur')]),
+    );
+  }
+}
+
+/// Category icons (round), the same as on the website.
+const catIcon = <String, String>{
+  'grocery': '🛒', 'drinking-water': '💧', 'food': '🍲', 'mobiles': '📱', 'electronics': '💡', 'fashion': '👕', 'home-kitchen': '🍳',
+  'health-beauty': '🧴', 'baby-kids': '🧸', 'books-stationery': '📚', 'clothes': '👗', 'shoes': '👟', 'jewelry': '💍', 'bakery': '🍞',
+  'vegetables': '🥬', 'fruits': '🍎', 'pharmacy': '💊',
+};

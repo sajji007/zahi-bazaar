@@ -17,6 +17,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<dynamic> cities = [];
   List<dynamic> items = [];
+  List<dynamic> cats = [];
+  String? category;
   Map<String, dynamic>? home;
   String q = '';
   String? error;
@@ -91,8 +93,8 @@ class _HomeScreenState extends State<HomeScreen> {
           gradient: const LinearGradient(colors: [zbNavy, zbBlue], begin: Alignment.topLeft, end: Alignment.bottomRight)),
       child: Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(ur ? 'مقامی خریدیں، پاکستان سے خریدیں' : 'Shop Local. Shop Pakistan.',
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+          Text(ur ? '${cityName ?? ''} کی دکانیں، اب فون پر' : '${cityName ?? 'Your city'}: shops on your phone',
+              style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(ur ? '${cityName ?? ''} کی دکانوں سے، گھر تک ڈیلیوری' : 'From shops in ${cityName ?? 'your city'}, delivered home',
               style: const TextStyle(color: Colors.white70)),
@@ -106,6 +108,44 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Round category icons in one row that scrolls sideways; a tap shows only that category (tap again for all).
+  Widget _cats() => Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+        child: SizedBox(
+          height: 82,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final c in cats)
+              InkWell(
+                onTap: () {
+                  setState(() => category = category == c['slug'] ? null : c['slug'] as String);
+                  _load();
+                },
+                child: SizedBox(
+                  width: 78,
+                  child: Column(children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: category == c['slug'] ? const Color(0xFFFFE9D6) : const Color(0xFFEEF3FF),
+                        border: category == c['slug'] ? Border.all(color: zbOrange, width: 2) : null,
+                      ),
+                      child: Text(catIcon[c['slug']] ?? '🏷️', style: const TextStyle(fontSize: 24)),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('${ur && c['name_ur'] != null ? c['name_ur'] : c['name_en']}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+      );
+
   Future<void> _load() async {
     setState(() { loading = true; error = null; });
     Flags.instance.refresh();
@@ -113,7 +153,11 @@ class _HomeScreenState extends State<HomeScreen> {
       cities = ((await Api.instance.call('GET', '/cities'))['cities'] as List);
       if (Api.instance.city != null) {
         home = await Api.instance.call('GET', '/home') as Map<String, dynamic>;
-        items = ((await Api.instance.call('GET', '/search?q=${Uri.encodeQueryComponent(q)}'))['items'] as List);
+        try {
+          cats = ((await Api.instance.call('GET', '/categories'))['categories'] as List).where((c) => c['parent_id'] == null).toList();
+        } catch (_) {}
+        final cat = category == null ? '' : '&category=${Uri.encodeQueryComponent(category!)}';
+        items = ((await Api.instance.call('GET', '/search?q=${Uri.encodeQueryComponent(q)}$cat'))['items'] as List);
       }
     } catch (e) {
       error = friendlyError(e, ur: ur);
@@ -132,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const Text('ZAHI BAZAAR', style: TextStyle(fontWeight: FontWeight.w800)),
         ]),
         actions: [
-          if (on('show_language_switch')) TextButton(onPressed: () => localeNotifier.value = Locale(ur ? 'en' : 'ur'), child: Text(ur ? 'EN' : 'اردو', style: const TextStyle(color: Colors.white))),
+          if (on('show_language_switch')) const LangPill(),
           if (on('show_cart_button')) IconButton(icon: const Icon(Icons.shopping_cart_outlined), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CartScreen()))),
           IconButton(icon: const Icon(Icons.person_outline), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountScreen()))),
         ],
@@ -165,6 +209,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ]))),
           if (!Demo.instance.on.value && (error != null || Api.instance.city == null)) _demoCard(),
           if (!Demo.instance.on.value && Api.instance.shopServer.value == null && (error != null || Api.instance.city == null)) _shopCard(),
+          if (cats.isNotEmpty && on('show_category_menu')) _cats(),
           if (items.isNotEmpty && home?['comingSoon'] != true && on('show_topbar_message')) _banner(),
           if (home?['comingSoon'] == true)
             Card(color: zbBlue, child: Padding(padding: const EdgeInsets.all(16),

@@ -43,6 +43,15 @@ class _ProductScreenState extends State<ProductScreen> {
         const SizedBox(height: 12),
         Text('${p['title_en']}', style: Theme.of(context).textTheme.titleLarge),
         Text('Sold by ${p['store_name']} · ${p['origin_city_name']}', style: const TextStyle(color: Colors.black54)),
+        if (p['storeOpen'] is Map && (p['storeOpen'] as Map)['open'] == false)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(10)),
+            child: Text('🕒 ${p['store_name']} ${isUrdu(context) ? 'ابھی بند ہے' : 'is closed now'}'
+                '${(p['storeOpen'] as Map)['opensText'] != null ? ' · ${(p['storeOpen'] as Map)['opensText']}' : ''}',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+          ),
         const SizedBox(height: 8),
         Text(rs(price), style: const TextStyle(color: zbOrange, fontSize: 24, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
@@ -60,7 +69,7 @@ class _ProductScreenState extends State<ProductScreen> {
           IconButton(onPressed: () => setState(() => qty = qty < 100 ? qty + 1 : 100), icon: const Icon(Icons.add)),
           const Spacer(),
           FilledButton(
-            onPressed: v == null || (v['available'] as num) < 1 || method == null ? null : () async {
+            onPressed: v == null || (v['available'] as num) < 1 || method == null || (p['storeOpen'] is Map && (p['storeOpen'] as Map)['open'] == false) ? null : () async {
               await Cart.instance.add(CartLine(variantId: v['id'] as String, qty: qty, method: method!, title: '${p['title_en']}', unitPrice: price, storeName: '${p['store_name']}'));
               if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to cart')));
             },
