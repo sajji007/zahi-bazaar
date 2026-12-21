@@ -1,0 +1,44 @@
+# Picture samples (current screen + 4 mockups per part) for the owner to choose from. Runs only on this runner with
+# demo data; nothing is deployed and no real account is used.
+name: Design samples
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: zahi, POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ['54329:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://zahi@127.0.0.1:54329/zahi
+      DEMO_PASSWORD: Ci-Demo-Only-2026
+      DEMO_OFFLINE_ADMIN: '1'
+      DEMO_MFA_FILE: /tmp/zb-demo-mfa.txt
+      APP_ENV: development
+      MEDIA_DIR: /tmp/zb-media
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter ./apps/api migrate
+      - run: pnpm --silent --filter ./apps/api seed-demo 2>&1 | grep -v '"msg":"request"'
+      - name: Start API and website
+        run: |
+          JWT_SECRET=$(openssl rand -base64 48) DATA_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=') \
+            CORS_ORIGINS=http://127.0.0.1:3000 nohup pnpm --filter ./apps/api start > api.log 2>&1 &
+          NEXT_PUBLIC_API_URL=http://127.0.0.1:8787 pnpm --filter ./apps/web exec next build > web-build.log 2>&1 || { tail -50 web-build.log; exit 1; }
+          nohup pnpm --filter ./apps/web exec next start -p 3000 -H 127.0.0.1 > web.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8787/health && curl -sf -o /dev/null http://127.0.0.1:3000/ && break; sleep 2; done
+      - name: Draw the samples
+        run: |
+          sudo apt-get install -y -qq fonts-noto-core >/dev/null 2>&1 || true
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm i playwright@1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          cp "$GITHUB_WORKSPACE/scripts/ci/design-samples.mjs" . && PRINT_SHOTS=1 node design-samples.mjs
+      - if: failure()
+        run: tail -40 api.log web.log || true
