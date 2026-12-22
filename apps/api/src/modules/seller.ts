@@ -425,7 +425,7 @@ sellerRoutes.get('/seller/:sellerId/products/:productId', async (c) => {
   const [prod] = await db`SELECT id, slug, status, title_en, title_ur, description_en, description_ur, category_id, moderation_note, allow_courier, publish_at, unpublish_at,
       published_at IS NOT NULL AS was_live FROM products WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND deleted_at IS NULL`;
   if (!prod) fail('not_found', 'Product not found');
-  const variants = await db`SELECT v.id, v.sku, v.price, v.sale_price, v.is_active, v.options, i.on_hand, i.reserved FROM product_variants v
+  const variants = await db`SELECT v.id, v.sku, v.barcode, v.price, v.sale_price, v.is_active, v.options, i.on_hand, i.reserved FROM product_variants v
                              LEFT JOIN inventory i ON i.variant_id = v.id WHERE v.product_id = ${prod.id as string} ORDER BY v.created_at`;
   const images = await db`SELECT pm.id, ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id
                            WHERE pm.product_id = ${prod.id as string} ORDER BY pm.sort_order, pm.id`;
@@ -511,16 +511,18 @@ sellerRoutes.post('/seller/:sellerId/products/:productId/variants', async (c) =>
 
 sellerRoutes.patch('/seller/:sellerId/variants/:variantId', async (c) => {
   const { p, sellerId } = await gate(c, CATALOG, 'sellers.manage_catalog');
-  const b = await body(c, z.object({ price: paisa.optional(), salePrice: paisa.nullable().optional(), isActive: z.boolean().optional() }));
+  const b = await body(c, z.object({ price: paisa.optional(), salePrice: paisa.nullable().optional(), isActive: z.boolean().optional(),
+    sku: z.string().trim().min(1).max(60).optional(), barcode: z.string().trim().max(60).nullable().optional() }));
   await inTx(c, async (tx) => {
-    const [v] = await tx`SELECT v.price, v.sale_price FROM product_variants v JOIN products p ON p.id = v.product_id
+    const [v] = await tx`SELECT v.price, v.sale_price, v.sku, v.barcode FROM product_variants v JOIN products p ON p.id = v.product_id
                           WHERE v.id = ${param(c, 'variantId')} AND p.seller_id = ${sellerId} FOR UPDATE OF v`;
     if (!v) fail('not_found', 'Variant not found');
     const price = b.price ?? (v.price as number);
     const sale = b.salePrice === undefined ? (v.sale_price as number | null) : b.salePrice;
     if (price <= 0 || (sale != null && sale > price)) fail('validation_failed', 'Sale price cannot be above the price');
-    await tx`UPDATE product_variants SET price = ${price}, sale_price = ${sale}, is_active = coalesce(${b.isActive ?? null}, is_active) WHERE id = ${param(c, 'variantId')}`;
-    await audit(tx, p, 'variant.price_change', 'product_variant', param(c, 'variantId'), { sellerId, before: v, after: { price, sale } });
+    await tx`UPDATE product_variants SET price = ${price}, sale_price = ${sale}, is_active = coalesce(${b.isActive ?? null}, is_active),
+              sku = ${b.sku ?? (v.sku as string)}, barcode = ${b.barcode === undefined ? (v.barcode as string | null) : b.barcode || null} WHERE id = ${param(c, 'variantId')}`;
+    await audit(tx, p, 'variant.price_change', 'product_variant', param(c, 'variantId'), { sellerId, before: v, after: { price, sale, sku: b.sku ?? v.sku, barcode: b.barcode === undefined ? v.barcode : b.barcode } });
   });
   return c.json({ ok: true });
 });
@@ -611,7 +613,8 @@ sellerRoutes.get('/seller/:sellerId/orders', async (c) => {
   const status = c.req.query('status') ?? null;
   const rows = await c.get('db')`SELECT so.id, so.sub_number, so.status, so.delivery_method, so.items_total, so.shipping_charge, so.cod_amount,
       so.created_at, o.order_number, o.payment_method, coalesce(o.address_snapshot->>'recipientName', o.address_snapshot->>'name') AS customer_name, o.address_snapshot->>'phone' AS customer_phone,
-      o.address_snapshot->>'line1' AS address_line, o.address_snapshot->>'landmark' AS landmark, ar.name_en AS area_name
+      o.address_snapshot->>'line1' AS address_line, o.address_snapshot->>'landmark' AS landmark, ar.name_en AS area_name,
+      (SELECT da.assignee_user_id FROM delivery_assignments da JOIN shipments sh ON sh.id = da.shipment_id WHERE sh.seller_order_id = so.id AND da.assignee_type = 'seller_staff' AND da.status <> 'reassigned' ORDER BY da.created_at DESC LIMIT 1) AS staff_id
       FROM seller_orders so JOIN orders o ON o.id = so.order_id LEFT JOIN areas ar ON ar.id = o.dest_area_id
       WHERE so.seller_id = ${sellerId} AND (${status}::text IS NULL OR so.status = ${status})
       ORDER BY so.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
@@ -666,6 +669,7 @@ sellerRoutes.post('/seller/:sellerId/orders/:soId/assign', async (c) => {
     const [a] = await tx`INSERT INTO delivery_assignments (shipment_id, assignee_type, assignee_user_id, assigned_by)
                          VALUES (${so.shipment_id as string}, 'seller_staff', ${b.staffUserId}, ${p.userId}) RETURNING id`;
     await tx`UPDATE shipments SET status = 'assigned' WHERE id = ${so.shipment_id as string} AND status = 'pending'`;
+    if (so.status === 'confirmed') await transition(tx, codeSecret(c), soId, p, { to: 'preparing' });   // the order goes through every step
     if (['confirmed', 'preparing'].includes(so.status as string))
       await transition(tx, codeSecret(c), soId, p, { to: 'assigned_for_delivery', note: 'Assigned to delivery staff' });
     return { assignmentId: a.id };

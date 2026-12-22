@@ -54,9 +54,11 @@ adminOpsRoutes.get('/dashboard', async (c) => {
 
 /** Weekly (or N-day) report for the owner: sales, commission, top products and top shops. */
 adminOpsRoutes.get('/report', async (c) => {
-  requirePerm(c.get('principal'), 'reports.view');
+  const mine = scopeList(c, 'reports.view'), one = c.req.query('cityId');   // a city manager gets the report of the own city only
+  if ((mine && mine.length === 0) || (one && mine && !mine.includes(one))) fail('forbidden', 'You do not have permission for this action');
+  if (one && !z.string().uuid().safeParse(one).success) fail('validation_failed', 'Choose a city from the list');
   const days = Math.min(90, Math.max(1, Number(c.req.query('days') ?? 7) || 7));
-  return c.json(await salesReport(c.get('db'), { days }));
+  return c.json(await salesReport(c.get('db'), { days, cities: one ? [one] : mine }));
 });
 
 // ---------------------------------------------------------------- coupons paid by Zahi Bazaar (platform)

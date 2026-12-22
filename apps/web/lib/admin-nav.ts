@@ -16,6 +16,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     { href: '/admin/finance', label: 'Finance', icon: '🏦', key: 'commission_payments_waiting' },
     { href: '/admin/coupons', label: 'Coupons', icon: '🎟️' },
     { href: '/admin/fees', label: 'Dukaan ki fees', icon: '🧾' },
+    { href: '/admin/reports', label: 'Report', icon: '📊' },
   ] },
   { title: 'Dukaan aur website', items: [
     { href: '/admin/official-store', label: 'Official Store', icon: '⭐' },

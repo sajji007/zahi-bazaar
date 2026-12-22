@@ -192,6 +192,26 @@ describe('Shop hours, coupons, reports, review photos', () => {
     expect((await h.call('POST', '/v1/checkout/quote', { token: cust.token, body: { addressId, items, paymentMethod: 'cod', couponCode: 'KPT10' } })).status).toBe(422);
   });
 
+  it('SKU and barcode are kept, and another shop cannot change them; the shop names who delivers', async () => {
+    await openCity(h);
+    const s = await sellerWithProduct(h, admin, { stock: 5 }), z = await sellerWithProduct(h, admin, { stock: 1 });
+    const patch = (who: string, seller: string, body: unknown) => h.call('PATCH', `/v1/seller/${seller}/variants/${s.variantId}`, { token: who, body });
+    expect((await patch(s.owner.token, s.sellerId, { sku: 'ATTA-10', barcode: '8964000123456' })).status).toBe(200);
+    expect((await patch(s.owner.token, s.sellerId, { isActive: true })).status).toBe(200);   // other changes leave them alone
+    const [v] = await h.sql`SELECT sku, barcode FROM product_variants WHERE id = ${s.variantId}`;
+    expect([v.sku, v.barcode]).toEqual(['ATTA-10', '8964000123456']);
+    expect((await patch(z.owner.token, z.sellerId, { barcode: '1' })).status).toBe(404);
+    const { cust, addressId } = await customerWithAddress(h);
+    await h.call('POST', '/v1/checkout/place', { token: cust.token, headers: { 'idempotency-key': `k-${Math.random().toString(36).slice(2)}` },
+      body: { addressId, items: [{ variantId: s.variantId, qty: 1, method: 'seller_delivery' }], paymentMethod: 'cod' } });
+    const mine = async () => (await h.call('GET', `/v1/seller/${s.sellerId}/orders`, { token: s.owner.token })).json.orders[0], o = await mine();
+    expect((await h.call('POST', `/v1/seller/${s.sellerId}/orders/${o.id}/status`, { token: s.owner.token, body: { to: 'confirmed' } })).status).toBe(200);
+    const assign = (id: string) => h.call('POST', `/v1/seller/${s.sellerId}/orders/${o.id}/assign`, { token: s.owner.token, body: { staffUserId: id } });
+    expect((await assign(cust.id)).status).toBe(422);
+    expect((await assign(s.owner.id)).status).toBe(201);
+    const after = await mine();
+    expect([after.status, after.staff_id]).toEqual(['assigned_for_delivery', s.owner.id]);
+  });
   it('weekly reports for a shop and for the owner', async () => {
     await openCity(h);
     const s = await sellerWithProduct(h, admin, { stock: 5 });
@@ -207,6 +227,11 @@ describe('Shop hours, coupons, reports, review photos', () => {
     expect(all.status).toBe(200);
     expect(all.json.totals.orders).toBeGreaterThanOrEqual(1);
     expect(all.json.topShops.length).toBeGreaterThan(0);
+    // by city: the rows add up to the total, and a city manager gets the own city only
+    expect(all.json.byCity.reduce((n: number, r: { orders: number }) => n + r.orders, 0)).toBeGreaterThanOrEqual(all.json.totals.orders);
+    const cm = await h.user({ roles: [{ role: 'city_manager', cityId: h.ids.bwp }] }), other = await h.call('GET', '/v1/admin/report?days=7', { token: cm.token });
+    expect([other.status, other.json.totals.orders, other.json.byCity.length, other.json.topShops.length]).toEqual([200, 0, 0, 0]);
+    expect((await h.call('GET', `/v1/admin/report?cityId=${h.ids.kpt}`, { token: cm.token })).status).toBe(403);
     const dash = await h.call('GET', `/v1/seller/${s.sellerId}/dashboard`, { token: s.owner.token });
     expect(Number(dash.json.counts.sales_today)).toBeGreaterThan(0);
   });

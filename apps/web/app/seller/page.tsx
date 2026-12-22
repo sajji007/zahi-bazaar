@@ -275,7 +275,9 @@ function Products({ sellerId }: { sellerId: string }) {
 
 function Orders({ sellerId }: { sellerId: string }) {
   const list = useApi<{ orders: { id: string; sub_number: string; order_number: string; status: string; delivery_method: string; items_total: number; cod_amount: number;
-    customer_name: string; customer_phone: string | null; address_line: string | null; landmark: string | null; area_name: string | null; created_at: string }[] }>(`/seller/${sellerId}/orders`);
+    customer_name: string; customer_phone: string | null; address_line: string | null; landmark: string | null; area_name: string | null; staff_id: string | null; created_at: string }[] }>(`/seller/${sellerId}/orders`);
+  const team = useApi<{ staff: { user_id: string; role_code: string; full_name: string }[] }>(`/seller/${sellerId}/staff`);
+  const drivers = [...new Map((team.data?.staff ?? []).filter((x) => x.role_code !== 'seller_catalog').map((x) => [x.user_id, x])).values()];
   const act = useAction();
   useEffect(() => { const t = setInterval(list.reload, 30000); return () => clearInterval(t); }, [list.reload]);
   const move = (id: string, to: string) => {
@@ -294,7 +296,9 @@ function Orders({ sellerId }: { sellerId: string }) {
           <td>{o.sub_number}<div className="muted">{new Date(o.created_at).toLocaleString()}</div></td>
           <td>{o.customer_name}<div className="muted">{[o.address_line, o.area_name, o.landmark].filter(Boolean).join(', ')}</div>
             {o.customer_phone && <div className="row" style={{ gap: 6 }}><a href={`tel:${o.customer_phone}`}>Call</a><a href={wa(o.customer_phone, o)} target="_blank" rel="noopener noreferrer">WhatsApp</a></div>}</td>
-          <td>{({ seller_delivery: 'Shop delivers', zahi_rider: 'Zahi rider', courier: 'Courier', pickup: 'Customer picks up' } as Record<string, string>)[o.delivery_method] ?? o.delivery_method}</td>
+          <td>{({ seller_delivery: 'Shop delivers', zahi_rider: 'Zahi rider', courier: 'Courier', pickup: 'Customer picks up' } as Record<string, string>)[o.delivery_method] ?? o.delivery_method}
+            {drivers.length > 1 && o.delivery_method === 'seller_delivery' && ['confirmed', 'preparing', 'assigned_for_delivery'].includes(o.status) && <select aria-label="Kaun le kar jaye" style={{ marginTop: 6 }} disabled={act.busy} value={o.staff_id ?? ''}
+              onChange={(e) => act.run(() => api(`/seller/${sellerId}/orders/${o.id}/assign`, { method: 'POST', body: { staffUserId: e.target.value } }), 'Updated').then(list.reload)}><option value="" disabled>Kaun le kar jaye?</option>{drivers.map((x) => <option key={x.user_id} value={x.user_id}>{x.full_name}</option>)}</select>}</td>
           <td>{rs(o.items_total)}<div className="muted">Collect {rs(o.cod_amount)}</div></td>
           <td><span className={`badge ${o.status === 'pending' ? 'orange' : ''}`}>{ORDER_STATUS[o.status] ?? o.status}</span></td>
           <td className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{(NEXT[o.status] ?? []).filter((x) => o.delivery_method === 'courier' || x !== 'shipped')
