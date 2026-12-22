@@ -21,7 +21,7 @@ export default function Business() {
   const d = ov.data;
   return (
     <div className="stack">
-      <div className="row between"><h1 style={{ margin: 0 }}>Official Store ka karobar</h1><Link className="btn ghost" href="/admin/official-store">Naam, logo aur rang</Link></div>
+      <div className="row between"><h1 style={{ margin: 0 }}>Official Store ka karobar</h1><span className="row"><Link className="btn secondary" href="/seller">Products aur orders</Link><Link className="btn ghost" href="/admin/official-store">Naam, logo aur rang</Link></span></div>
       <p className="muted" style={{ margin: 0 }}>Yahan khareedari, stock ki asal qeemat, supplier ka hisab, kharche aur munafa hai. Marketplace ke commission ka hisab is se alag hai.</p>
       <Tabs on={tab} pick={setTab} items={[['stock', 'Stock'], ['orders', 'Khareedari', d?.orders.filter((o) => ['ordered', 'partially_received'].includes(o.status)).length], ['suppliers', 'Suppliers'],
         ['warehouses', 'Godaam'], ...(d?.canSeeMoney ? [['expenses', 'Kharche'], ['profit', 'Munafa']] as [string, string][] : [])]} />
@@ -61,7 +61,7 @@ function Stock({ d, reload }: P) {
         <td>{s.unit_cost ? rs(s.unit_cost) : s.on_hand > 0 ? <span className="badge orange">likhi nahi</span> : '—'}</td><td>{rs(s.price)}</td>
         <td><button className="btn ghost sm" onClick={() => { setOpen(s); setF({ from: Object.keys(s.by_warehouse ?? {})[0] ?? '', to: '', qty: '', cost: '' }); }}>Kholein</button></td></tr>)}
     </tbody></table></Scroll>
-    {!d.stock.length && <None>Official Store mein abhi koi product nahi. Pehle Seller Center se Official Store ka product banayein, phir yahan khareedari likhein.</None>}
+    {!d.stock.length && <None>Official Store mein abhi koi product nahi. Pehle "Products aur orders" se product banayein, phir yahan khareedari likhein.</None>}
     {open && <div className="card stack">
       <div className="row between"><b>{nameOf(open)}</b><button className="btn ghost sm" onClick={() => setOpen(null)}>Band karein</button></div>
       <div className="row" style={{ alignItems: 'end' }}>

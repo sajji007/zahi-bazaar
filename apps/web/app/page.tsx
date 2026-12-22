@@ -7,12 +7,14 @@ import { Grid, useApi, type Card } from '@/components/ui';
 import { CAT_ICON } from '@/components/Shell';
 import { Icon } from '@/components/icons';
 import { useFlags } from '@/lib/flags';
+import { recentlyViewed } from '@/lib/recent';
 
 type Home = {
   city: { slug: string; name_en: string; name_ur: string; launch_state: string } | null; comingSoon: boolean;
   sections: { id: string; template: string; titleEn?: string; titleUr?: string; textEn?: string; textUr?: string; source?: string; limit?: number }[];
-  banners: { id: string; image_key: string; link_url: string | null; alt_en: string | null }[];
+  banners: { id: string; image_key: string; link_url: string | null; alt_en: string | null; alt_ur?: string | null }[];
   localStores: { slug: string; name: string; name_ur: string | null; logo_key: string | null; rating_avg: number; is_verified: boolean }[];
+  featuredStores?: { slug: string; name: string; name_ur: string | null; logo_key: string | null; city_name: string }[];
   officialStore: { slug: string; name: string; nameUr: string | null; description: string | null; descriptionUr?: string | null; colors: { primary: string; accent: string };
     badge: { visible: boolean; labelEn: string; labelUr: string } } | null;
 };
@@ -20,13 +22,22 @@ type Home = {
 function CityPicker() {
   const { t, locale } = useI18n();
   const ur = locale === 'ur';
-  const { data } = useApi<{ cities: { id: string; slug: string; name_en: string; name_ur: string; launch_state: string }[] }>('/cities');
+  const { data } = useApi<{ cities: { id: string; slug: string; name_en: string; name_ur: string; launch_state: string; latitude: number | string | null; longitude: number | string | null }[] }>('/cities');
+  const [msg, setMsg] = useState<string | null>(null);
+  // the phone's position is used once, here in the browser, to find the nearest town; it is not sent anywhere
+  const nearest = () => navigator.geolocation?.getCurrentPosition(({ coords }) => {
+    const far = (c: { latitude: number | string | null; longitude: number | string | null }) => Math.hypot(Number(c.latitude) - coords.latitude, (Number(c.longitude) - coords.longitude) * Math.cos(coords.latitude * Math.PI / 180)) * 111;
+    const best = (data?.cities ?? []).filter((c) => c.latitude != null).sort((a, b) => far(a) - far(b))[0];
+    if (best && far(best) < 40) { setCity(best.slug, best.id); window.location.reload(); } else setMsg(ur ? 'آپ کے قریب ابھی کوئی شہر شامل نہیں۔ نیچے سے چنیں۔' : 'No town near you has joined yet. Please choose one below.');
+  }, () => setMsg(ur ? 'لوکیشن نہیں ملی۔ شہر نیچے سے چنیں۔' : 'Your location was not available. Please choose your town below.'), { timeout: 10_000 });
   return (
     <div className="welcome">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/zahi-bazaar-logo-256.png" alt="Zahi Bazaar" width={96} height={96} />
       <h1>{ur ? 'زاہی بازار میں خوش آمدید' : 'Welcome to Zahi Bazaar'}</h1>
       <p className="muted">{ur ? 'اپنا شہر چنیں تاکہ ہم آپ کو قریبی دکانیں اور ڈیلیوری دکھا سکیں۔' : 'Choose your city to see nearby shops and delivery options.'}</p>
+      <button type="button" className="btn ghost" onClick={nearest}><Icon name="pin" size={18} /> {ur ? 'میری لوکیشن سے ڈھونڈیں' : 'Find my town'}</button>
+      {msg && <p className="muted" role="status">{msg}</p>}
       <div className="citygrid">
         {data?.cities.map((c) => {
           const soon = c.launch_state === 'coming_soon';
@@ -96,7 +107,7 @@ function Showcase({ title, source, limit, onSale }: { title: string; source?: st
   const ur = useI18n().locale === 'ur';
   const mode = source === 'local' ? 'local' : source === 'nationwide' ? 'nationwide' : 'all';
   const sort = source === 'new_arrivals' ? 'newest' : 'popular';
-  const { data } = useApi<{ items: Card[] }>(`/search?mode=${mode}&sort=${sort}&limit=${limit ?? 12}${onSale ? '&onSale=1' : ''}`);
+  const { data } = useApi<{ items: Card[] }>(`/search?mode=${mode}&sort=${sort}&limit=${limit ?? 12}${onSale ? '&flash=1' : ''}`);
   if (!data?.items?.length) return null;
   return <section className="section"><div className="shead"><h2>{title}</h2><Link href={onSale ? '/search?sale=1' : `/search?sort=${sort}`}>{ur ? 'سب دیکھیں' : 'See all'}</Link></div><Grid items={data.items} rail /></section>;
 }
@@ -129,7 +140,7 @@ export default function HomePage() {
           {home.banners.map((b) => (
             <a key={b.id} href={b.link_url ?? '#'} style={{ minWidth: 300 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mediaUrl(b.image_key)} alt={b.alt_en ?? 'Offer'} style={{ borderRadius: 12 }} />
+              <img src={mediaUrl(b.image_key)} alt={pick(locale, b.alt_en, b.alt_ur) || 'Offer'} style={{ borderRadius: 12 }} />
             </a>
           ))}
         </div>
@@ -168,6 +179,12 @@ export default function HomePage() {
         if (s.template === 'product_showcase' || s.template === 'flash_sale' || s.template === 'free_delivery') {
           return <Showcase key={s.id} title={title} source={s.source} limit={s.limit} onSale={s.template === 'flash_sale'} />;
         }
+        if (s.template === 'featured_stores' && home.featuredStores?.length) return (
+          <section key={s.id} className="section"><div className="shead"><h2>{title}</h2></div><div className="shops rail2">{home.featuredStores.map((st, i) => (
+            <Link key={st.slug} className="shopcard" href={`/store/${st.slug}`}><Awning colors={SHOP_COLORS[i % SHOP_COLORS.length]} /><span className="shoplogo">{st.logo_key
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={mediaUrl(st.logo_key)} alt="" loading="lazy" /> : st.name.slice(0, 1).toUpperCase()}</span><b>{pick(locale, st.name, st.name_ur)}</b><small>{st.city_name}</small></Link>))}</div></section>);
+        if (s.template === 'recently_viewed') { const seen = recentlyViewed(); return seen.length ? <section key={s.id} className="section"><div className="shead"><h2>{title}</h2></div><Grid items={seen} rail /></section> : null; }
         if (s.template === 'promo_block' || s.template === 'custom_html_free_text') {
           return <section key={s.id} className="section card"><h2>{title}</h2><p>{pick(locale, s.textEn, s.textUr)}</p></section>;
         }

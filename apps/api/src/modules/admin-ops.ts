@@ -366,7 +366,7 @@ adminOpsRoutes.delete('/commission-rules/:id', async (c) => {
 // ---------------------------------------------------------------- categories
 const categorySchema = z.object({ parentId: uuid.nullable().optional(), slug, nameEn: z.string().min(2).max(80), nameUr: z.string().max(80).optional(),
   iconKey: z.string().max(300).optional(), returnsAllowed: z.boolean().default(true), returnWindowDays: z.number().int().min(0).max(60).optional(),
-  isRestricted: z.boolean().default(false), isProhibited: z.boolean().default(false), isActive: z.boolean().default(true),
+  isRestricted: z.boolean().default(false), localOnly: z.boolean().default(false), isProhibited: z.boolean().default(false), isActive: z.boolean().default(true),
   sortOrder: z.number().int().min(0).max(10000).default(100), attributeSchema: z.array(z.record(z.string(), z.unknown())).max(50).default([]) }).strict();
 adminOpsRoutes.get('/categories', async (c) => {
   requirePerm(c.get('principal'), 'categories.manage');
@@ -377,8 +377,8 @@ adminOpsRoutes.post('/categories', async (c) => {
   const b = await body(c, categorySchema);
   return c.json(await inTx(c, async (tx) => {
     const days = b.returnWindowDays ?? Number(await getSetting(tx, 'category.default_return_days', {}, 7));
-    const [r] = await tx`INSERT INTO categories (parent_id, slug, name_en, name_ur, icon_key, returns_allowed, return_window_days, is_restricted, is_prohibited, is_active, sort_order, attribute_schema)
-      VALUES (${b.parentId ?? null}, ${b.slug}, ${b.nameEn}, ${b.nameUr ?? null}, ${b.iconKey ?? null}, ${b.returnsAllowed}, ${days}, ${b.isRestricted},
+    const [r] = await tx`INSERT INTO categories (parent_id, slug, name_en, name_ur, icon_key, returns_allowed, return_window_days, is_restricted, local_only, is_prohibited, is_active, sort_order, attribute_schema)
+      VALUES (${b.parentId ?? null}, ${b.slug}, ${b.nameEn}, ${b.nameUr ?? null}, ${b.iconKey ?? null}, ${b.returnsAllowed}, ${days}, ${b.isRestricted}, ${b.localOnly},
               ${b.isProhibited}, ${b.isActive}, ${b.sortOrder}, ${tx.json(b.attributeSchema as never)}) RETURNING *`;
     await audit(tx, p, 'category.created', 'category', r.id as string, { after: r });
     await bumpRevision(tx);
@@ -399,7 +399,7 @@ adminOpsRoutes.patch('/categories/:id', async (c) => {
       if (loop) fail('validation_failed', 'That would put the category inside itself');
     }
     const map: Record<string, string> = { parentId: 'parent_id', slug: 'slug', nameEn: 'name_en', nameUr: 'name_ur', iconKey: 'icon_key', returnsAllowed: 'returns_allowed',
-      returnWindowDays: 'return_window_days', isRestricted: 'is_restricted', isProhibited: 'is_prohibited', isActive: 'is_active', sortOrder: 'sort_order' };
+      returnWindowDays: 'return_window_days', isRestricted: 'is_restricted', localOnly: 'local_only', isProhibited: 'is_prohibited', isActive: 'is_active', sortOrder: 'sort_order' };
     const set: Record<string, unknown> = Object.fromEntries(Object.entries(b).filter(([k, v]) => map[k] && v !== undefined).map(([k, v]) => [map[k], v]));
     if (b.attributeSchema) set.attribute_schema = tx.json(b.attributeSchema as never);
     if (!Object.keys(set).length) return old;

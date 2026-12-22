@@ -96,7 +96,7 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
     for (const it of items) {
       if (!Number.isInteger(it.qty) || it.qty < 1 || it.qty > 100) fail('validation_failed', 'Invalid quantity');
       const [v] = await db`
-        SELECT v.id, v.sku, v.options, v.price, v.sale_price, p.id AS product_id, p.title_en, p.seller_id, p.store_id,
+        SELECT v.id, v.sku, v.options, zb_unit_price(v.id, v.price, v.sale_price) AS unit_price, p.id AS product_id, p.title_en, p.seller_id, p.store_id,
                p.category_id, s.city_id AS origin_city_id, i.on_hand, i.reserved
           FROM product_variants v JOIN products p ON p.id = v.product_id JOIN sellers s ON s.id = p.seller_id
           JOIN inventory i ON i.variant_id = v.id
@@ -116,10 +116,7 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
       const os = openState(shop as Hours);
       if (!os.open) throw new AppError('seller_unavailable', `${shop.name} is closed now${os.opensText ? `. It opens ${os.opensText}` : ''}. Please order then, or from another shop.`,
         { variantId: it.variantId, opensText: os.opensText });
-      const [promo] = await db`SELECT promo_price FROM promotions WHERE kind = 'flash_sale' AND is_active AND variant_id = ${it.variantId}
-                                AND starts_at <= now() AND ends_at > now() ORDER BY promo_price ASC LIMIT 1`;
-      let unit = Number(v.sale_price ?? v.price);
-      if (promo?.promo_price && Number(promo.promo_price) < unit) unit = Number(promo.promo_price);
+      const unit = Number(v.unit_price);
       lines.push({ variantId: it.variantId, productId: v.product_id as string, sellerId: v.seller_id as string, storeId: v.store_id as string,
         categoryId: v.category_id as string, originCityId: v.origin_city_id as string, title: v.title_en as string,
         options: v.options as Record<string, unknown>, sku: v.sku as string, unitPrice: unit, qty: it.qty, method: it.method, option });

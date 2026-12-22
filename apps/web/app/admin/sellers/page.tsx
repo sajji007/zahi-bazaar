@@ -16,6 +16,7 @@ export default function Sellers() {
   const [open, setOpen] = useState<string | null>(null);
   const detail = useApi<D>(open ? `/admin/sellers/${open}` : null, [open]);
   const act = useAction();
+  const feat = useApi<{ stores: { id: string; seller_id: string; ends_at: string }[] }>('/admin/featured-stores');
   const decide = (id: string, action: string) => {
     const reason = action === 'approve' ? 'Documents verified' : askReason(`${action} seller`); if (!reason) return;
     act.run(() => api(`/admin/sellers/${id}/decision`, { method: 'POST', body: { action, reason } }), `Seller ${action}d`).then(() => { reload(); detail.reload(); });
@@ -61,6 +62,8 @@ export default function Sellers() {
                 </div>); })}
             </>;
           })()}
+          {detail.data.seller.status === 'approved' && (() => { const f = feat.data?.stores.find((x) => x.seller_id === open); return <div className="row between"><span className="muted">{f ? `Pehle page par "Numaya dukaan": ${new Date(f.ends_at).toLocaleDateString('en-PK')} tak` : 'Pehle page par numaya nahi.'}</span>
+            <button className="btn ghost sm" onClick={() => f ? act.run(() => api(`/admin/featured-stores/${f.id}`, { method: 'DELETE' }), 'Hata di').then(feat.reload) : (() => { const d = Number(prompt('Kitne din ke liye?', '7')); if (d >= 1) act.run(() => api('/admin/featured-stores', { method: 'POST', body: { sellerId: open, days: Math.round(d) } }), 'Pehle page par aa gayi').then(feat.reload); })()}>{f ? 'Hatayein' : 'Pehle page par dikhayein'}</button></div>; })()}
           {detail.data.seller.status === 'approved' && <div className={`alert ${detail.data.seller.new_orders_restricted ? 'err' : 'info'} row between`}><span>{detail.data.seller.new_orders_restricted ? `Naye orders band: ${detail.data.seller.restriction_reason ?? ''}` : 'Naye orders aa sakte hain.'}</span>
             <button className="btn ghost sm" onClick={() => { const r = detail.data!.seller.new_orders_restricted; const reason = askReason(r ? 'naye orders kholna' : 'naye orders band karna'); if (reason) act.run(() => api(`/admin/sellers/${open}/restriction`, { method: 'POST', body: { restricted: !r, reason } }), r ? 'Orders khul gaye' : 'Naye orders band').then(detail.reload); }}>{detail.data.seller.new_orders_restricted ? 'Orders kholein' : 'Naye orders band karein'}</button></div>}
           <div className="row">{['approve', 'reject', 'suspend', 'reinstate', 'close_temporarily'].map((a) => <button key={a} className={a === 'approve' ? 'btn' : 'btn ghost'} onClick={() => decide(open, a)}>{a.replace('_', ' ')}</button>)}</div>

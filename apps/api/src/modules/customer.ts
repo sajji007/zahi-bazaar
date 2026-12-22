@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AppVars } from '../env';
 import { fail } from '../lib/errors';
 import { quoteOrPlace } from '../services/checkout';
-import { requireUser } from '../services/core';
+import { flagEnabled, requireUser } from '../services/core';
 import { normalizePhone } from '../services/auth';
 import { deliveryCode, transition, type SubStatus } from '../services/orders';
 import { requestReturn } from '../services/finance';
@@ -220,6 +220,7 @@ customerRoutes.post('/reviews', async (c) => {
     const [it] = await tx`SELECT oi.product_id, so.seller_id, so.status, so.store_id FROM order_items oi JOIN seller_orders so ON so.id = oi.seller_order_id
                             JOIN orders o ON o.id = so.order_id WHERE oi.id = ${b.orderItemId} AND o.customer_id = ${p.userId}`;
     if (!it) fail('not_found', 'Purchase not found');
+    if (b.sellerRating && !(await flagEnabled(tx, 'seller_reviews'))) b.sellerRating = undefined;
     if (!['delivered', 'completed'].includes(it.status as string)) fail('invalid_transition', 'You can review after the order is delivered');
     const [r] = await tx`INSERT INTO reviews (order_item_id, product_id, seller_id, user_id, product_rating, seller_rating, delivery_rating, body, image_keys)
       VALUES (${b.orderItemId}, ${it.product_id as string}, ${it.seller_id as string}, ${p.userId}, ${b.productRating}, ${b.sellerRating ?? null},
@@ -244,7 +245,7 @@ customerRoutes.post('/reviews/:id/report', async (c) => {
 customerRoutes.get('/wishlist', async (c) => {
   const p = requireUser(c.get('principal'));
   return c.json({ items: await c.get('db')`SELECT p.id, p.slug, p.title_en, p.title_ur, p.status = 'published' AND p.deleted_at IS NULL AS available, st.name AS store_name,
-        (SELECT min(coalesce(v.sale_price, v.price)) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS price,
+        (SELECT min(zb_unit_price(v.id, v.price, v.sale_price)) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS price,
         (SELECT ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id WHERE pm.product_id = p.id ORDER BY pm.sort_order LIMIT 1) AS image_key
       FROM wishlists w JOIN products p ON p.id = w.product_id JOIN stores st ON st.id = p.store_id WHERE w.user_id = ${p.userId} ORDER BY w.created_at DESC` });
 });

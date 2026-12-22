@@ -239,6 +239,7 @@ function Products({ sellerId }: { sellerId: string }) {
               <button className="btn secondary" onClick={() => setEditing(p.id)}>Edit</button>
               {['draft', 'rejected'].includes(p.status) && <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/submit`, 'POST', 'Sent for check')}>Send for check</button>}
               {p.status === 'published' && <Link className="btn ghost" href={`/p/${p.slug}`}>View</Link>}
+              <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/duplicate`, 'POST', 'Copy ban gayi (Draft). Edit kar ke stock likhein.')}>Copy</button>
               {p.status !== 'archived' ? <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/archive`, 'POST', 'Hidden from customers', `Hide "${p.title_en}" from customers? You can show it again later.`)}>Hide</button>
                 : <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/unarchive`, 'POST', 'Shown again')}>Show</button>}
               <button className="btn ghost" style={{ color: 'var(--zb-bad)' }} disabled={rowAct.busy} onClick={() => rowDo(p.id, 'DELETE', 'Product deleted', `Delete "${p.title_en}" for good? Past orders keep their own copy.`)}>Delete</button>

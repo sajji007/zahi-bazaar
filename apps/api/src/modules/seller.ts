@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Db, Principal } from '../env';
 import { fail } from '../lib/errors';
-import { audit, flagEnabled, requireSeller, requireUser, type SellerRole } from '../services/core';
+import { audit, can, flagEnabled, requirePerm, requireSeller, requireUser, type SellerRole } from '../services/core';
 import { openState, type Hours } from '../services/hours';
 import { salesReport } from '../services/report';
 import { getSetting } from '../services/settings';
@@ -17,6 +17,7 @@ import { csv } from '../lib/csv';
 
 export const sellerRoutes = new Hono<{ Variables: AppVars }>();
 
+export const OFFICIAL_SELLER_ID = 'a0000000-0000-4000-8000-000000000001';
 const OWNER: SellerRole[] = ['seller_owner'];
 const MANAGERS: SellerRole[] = ['seller_owner', 'seller_manager'];
 const CATALOG: SellerRole[] = ['seller_owner', 'seller_manager', 'seller_catalog'];
@@ -32,6 +33,9 @@ async function sellerCity(db: Db, sellerId: string): Promise<string> {
 async function gate(c: C, roles: SellerRole[], staffPerm?: string): Promise<{ p: Principal; sellerId: string; cityId: string; staff: boolean }> {
   const sellerId = param(c, 'sellerId');
   const cityId = await sellerCity(c.get('db'), sellerId);
+  // the Official Store has no outside owner: staff with the Official Store permission run it like their own shop
+  if (sellerId === OFFICIAL_SELLER_ID && c.get('principal') && can(c.get('principal')!, 'official_store.manage'))
+    return { p: requirePerm(c.get('principal'), 'official_store.manage'), sellerId, cityId, staff: true };
   const p = requireSeller(c.get('principal'), sellerId, roles, staffPerm, cityId);
   const staff = !p.grants.some((g) => g.sellerId === sellerId);
   return { p, sellerId, cityId, staff };
@@ -77,12 +81,13 @@ sellerRoutes.post('/seller/register', async (c) => {
 
 sellerRoutes.get('/seller/mine', async (c) => {
   const p = requireUser(c.get('principal'));
-  const ids = [...new Set(p.grants.filter((g) => g.sellerId).map((g) => g.sellerId as string))];
+  const official = can(p, 'official_store.manage');
+  const ids = [...new Set([...p.grants.filter((g) => g.sellerId).map((g) => g.sellerId as string), ...(official ? [OFFICIAL_SELLER_ID] : [])])];
   if (!ids.length) return c.json({ sellers: [] });
   const rows = await c.get('db')`SELECT s.id, s.business_name, s.status, s.city_id, s.new_orders_restricted, s.restriction_reason, s.rejection_reason,
       s.shop_address, s.latitude::float8 AS latitude, s.longitude::float8 AS longitude, st.slug AS store_slug, st.name AS store_name, ci.name_en AS city_name FROM sellers s JOIN stores st ON st.seller_id = s.id
       JOIN cities ci ON ci.id = s.city_id WHERE s.id = ANY(${ids}::uuid[])`;
-  return c.json({ sellers: rows.map((r) => ({ ...r, myRoles: p.grants.filter((g) => g.sellerId === r.id).map((g) => g.role) })) });
+  return c.json({ sellers: rows.map((r) => ({ ...r, myRoles: official && r.id === OFFICIAL_SELLER_ID ? ['seller_owner'] : p.grants.filter((g) => g.sellerId === r.id).map((g) => g.role), official: r.id === OFFICIAL_SELLER_ID })) });
 });
 
 sellerRoutes.get('/seller/:sellerId/dashboard', async (c) => {
@@ -793,4 +798,59 @@ sellerRoutes.get('/seller/:sellerId/products-export', async (c) => {
   await audit(c.get('db'), p, 'product.export', 'seller', sellerId, { sellerId, after: { rows: rows.length } });
   c.header('Content-Type', 'text/csv; charset=utf-8');
   return c.body('\ufeff' + csv(rows));
+});
+
+// ---------------------------------------------------------------- flash sales of the shop's own products
+sellerRoutes.get('/seller/:sellerId/flash-sales', async (c) => {
+  const { sellerId } = await gate(c, CATALOG, 'sellers.view');
+  return c.json({ sales: await c.get('db')`SELECT p.id AS product_id, p.title_en, min(pr.promo_price) AS promo_price, min(v.price) AS price, pr.starts_at, pr.ends_at, pr.starts_at <= now() AS running
+      FROM promotions pr JOIN product_variants v ON v.id = pr.variant_id JOIN products p ON p.id = v.product_id
+     WHERE p.seller_id = ${sellerId} AND pr.kind = 'flash_sale' AND pr.is_active AND pr.deleted_at IS NULL AND pr.ends_at > now() GROUP BY p.id, pr.starts_at, pr.ends_at ORDER BY pr.starts_at` });
+});
+/** A lower price for some hours or days, on every size of a product. The usual price comes back by itself. */
+sellerRoutes.post('/seller/:sellerId/products/:productId/flash-sale', async (c) => {
+  const { p, sellerId, cityId } = await gate(c, ['seller_owner', 'seller_manager'], 'sellers.manage_catalog');
+  const productId = param(c, 'productId');
+  const b = await body(c, z.object({ percentOff: z.number().int().min(1).max(90), startsAt: z.string().datetime().optional(), endsAt: z.string().datetime() }));
+  const from = b.startsAt ? new Date(b.startsAt) : new Date(), to = new Date(b.endsAt);
+  if (to <= from || to.getTime() <= Date.now()) fail('validation_failed', 'The sale must end after it starts');
+  if (to.getTime() - from.getTime() > 31 * 86_400_000) fail('validation_failed', 'A flash sale can run for at most 31 days');
+  await checkCouponLimit(c.get('db'), b.percentOff * 100, cityId);
+  return c.json(await inTx(c, async (tx) => {
+    if (!(await flagEnabled(tx, 'flash_sales', cityId, { sellerId }))) fail('feature_disabled', 'Flash sales are switched off');
+    const vs = await tx`SELECT v.id, coalesce(v.sale_price, v.price) AS price FROM product_variants v JOIN products p ON p.id = v.product_id WHERE p.id = ${productId} AND p.seller_id = ${sellerId} AND p.deleted_at IS NULL AND v.is_active`;
+    if (!vs.length) fail('not_found', 'Product not found');
+    await tx`UPDATE promotions SET is_active = false WHERE kind = 'flash_sale' AND is_active AND variant_id = ANY(${vs.map((v) => v.id as string)}::uuid[])`;
+    for (const v of vs) await tx`INSERT INTO promotions (kind, seller_id, product_id, variant_id, promo_price, funded_by, starts_at, ends_at)
+      VALUES ('flash_sale', ${sellerId}, ${productId}, ${v.id as string}, ${Math.max(100, Math.round((Number(v.price) * (100 - b.percentOff)) / 10_000) * 100)}, 'seller', ${from}, ${to})`;
+    await audit(tx, p, 'flash_sale.created', 'product', productId, { sellerId, cityId, after: b });
+    return { ok: true, items: vs.length };
+  }), 201);
+});
+sellerRoutes.delete('/seller/:sellerId/products/:productId/flash-sale', async (c) => {
+  const { p, sellerId, cityId } = await gate(c, ['seller_owner', 'seller_manager'], 'sellers.manage_catalog');
+  const productId = param(c, 'productId');
+  await c.get('db')`UPDATE promotions SET is_active = false WHERE kind = 'flash_sale' AND is_active AND variant_id IN (SELECT v.id FROM product_variants v JOIN products p ON p.id = v.product_id WHERE p.id = ${productId} AND p.seller_id = ${sellerId})`;
+  await audit(c.get('db'), p, 'flash_sale.ended', 'product', productId, { sellerId, cityId });
+  return c.json({ ok: true });
+});
+/** A copy of a product to change a little: same texts, prices and photos, no stock, saved as a draft. */
+sellerRoutes.post('/seller/:sellerId/products/:productId/duplicate', async (c) => {
+  const { p, sellerId, cityId } = await gate(c, CATALOG, 'sellers.manage_catalog');
+  const from = param(c, 'productId');
+  return c.json(await inTx(c, async (tx) => {
+    const tag = randomDigits(5);
+    const [n] = await tx`INSERT INTO products (seller_id, store_id, category_id, brand_id, slug, title_en, title_ur, description_en, description_ur, search_aliases, condition, warranty, returnable, attributes,
+          allow_seller_delivery, allow_courier, allow_pickup, allow_rider, cod_allowed, weight_grams, seo_title, seo_description)
+      SELECT seller_id, store_id, category_id, brand_id, left(slug, 60) || '-' || ${tag}, left(title_en, 140) || ' (copy)', title_ur, description_en, description_ur, search_aliases, condition, warranty, returnable, attributes,
+          allow_seller_delivery, allow_courier, allow_pickup, allow_rider, cod_allowed, weight_grams, seo_title, seo_description
+        FROM products WHERE id = ${from} AND seller_id = ${sellerId} AND deleted_at IS NULL RETURNING id`;
+    if (!n) fail('not_found', 'Product not found');
+    const vs = await tx`INSERT INTO product_variants (product_id, sku, barcode, options, color_hex, price, sale_price)
+      SELECT ${n.id as string}, left(sku, 50) || '-' || ${tag}, NULL, options, color_hex, price, sale_price FROM product_variants WHERE product_id = ${from} AND is_active ORDER BY created_at RETURNING id`;
+    for (const v of vs) await tx`INSERT INTO inventory (variant_id, on_hand) VALUES (${v.id as string}, 0)`;
+    await tx`INSERT INTO product_media (product_id, media_id, sort_order) SELECT ${n.id as string}, media_id, sort_order FROM product_media WHERE product_id = ${from}`;
+    await audit(tx, p, 'product.duplicate', 'product', n.id as string, { sellerId, cityId, before: { from } });
+    return { id: n.id };
+  }), 201);
 });

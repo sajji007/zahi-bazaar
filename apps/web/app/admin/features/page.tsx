@@ -5,7 +5,7 @@ import { askReason } from '@/components/admin';
 
 type O = { scope_type: string; scope_value: string; label: string; enabled: boolean };
 type F = { key: string; enabled: boolean; name_en: string | null; name_ur: string | null; description: string | null; category: string; depends_on: string[];
-  dependents: string[]; allowed_scopes: string[]; overrides: O[] };
+  not_built: string | null; dependents: string[]; allowed_scopes: string[]; overrides: O[] };
 
 const GROUPS: [string, string][] = [
   ['display', 'Website & app display (show / hide)'], ['marketplace', 'Marketplace'], ['accounts', 'Accounts'], ['customer', 'Customer features'],
@@ -22,6 +22,11 @@ const QUICK: [string, string, string][] = [
   ['guest_checkout', 'Baghair account order', 'On: gahak naam, number aur pata likh kar order kar sakta hai'],
   ['seller_registration', 'Nayi dukaanon ka register hona', 'Off: naye dukaandar darkhwast nahi de sakte'],
   ['customer_registration', 'Naye gahak ka account banana', ''],
+  ['flash_sales', 'Flash sales', 'Dukaandar thori der ke liye qeemat kam kar sakte hain'],
+  ['coupons', 'Coupons', ''],
+  ['wishlist', 'Baad ke liye rakhna (wishlist)', ''],
+  ['customer_support', 'Madad aur shikayat', ''],
+  ['bank_transfer', 'Bank transfer se ada karna', 'Pehle Settings Center mein bank ki maloomat likhein'],
   ['cod', 'Cash on delivery', 'Filhal ada karne ka yehi tareeqa hai, isay on rakhein'],
   ['product_reviews', 'Gahak ki raaye (reviews)', ''],
 ];
@@ -60,10 +65,11 @@ export default function FeatureManager() {
             {list.map((f) => (
               <tr key={f.key}>
                 <td><b>{f.name_en ?? f.key}</b> {f.name_ur && <span dir="rtl" className="muted">{f.name_ur}</span>}<div className="muted">{f.description}</div>
+                  {f.not_built && <div className="alert info" style={{ margin: '4px 0' }}>Abhi nahi bana: {f.not_built}</div>}
                   <code className="muted">{f.key}</code>{f.depends_on.length > 0 && <div className="muted">Needs: {f.depends_on.join(', ')}</div>}
                   {f.dependents.length > 0 && <div className="muted">Used by: {f.dependents.join(', ')}</div>}</td>
                 <td><label className="row" style={{ gap: 6, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={f.enabled} disabled={act.busy} onChange={(e) => set(f, e.target.checked)} style={{ width: 20, height: 20 }} />
+                  <input type="checkbox" checked={f.enabled} disabled={act.busy || (!!f.not_built && !f.enabled)} onChange={(e) => set(f, e.target.checked)} style={{ width: 20, height: 20 }} />
                   <b>{f.enabled ? 'ON' : 'OFF'}</b></label></td>
                 <td>{f.allowed_scopes.includes('platform') ? PLATFORMS.map(([pl, label]) => (
                   <label key={pl} className="row" style={{ gap: 6, cursor: 'pointer', opacity: f.enabled ? 1 : 0.5 }}>

@@ -17,6 +17,7 @@ export async function listFeatures(db: Db) {
   const all = [...city, ...other];
   return flags.map((f) => ({
     ...f,
+    not_built: NOT_BUILT[f.key as string] ?? null,
     dependents: flags.filter((x) => (x.depends_on as string[]).includes(f.key as string)).map((x) => x.key),
     overrides: all.filter((o) => o.flag_key === f.key),
   }));
@@ -39,6 +40,17 @@ async function impact(db: Db, key: string): Promise<Record<string, number>> {
   return {};
 }
 
+/** Switches of things that do not work yet. Turning them on would promise customers something that is not there. */
+export const NOT_BUILT: Record<string, string> = {
+  online_payments: 'Online payment needs a payment company account (JazzCash, Easypaisa or a card gateway). None is connected yet.',
+  referral_system: 'The referral reward has not been decided yet, so this feature is not built.',
+  loyalty_program: 'The value of loyalty points has not been decided yet, so this feature is not built.',
+  sponsored_products: 'The price of sponsored products has not been decided yet, so this feature is not built.',
+  franchise_features: 'Franchise rules have not been decided yet, so this feature is not built.',
+  product_videos: 'Videos need paid storage. This feature is not built yet.',
+  future_integrations: 'There is nothing to connect yet.',
+};
+
 export async function setFeature(db: Db, p: Principal, key: string, inp: {
   enabled: boolean | null; scope?: FlagScope; scopeValue?: string; force?: boolean; reason?: string;
 }) {
@@ -54,6 +66,7 @@ export async function setFeature(db: Db, p: Principal, key: string, inp: {
   if (scope === 'city') { const [r] = await db`SELECT 1 FROM cities WHERE id = ${inp.scopeValue!}::uuid`; if (!r) fail('validation_failed', 'Unknown city'); }
   if (scope === 'global' && inp.enabled === null) fail('validation_failed', 'A global switch must be on or off');
 
+  if (inp.enabled === true && NOT_BUILT[key]) fail('conflict', NOT_BUILT[key]);
   // dependency checks
   if (inp.enabled === true && (f.depends_on as string[]).length) {
     const off = await db`SELECT key, name_en FROM feature_flags WHERE key = ANY(${f.depends_on as string[]}::text[]) AND NOT enabled`;

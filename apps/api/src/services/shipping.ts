@@ -37,7 +37,7 @@ interface ProductCtx {
 export async function productContext(db: Db, variantId: string): Promise<ProductCtx | null> {
   const [r] = await db`
     SELECT p.id AS product_id, p.seller_id, p.store_id, p.category_id, p.weight_grams,
-           p.allow_seller_delivery, p.allow_courier, p.allow_pickup, p.allow_rider, p.cod_allowed,
+           p.allow_seller_delivery, (p.allow_courier AND NOT c.local_only) AS allow_courier, p.allow_pickup, p.allow_rider, p.cod_allowed,
            CASE WHEN p.deleted_at IS NOT NULL OR NOT st.is_active THEN 'archived' ELSE p.status END AS product_status, s.status AS seller_status, s.new_orders_restricted,
            (c.is_prohibited OR NOT c.is_active OR c.deleted_at IS NOT NULL) AS is_prohibited, s.city_id AS origin_city_id, st.pickup_enabled
       FROM product_variants v JOIN products p ON p.id = v.product_id
@@ -141,7 +141,7 @@ export function deliverableSql(db: Db, dest: Destination, flags: Record<string, 
   const local = db`(s.city_id = ${dest.cityId} AND (${localSellerDelivery} OR ${localRider} OR ${localPickup}))`;
   const courierOk = flags.nationwide_marketplace && flags.courier_delivery && destCity.nationwide_inbound && destCity.launch_state !== 'paused';
   const nationwide = courierOk
-    ? db`(p.allow_courier AND oc.nationwide_outbound AND NOT EXISTS (
+    ? db`(p.allow_courier AND oc.nationwide_outbound AND NOT EXISTS (SELECT 1 FROM categories lc WHERE lc.id = p.category_id AND lc.local_only) AND NOT EXISTS (
             SELECT 1 FROM feature_flag_city_overrides o WHERE o.city_id = s.city_id AND o.enabled = false
               AND o.flag_key IN ('courier_delivery','nationwide_marketplace'))
           AND EXISTS (SELECT 1 FROM courier_rates r JOIN courier_providers cp ON cp.id = r.provider_id

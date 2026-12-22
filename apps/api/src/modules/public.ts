@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 export const publicRoutes = new Hono<{ Variables: AppVars }>();
 
-const PUBLIC_CITY_COLS = ['id', 'slug', 'name_en', 'name_ur', 'launch_state', 'seller_registration', 'customer_registration',
+const PUBLIC_CITY_COLS = ['id', 'slug', 'name_en', 'name_ur', 'launch_state', 'latitude', 'longitude', 'seller_registration', 'customer_registration',
   'local_shopping', 'seller_self_delivery', 'zahi_rider_service', 'nationwide_outbound', 'nationwide_inbound', 'store_pickup', 'checkout_enabled'];
 
 async function cityFrom(c: C, required = false) {
@@ -148,19 +148,23 @@ publicRoutes.get('/home', async (c) => {
       db`SELECT slug, is_active FROM stores WHERE id = ${OFFICIAL_STORE_ID}`]);
     return b && b.isActive && st?.is_active && (b.homepage as { visible: boolean }).visible ? { id: OFFICIAL_STORE_ID, slug: st.slug, ...b } : null;
   })();
+  const featuredQ: Promise<readonly unknown[]> = city && sections.some((s) => s.template === 'featured_stores')
+    ? db`SELECT DISTINCT st.slug, st.name, st.name_ur, st.logo_key, st.rating_avg, st.is_verified, ci.name_en AS city_name FROM promotions pr JOIN sellers s ON s.id = pr.seller_id JOIN stores st ON st.seller_id = s.id
+           JOIN cities ci ON ci.id = s.city_id WHERE pr.kind = 'featured_store' AND pr.is_active AND pr.deleted_at IS NULL AND pr.starts_at <= now() AND pr.ends_at > now()
+             AND (pr.city_id IS NULL OR pr.city_id = ${cityId}) AND s.status = 'approved' AND st.is_active LIMIT 12` : Promise.resolve([]);
   // the remaining lookups do not depend on each other, so they run together
-  const [banners, localStores, officialStore] = await Promise.all([bannersQ, localQ, officialQ]);
+  const [banners, localStores, officialStore, featuredStores] = await Promise.all([bannersQ, localQ, officialQ, featuredQ]);
   return c.json({
     city: city ? Object.fromEntries(PUBLIC_CITY_COLS.map((k) => [k, city[k]])) : null,
     comingSoon: city ? city.launch_state === 'coming_soon' : false,
-    sections, banners, localStores, officialStore, flags,
+    sections, banners, localStores, officialStore, featuredStores, flags,
   });
 });
 
 function productCard(db: Db) {
   return db`p.id, p.slug, p.title_en, p.title_ur, p.rating_avg, p.rating_count, p.sold_count, s.city_id AS origin_city_id,
             st.name AS store_name, st.slug AS store_slug,
-            (SELECT min(coalesce(v.sale_price, v.price)) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS price,
+            (SELECT min(zb_unit_price(v.id, v.price, v.sale_price)) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS price,
             (SELECT min(v.price) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS list_price,
             (SELECT ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id
               WHERE pm.product_id = p.id ORDER BY pm.sort_order LIMIT 1) AS image_key`;
@@ -179,6 +183,8 @@ publicRoutes.get('/search', async (c) => {
   const min = Number(c.req.query('minPrice') ?? '') || null, max = Number(c.req.query('maxPrice') ?? '') || null;
   const sort = c.req.query('sort') ?? (q ? 'relevance' : 'popular');
   const onSale = c.req.query('onSale') === '1';
+  const flash = c.req.query('flash') === '1' ? db`AND ${flags.flash_sales}::boolean AND EXISTS (SELECT 1 FROM promotions fp JOIN product_variants fv ON fv.id = fp.variant_id WHERE fv.product_id = p.id
+      AND fp.kind = 'flash_sale' AND fp.is_active AND fp.deleted_at IS NULL AND fp.starts_at <= now() AND fp.ends_at > now())` : db``;
   const { limit, offset, page: pg } = page(c);
   const deliverable = deliverableSql(db, { cityId: city!.id as string, areaId }, flags, city!, mode);
   const textFor = (q: string) => q
@@ -197,7 +203,7 @@ publicRoutes.get('/search', async (c) => {
     SELECT * FROM (
       SELECT ${productCard(db)}, p.published_at, p.search_vector, (s.city_id = ${city!.id as string}) AS is_local
         FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id JOIN cities oc ON oc.id = s.city_id
-       WHERE ${deliverable} ${textFor(q)} ${cat} AND p.deleted_at IS NULL AND st.is_active
+       WHERE ${deliverable} ${textFor(q)} ${cat} ${flash} AND p.deleted_at IS NULL AND st.is_active
          AND EXISTS (SELECT 1 FROM product_variants v JOIN inventory i ON i.variant_id = v.id
                       WHERE v.product_id = p.id AND v.is_active AND i.on_hand - i.reserved > 0)
     ) p
@@ -229,7 +235,7 @@ publicRoutes.get('/products/:slug', async (c) => {
   if (!p) fail('not_found', 'Product not found');
   const { search_vector: _sv, opens_at, closes_at, closed_days, is_closed_now, ...rest } = p;
   const product = { ...rest, storeOpen: openState({ opens_at, closes_at, closed_days, is_closed_now } as Hours) };
-  const variants = await db`SELECT v.id, v.sku, v.options, v.color_hex, v.price, v.sale_price, v.image_key,
+  const variants = await db`SELECT v.id, v.sku, v.options, v.color_hex, v.price, CASE WHEN zb_unit_price(v.id, v.price, v.sale_price) < v.price THEN zb_unit_price(v.id, v.price, v.sale_price) END AS sale_price, v.image_key,
                                    greatest(0, i.on_hand - i.reserved) AS available
                               FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id
                              WHERE v.product_id = ${p.id as string} AND v.is_active ORDER BY v.created_at`;
@@ -240,7 +246,9 @@ publicRoutes.get('/products/:slug', async (c) => {
     const areaId = c.req.query('area') && /^[0-9a-f-]{36}$/.test(c.req.query('area')!) ? c.req.query('area')! : null;
     delivery = await deliveryOptions(db, variants[0].id as string, { cityId: city.id as string, areaId });
   }
-  return c.json({ product, variants, media, deliveryOptions: delivery, returnPolicy: {
+  const [fl] = await db`SELECT max(fp.ends_at) AS ends_at FROM promotions fp JOIN product_variants v ON v.id = fp.variant_id WHERE v.product_id = ${p.id as string} AND fp.kind = 'flash_sale'
+      AND fp.is_active AND fp.deleted_at IS NULL AND fp.starts_at <= now() AND fp.ends_at > now() AND (SELECT enabled FROM feature_flags WHERE key = 'flash_sales')`;
+  return c.json({ flashEndsAt: fl?.ends_at ?? null, product, variants, media, deliveryOptions: delivery, returnPolicy: {
     returnable: p.returnable && p.returns_allowed, windowDays: p.return_window_days } });
 });
 

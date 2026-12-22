@@ -251,3 +251,30 @@ deskRoutes.get('/pages/:id', async (c) => {
   if (!r) fail('not_found', 'Page not found');
   return c.json(r);
 });
+
+// ---------------------------------------------------------------- shops shown first on the homepage
+deskRoutes.get('/featured-stores', async (c) => {
+  requirePerm(c.get('principal'), 'coupons.manage');
+  return c.json({ stores: await c.get('db')`SELECT pr.id, pr.seller_id, s.business_name, pr.ends_at FROM promotions pr JOIN sellers s ON s.id = pr.seller_id
+      WHERE pr.kind = 'featured_store' AND pr.is_active AND pr.deleted_at IS NULL AND pr.ends_at > now() ORDER BY pr.ends_at` });
+});
+deskRoutes.post('/featured-stores', async (c) => {
+  const p = requirePerm(c.get('principal'), 'coupons.manage');
+  const b = await body(c, z.object({ sellerId: uuid, days: z.number().int().min(1).max(366) }));
+  return c.json(await inTx(c, async (tx) => {
+    const [s] = await tx`SELECT 1 FROM sellers WHERE id = ${b.sellerId} AND status = 'approved'`;
+    if (!s) fail('not_found', 'Shop not found');
+    await tx`UPDATE promotions SET is_active = false WHERE kind = 'featured_store' AND seller_id = ${b.sellerId} AND is_active`;
+    const [r] = await tx`INSERT INTO promotions (kind, seller_id, funded_by, starts_at, ends_at) VALUES ('featured_store', ${b.sellerId}, 'platform', now(), now() + make_interval(days => ${b.days})) RETURNING id, ends_at`;
+    await audit(tx, p, 'featured_store.added', 'seller', b.sellerId, { sellerId: b.sellerId, after: b });
+    return r;
+  }), 201);
+});
+deskRoutes.delete('/featured-stores/:id', async (c) => {
+  const p = requirePerm(c.get('principal'), 'coupons.manage');
+  const id = param(c, 'id');
+  const [r] = await c.get('db')`UPDATE promotions SET is_active = false WHERE id = ${id} AND kind = 'featured_store' AND is_active RETURNING seller_id`;
+  if (!r) fail('not_found', 'Not in the list');
+  await audit(c.get('db'), p, 'featured_store.removed', 'seller', r.seller_id as string, { sellerId: r.seller_id as string });
+  return c.json({ ok: true });
+});

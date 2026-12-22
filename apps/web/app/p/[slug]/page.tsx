@@ -8,12 +8,13 @@ import { pick, useI18n } from '@/lib/i18n';
 import { Msg, useApi } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { Heart } from '@/components/Heart';
+import { rememberViewed } from '@/lib/recent';
 import { useFlag } from '@/lib/flags';
 import { useArea } from '@/lib/place';
 import { etaText, methodText } from '@/lib/labels';
 
 type Opt = { method: CartLine['method']; charge: number; codAllowed: boolean; etaMinutes?: number; etaDays?: [number, number]; freeAbove?: number | null };
-type P = { product: Record<string, any>; variants: { id: string; sku: string; options: Record<string, string>; price: number; sale_price: number | null; available: number }[];
+type P = { flashEndsAt?: string | null; product: Record<string, any>; variants: { id: string; sku: string; options: Record<string, string>; price: number; sale_price: number | null; available: number }[];
   media: { storage_key: string }[]; deliveryOptions: Opt[] | null; returnPolicy: { returnable: boolean; windowDays: number } };
 
 export default function ProductPage() {
@@ -31,6 +32,7 @@ export default function ProductPage() {
   const [method, setMethod] = useState<Opt['method'] | null>(null);
   const [added, setAdded] = useState(false);
   useEffect(() => { setMethod(null); }, [area?.id]);
+  useEffect(() => { const v = data?.variants[0]; if (data && v) rememberViewed({ id: data.product.id, slug: data.product.slug, title_en: data.product.title_en, title_ur: data.product.title_ur, price: Number(v.sale_price ?? v.price), list_price: Number(v.price), image_key: data.media[0]?.storage_key, store_name: data.product.store_name }); }, [data]);
   if (error) return <Msg error={error} />;
   if (!data) return <p className="muted">{t('loading')}</p>;
   const p = data.product, v = data.variants[vi];
@@ -62,6 +64,7 @@ export default function ProductPage() {
           <h1>{pick(locale, p.title_en, p.title_ur)}</h1>
           <Link href={`/store/${p.store_slug}`} className="pdp-shop"><Icon name="shop" size={18} /> {p.store_name}{p.store_verified ? (ur ? ' · تصدیق شدہ' : ' · Verified') : ''}</Link> <Heart productId={p.id} back={`/p/${slug}`} />
         </div>
+        {data.flashEndsAt && <div className="alert info">{ur ? 'فلیش سیل: یہ قیمت' : 'Flash sale: this price until'} {new Date(data.flashEndsAt).toLocaleString(ur ? 'ur-PK' : 'en-PK', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{ur ? ' تک' : ''}</div>}
         {closed && <div className="alert err">{ur ? `${p.store_name} ابھی بند ہے` : `${p.store_name} is closed right now`}{p.storeOpen.opensText ? ` · ${ur ? 'کھلنے کا وقت' : 'opens'}: ${p.storeOpen.opensText}` : ''}</div>}
         {data.variants.length > 1 && (
           <div className="chips" role="group" aria-label={ur ? 'قسم' : 'Option'}>{data.variants.map((x, i) => (
