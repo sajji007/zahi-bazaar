@@ -1,0 +1,73 @@
+# Test Results
+
+Date: 2026-12-22, branch `pilot-v1`. Only checks that really ran are listed.
+
+## Automatic tests of the server (Postgres 16, each file with its own new database)
+
+| File | Passed | Failed | Skipped |
+|---|---|---|---|
+| access.test.ts | 2 | 0 | 0 |
+| backup.test.ts | 5 | 0 | 0 |
+| cities.test.ts | 7 | 0 | 0 |
+| control.test.ts | 23 | 0 | 0 |
+| courier.test.ts | 3 | 0 | 0 |
+| hardening.test.ts | 15 | 0 | 0 |
+| media.test.ts | 4 | 0 | 0 |
+| official.test.ts | 11 | 0 | 0 |
+| orders.test.ts | 21 | 0 | 0 |
+| pilot.test.ts | 13 | 0 | 0 |
+| promotions.test.ts | 8 | 0 | 0 |
+| seller-manage.test.ts | 12 | 0 | 0 |
+| shop-server.test.ts | 3 | 0 | 0 |
+| unit.test.ts | 16 | 0 | 0 |
+| **Total** | **143** | **0** | **0** |
+
+Before this work: 101 passed. GitHub's own computer ran the same tests: CI run 51052430549 (commit f7ca05d) passed.
+
+## Other checks
+
+| Check | Result |
+|---|---|
+| Android app tests on GitHub | 16 passed |
+| Android app used on an emulator on GitHub | 2 passed |
+| `scripts/e2e/desk-flow.py`: 28 admin pages on phone and computer size, purchase, return, support, page, flash sale, Official Store, announcement | all steps done, no problems |
+| `scripts/e2e/pilot-flow.py`: a customer without an account orders and follows the order | order OK, no errors |
+| Backup, restore, wrong key, damaged file | as expected (BACKUP_AND_RECOVERY_REPORT.md) |
+| `pnpm audit` | no known vulnerabilities |
+
+## Builds
+
+| Build | Result |
+|---|---|
+| Website, for Cloudflare | succeeded, 1,267 KB compressed (not uploaded) |
+| API, for Cloudflare | succeeded, 263 KB compressed (not uploaded) |
+| Android test APK (1.1.0, code 11) | succeeded, 55.8 MB |
+| Android AAB | succeeded, but with a test signature: **not usable for the Play Store** until the upload key exists |
+| Windows admin app | succeeded; its three self-tests (start, demo, shop server) are OK, run 51052428293 |
+
+## Mandatory scenarios
+
+| # | Scenario | Where |
+|---|---|---|
+| 1-2 | Customer registration, login | shop-server.test, access.test, hardening.test |
+| 3-4 | Seller registration, approval | cities.test, every shop in the tests |
+| 5-7 | Product creation, approval, stock | orders.test, seller-manage.test |
+| 8-9 | Cart, checkout | pilot-flow.py, orders.test |
+| 10 | Order from several shops | official.test, demo data |
+| 11 | Stock reservation | orders.test, hardening.test |
+| 12-13 | Cash order, shop delivers itself | orders.test |
+| 14 | Courier order | courier.test |
+| 15-17 | Cancellation, return, refund | orders.test, hardening.test, official.test |
+| 18-19 | Commission, settlement | orders.test, seller-manage.test, hardening.test |
+| 20-21 | Official Store purchase, profit | official.test |
+| 22-23 | Cities apart, city opened | orders.test, control.test, cities.test |
+| 24-28 | Permissions, settings, switches, delete and restore, audit log | control.test, access.test |
+| 29-30 | Backup, restore | backup.test, scripts/restore-test.sh |
+| 31 | Security authorization | access.test |
+| 32 | Phone size | desk-flow.py, Android tests |
+| 33 | Wrong input | seller-manage.test, unit.test |
+| 34-35 | Double sending, two buyers at once | orders.test, official.test |
+
+## Not tested
+
+A real phone, the live site with this version, the live database's upgrade, real SMS, push or payment, a screen reader, a phone network.

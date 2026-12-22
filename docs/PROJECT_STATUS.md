@@ -1,11 +1,23 @@
 # Zahi Bazaar — Project Status
 
 Zahi Bazaar (زاہی بازار) · A Product of Zahi Tech · bazaar.zahi.pk · package `pk.zahi.bazaar`
-Last updated: 2026-12-15. Code is in the owner's **private** GitHub repo `sajji007/zahi-bazaar` (pushed with his approval) and
-GitHub Actions CI passes. **Nothing is deployed and no paid service has been activated.**
+Last updated: 2026-12-22, after the full audit. All new work is on branch `pilot-v1`; **the live site bazaar.zahi.pk still runs the older `main`** and waits for
+the owner's approval. No paid service was activated.
 
-Legend: **Done** = built and covered by automated tests that were actually run. **Built, unverified** = code written but
-not executed end-to-end here (reason given). **Pending** = not built yet, or waiting on the owner.
+## Now
+
+| | |
+|---|---|
+| Requirements checked | 348: 306 complete, 36 partial, 3 not built, 2 blocked, 1 not applicable ([list](MASTER_REQUIREMENTS_AUDIT.md), [gaps](FEATURE_GAP_ANALYSIS.md), [by module](MODULE_COMPLETION_MATRIX.md)) |
+| Defects | 25 found, 25 fixed ([list](BUG_FIX_REPORT.md)) |
+| Tests | 143 of 143 server tests, 16 app tests, 2 on the emulator, browser walks ([results](TEST_RESULTS.md)) |
+| Builds | website, API, Android APK, Windows app succeed; the Play Store file waits for the upload key |
+| Backup | restore tried and passed ([report](BACKUP_AND_RECOVERY_REPORT.md)) |
+| Next | the owner's answers in [PENDING_OWNER_DECISIONS.md](PENDING_OWNER_DECISIONS.md), then going live |
+
+Other reports: [security](SECURITY_AUDIT_REPORT.md), [database](DATABASE_AUDIT_REPORT.md), [speed](PERFORMANCE_AUDIT_REPORT.md), [what was built](IMPLEMENTATION_REPORT.md).
+
+**Everything below is the history of earlier stages.** Numbers there were true on their own dates.
 
 ## Pilot update, 2026-12-22 (branch `pilot-v1`)
 Everything here uses only free services: no SMS, no payment gateway.
