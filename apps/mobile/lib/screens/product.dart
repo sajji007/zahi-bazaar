@@ -86,6 +86,8 @@ class _ProductScreenState extends State<ProductScreen> {
                     slug: p['slug'] as String?, image: media.firstOrNull?['storage_key'] as String?, storeSlug: p['store_slug'] as String?, option: option(v), unitPrice: price, storeName: '${p['store_name']}'));
                 m..hideCurrentSnackBar()..showSnackBar(SnackBar(
                   behavior: SnackBarBehavior.floating,
+                  persist: false, // with a button it would otherwise stay for ever and cover the order button
+                  duration: const Duration(seconds: 3),
                   content: Text(ur ? 'کارٹ میں شامل ہو گیا' : 'Added to cart'),
                   action: SnackBarAction(label: ur ? 'کارٹ دیکھیں' : 'Go to cart', textColor: zbOrange, onPressed: () { if (context.mounted) RootScreen.open(context, RootScreen.cart); }),
                 ));

@@ -94,7 +94,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: listing ? null : Text(ur ? 'کیٹیگریز' : 'Categories'),
+        title: listing ? Text(q.isEmpty ? (ur ? 'سامان' : 'Items') : q, overflow: TextOverflow.ellipsis) : Text(ur ? 'کیٹیگریز' : 'Categories'),
         flexibleSpace: null,
         bottom: Flags.instance.on('show_search') ? PreferredSize(
             preferredSize: const Size.fromHeight(60),

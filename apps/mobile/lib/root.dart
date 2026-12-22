@@ -17,6 +17,7 @@ class RootScreen extends StatefulWidget {
 
   /// Goes back to the main screen and opens one of the five places.
   static void open(BuildContext context, int index) {
+    ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.of(context).popUntil((r) => r.isFirst);
     tab.value = index;
   }
@@ -53,7 +54,10 @@ class _RootScreenState extends State<RootScreen> {
             body: IndexedStack(index: i, children: [for (var k = 0; k < screens.length; k++) _seen.contains(k) ? screens[k] : const SizedBox.shrink()]),
             bottomNavigationBar: NavigationBar(
               selectedIndex: i,
-              onDestinationSelected: (v) => RootScreen.tab.value = v,
+              onDestinationSelected: (v) {
+                ScaffoldMessenger.of(context).clearSnackBars();
+                RootScreen.tab.value = v;
+              },
               destinations: [
                 NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: ur ? 'ہوم' : 'Home'),
                 NavigationDestination(icon: const Icon(Icons.grid_view_outlined), selectedIcon: const Icon(Icons.grid_view_rounded), label: ur ? 'کیٹیگریز' : 'Categories'),
