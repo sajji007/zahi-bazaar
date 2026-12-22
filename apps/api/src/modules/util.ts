@@ -9,6 +9,8 @@ export const paisa = z.number().int().min(0).max(100_000_000_000);
 export const slug = z.string().min(2).max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 
 export async function body<T extends ZodTypeAny>(c: C, schema: T): Promise<z.infer<T>> {
+  // 2.5 MB covers the largest real request (a 2000-row product file); anything bigger is refused before it is read into checks
+  if (Number(c.req.header('content-length') ?? '0') > 2_500_000) throw new AppError('payload_too_large', 'The request is too large');
   let json: unknown;
   try { json = await c.req.json(); } catch { throw new AppError('bad_request', 'Request body must be valid JSON'); }
   return schema.parse(json);

@@ -29,7 +29,9 @@ authRoutes.post('/login', rateLimit('login', 20, 900), async (c) => {
 
 authRoutes.post('/refresh', rateLimit('refresh', 60, 900), async (c) => {
   const b = await body(c, z.object({ refreshToken: z.string().min(10).max(200) }));
-  return c.json(await c.get('db').begin((tx) => auth.refresh(tx, c.get('env'), b.refreshToken)));
+  const r = await c.get('db').begin((tx) => auth.refresh(tx, c.get('env'), b.refreshToken));
+  if ('reused' in r) fail('unauthenticated', 'Session revoked, please log in again');
+  return c.json(r);
 });
 
 authRoutes.post('/logout', async (c) => {
@@ -82,7 +84,9 @@ authRoutes.post('/otp/verify-phone', async (c) => {
 
 authRoutes.post('/password/reset', rateLimit('reset', 10, 3600), async (c) => {
   const b = await body(c, z.object({ identifier: z.string().min(5).max(120), code: z.string().regex(/^\d{6}$/), newPassword: z.string().min(8).max(128) }));
-  return c.json(await c.get('db').begin((tx) => auth.resetPassword(tx, b.identifier, b.code, b.newPassword)));
+  const ok = await c.get('db').begin((tx) => auth.resetPassword(tx, b.identifier, b.code, b.newPassword));
+  if (!ok) fail('unauthenticated', 'Code is not correct or has expired');
+  return c.json({ ok: true });
 });
 
 authRoutes.post('/mfa/setup', async (c) => {

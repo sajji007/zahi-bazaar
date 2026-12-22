@@ -4,6 +4,7 @@ import { AppError, fail } from '../lib/errors';
 import { hmacSha256, timingSafeEqual } from '../lib/crypto';
 import { acct, post } from './ledger';
 import { audit, notify } from './core';
+import { isOfficialSeller, postOfficialSale, soldFromStock } from './official';
 
 export type SubStatus =
   | 'pending' | 'confirmed' | 'preparing' | 'ready_for_pickup' | 'assigned_for_delivery' | 'shipped'
@@ -67,9 +68,10 @@ async function releaseReservations(db: Db, soId: string, actorId: string | null,
   }
 }
 
-async function commitReservations(db: Db, soId: string, actorId: string | null) {
+async function commitReservations(db: Db, soId: string, actorId: string | null, official: boolean): Promise<number> {
+  let cost = 0;
   const res = await db`
-    SELECT r.id, r.variant_id, r.qty, oi.product_id FROM inventory_reservations r JOIN order_items oi ON oi.id = r.order_item_id
+    SELECT r.id, r.variant_id, r.qty, oi.product_id, r.order_item_id FROM inventory_reservations r JOIN order_items oi ON oi.id = r.order_item_id
      WHERE oi.seller_order_id = ${soId} AND r.status = 'active' ORDER BY r.variant_id FOR UPDATE OF r`;
   for (const r of res) {
     const q = r.qty as number;
@@ -79,7 +81,9 @@ async function commitReservations(db: Db, soId: string, actorId: string | null) 
     await db`UPDATE products SET sold_count = sold_count + ${q} WHERE id = ${r.product_id as string}`;
     await db`INSERT INTO inventory_movements (variant_id, kind, qty_delta, reason, ref_type, ref_id, actor_id)
              VALUES (${r.variant_id as string}, 'sale', ${-q}, 'delivered', 'seller_order', ${soId}, ${actorId})`;
+    if (official) cost += await soldFromStock(db, r.variant_id as string, q, r.order_item_id as string);
   }
+  return cost;
 }
 
 /** Ledger postings when a seller order is delivered. See ARCHITECTURE.md "Money flows". */
@@ -155,7 +159,8 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
       const expected = await deliveryCode(secret, soId, purpose);
       if (!inp.code || !timingSafeEqual(inp.code, expected)) fail('bad_request', 'The customer confirmation code is not correct');
     }
-    await commitReservations(db, soId, actor?.userId ?? null);
+    const official = await isOfficialSeller(db, so.seller_id as string);
+    const cost = await commitReservations(db, soId, actor?.userId ?? null, official);
     if (shipment) {
       await db`UPDATE shipments SET status = 'delivered', delivered_at = now() WHERE id = ${shipment.id as string}`;
       await db`INSERT INTO delivery_confirmations (shipment_id, method, confirmed_by, cash_collected)
@@ -172,7 +177,8 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
       riderId = (ra?.id as string) ?? null;
     }
     await db`UPDATE payments SET status = 'paid', updated_at = now() WHERE seller_order_id = ${soId} AND status = 'pending'`;
-    await postDeliveryLedger(db, so, shipment ?? null, actor?.userId ?? null, riderId);
+    if (official) await postOfficialSale(db, so, shipment ?? null, actor?.userId ?? null, riderId, cost);
+    else await postDeliveryLedger(db, so, shipment ?? null, actor?.userId ?? null, riderId);
   }
 
   if (inp.to === 'cancelled') {
@@ -238,6 +244,12 @@ export async function cancelItemQty(db: Db, itemId: string, qty: number, actor: 
   if (!['pending', 'confirmed', 'preparing'].includes(it.status as string)) fail('invalid_transition', 'Items can only be cancelled before dispatch');
   const remaining = (it.qty as number) - (it.cancelled_qty as number);
   if (qty <= 0 || qty > remaining) fail('validation_failed', 'Invalid quantity');
+  // cancelling the last unit cancels the whole shipment (no empty order with a delivery charge stays behind)
+  const [others] = await db`SELECT coalesce(sum(qty - cancelled_qty), 0)::int AS n FROM order_items WHERE seller_order_id = ${it.seller_order_id as string} AND id <> ${itemId}`;
+  if (qty === remaining && others.n === 0) {
+    await transition(db, '', it.seller_order_id as string, actor, { to: 'cancelled', note: 'Every item was cancelled' });
+    return { remainingUnits: 0 };
+  }
   const [r] = await db`SELECT id, variant_id, qty FROM inventory_reservations WHERE order_item_id = ${itemId} AND status = 'active' FOR UPDATE`;
   if (r) {
     await db`UPDATE inventory SET reserved = reserved - ${qty} WHERE variant_id = ${r.variant_id as string}`;
@@ -255,6 +267,10 @@ export async function cancelItemQty(db: Db, itemId: string, qty: number, actor: 
              seller_discount = GREATEST(0, seller_discount - LEAST(seller_discount, ${qty * unitDiscount})),
              cod_amount = GREATEST(0, cod_amount - ${qty * ((it.unit_price as number) - unitDiscount)})
            WHERE id = ${it.seller_order_id as string}`;
+  // the person who collects the cash must see the new amount too
+  await db`UPDATE shipments sh SET cod_amount = so.cod_amount FROM seller_orders so WHERE so.id = sh.seller_order_id AND so.id = ${it.seller_order_id as string}`;
+  await db`UPDATE payments p SET amount = so.cod_amount, updated_at = now() FROM seller_orders so WHERE so.id = p.seller_order_id AND so.id = ${it.seller_order_id as string}
+             AND p.status = 'pending' AND so.cod_amount > 0`;
   await addEvent(db, it.order_id as string, it.seller_order_id as string, null, null, 'item_partially_cancelled', actor, `${qty} x ${it.title_snapshot}`);
   const [left] = await db`SELECT sum(qty - cancelled_qty)::int AS n FROM order_items WHERE seller_order_id = ${it.seller_order_id as string}`;
   return { remainingUnits: left.n as number };

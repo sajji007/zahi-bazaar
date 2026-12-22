@@ -75,7 +75,7 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
                                  AND area_id IS NOT DISTINCT FROM ${g.areaId ?? null} AND lower(line1) = lower(${g.line1})`;
         if (!same) {
           const [{ n }] = await db`SELECT count(*)::int AS n FROM addresses WHERE user_id = ${actor.userId}`;
-          await db`INSERT INTO addresses (user_id, label, recipient_name, phone, city_id, area_id, line1, landmark, is_default)
+          if (n < Number(await setting(db, 'customer.max_addresses', 10))) await db`INSERT INTO addresses (user_id, label, recipient_name, phone, city_id, area_id, line1, landmark, is_default)
                    VALUES (${actor.userId}, 'home', ${g.name}, ${g.phone}, ${g.cityId}, ${g.areaId ?? null}, ${g.line1}, ${g.landmark ?? null}, ${n === 0})`;
         }
       }
@@ -149,6 +149,21 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
         itemsTotal, shipping: ship, sellerDiscount: 0, platformDiscount: 0, lineDiscounts: ls.map(() => 0) };
     });
 
+    // ---------------------------------------------------------------- marketplace limits from the Settings Center
+    const basket = subs.reduce((a, s) => a + s.itemsTotal, 0);
+    for (const s of subs) {
+      const ctx = { cityId: dest.cityId, sellerId: s.sellerId };
+      const min = Number(await setting(db, 'marketplace.min_order_value', 0, ctx));
+      if (min > 0 && basket < min) fail('validation_failed', `The smallest order is Rs. ${min / 100}. Please add a little more.`);
+      if (inp.paymentMethod === 'cod') for (const l of s.lines) {
+        const max = await setting<number | null>(db, 'payment.cod_max_order_value', null, { ...ctx, categoryId: l.categoryId });
+        if (max !== null && basket > Number(max)) fail('validation_failed', `Cash on Delivery is available up to Rs. ${Number(max) / 100}. Please order less or choose another way to pay.`);
+      }
+      // free delivery paid by Zahi Bazaar: the shop or rider still gets the delivery money, the customer does not pay it
+      const free = await setting<number | null>(db, 'delivery.free_delivery_above', null, ctx);
+      if (free !== null && basket >= Number(free)) s.platformDiscount = s.shipping;
+    }
+
     // ---------------------------------------------------------------- coupon
     let coupon: Record<string, unknown> | null = null;
     if (inp.couponCode) {
@@ -172,7 +187,7 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
       if (eligibleTotal < Number(c.min_order)) fail('validation_failed', `Minimum order for this coupon is Rs. ${Number(c.min_order) / 100}`);
       let discount = 0;
       if (c.kind === 'free_delivery') {
-        for (const s of eligible) { const d = s.shipping; if (c.funded_by === 'seller') s.sellerDiscount += d; else s.platformDiscount += d; discount += d; }
+        for (const s of eligible) { const d = s.shipping - s.platformDiscount; if (c.funded_by === 'seller') s.sellerDiscount += d; else s.platformDiscount += d; discount += d; }
       } else {
         discount = c.kind === 'percentage' ? percentOf(eligibleTotal, c.value_bps as number) : Number(c.value_amount);
         if (c.max_discount != null) discount = Math.min(discount, Number(c.max_discount));
@@ -188,6 +203,8 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
 
     // ---------------------------------------------------------------- commission, tax, COD
     const taxBps = Number(await setting(db, 'tax_bps', 0, { cityId: dest.cityId }));
+    // "prices already include tax": nothing is added on top; the customer only sees how much of the price is tax
+    const taxIncluded = Boolean(await setting(db, 'tax.prices_include_tax', true));
     for (const s of subs) {
       let commissionTotal = 0;
       const lineComm: { ruleId: string | null; type: string; bps: number; amount: number }[] = [];
@@ -196,11 +213,13 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
         const rule = await resolveCommission(db, { sellerId: l.sellerId, categoryId: l.categoryId, cityId: l.originCityId });
         // seller-funded discounts reduce the commissionable value; platform-funded ones do not
         const sellerShare = coupon && coupon.funded_by === 'seller' && coupon.kind !== 'free_delivery' ? s.lineDiscounts[i] : 0;
-        const amount = commissionAmount(rule, l.unitPrice * l.qty - sellerShare, l.qty);
+        // delivery fee counts only when the shop itself delivers (and earns it) and the rule says so
+        const shipShare = rule.includeShipping && s.method === 'seller_delivery' ? allocate(s.shipping, s.lines.map((x) => x.unitPrice * x.qty))[i] : 0;
+        const amount = commissionAmount(rule, l.unitPrice * l.qty - sellerShare, l.qty, shipShare);
         commissionTotal += amount;
         lineComm.push({ ruleId: rule.ruleId, type: rule.calcType, bps: rule.rateBps, amount });
       }
-      Object.assign(s, { commissionTotal, lineComm, tax: percentOf(s.itemsTotal, taxBps) });
+      Object.assign(s, { commissionTotal, lineComm, tax: taxIncluded ? 0 : percentOf(s.itemsTotal, taxBps) });
     }
     const itemsTotal = subs.reduce((a, s) => a + s.itemsTotal, 0);
     const shippingTotal = subs.reduce((a, s) => a + s.shipping, 0);
@@ -216,7 +235,8 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
         eta: s.lines[0].option.etaMinutes ? { minutes: s.lines[0].option.etaMinutes } : { days: s.lines[0].option.etaDays },
         items: s.lines.map((l) => ({ variantId: l.variantId, title: l.title, qty: l.qty, unitPrice: l.unitPrice })),
       })),
-      itemsTotal, shippingTotal, discountTotal, taxTotal, grandTotal, couponApplied: coupon ? coupon.code : null,
+      itemsTotal, shippingTotal, discountTotal, taxTotal, grandTotal,
+      includedTax: taxIncluded && taxBps > 0 ? Math.round((itemsTotal * taxBps) / (10_000 + taxBps)) : 0, couponApplied: coupon ? coupon.code : null,
     };
     if (!place) return { quote };
 

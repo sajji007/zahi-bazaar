@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AppVars } from '../env';
 import { AppError, fail } from '../lib/errors';
 import { requireUser } from '../services/core';
+import { acct, balance } from '../services/ledger';
 import { transition } from '../services/orders';
 import { body, codeSecret, inTx, param, type C } from './util';
 
@@ -19,9 +20,7 @@ async function currentRider(c: C) {
 
 riderRoutes.get('/me', async (c) => {
   const { r } = await currentRider(c);
-  const [cash] = await c.get('db')`SELECT coalesce(sum(e.debit) - sum(e.credit), 0)::bigint AS cash_in_hand
-      FROM financial_accounts a JOIN ledger_entries e ON e.account_id = a.id WHERE a.code = ${`rider:${r.id}:cash`}`;
-  return c.json({ rider: r, cashInHand: cash?.cash_in_hand ?? 0 });
+  return c.json({ rider: r, cashInHand: await balance(c.get('db'), acct.riderCash(r.id as string)) });
 });
 
 riderRoutes.post('/availability', async (c) => {

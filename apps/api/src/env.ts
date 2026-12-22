@@ -40,6 +40,7 @@ export interface Principal {
   sessionId: string;
   mfaVerified: boolean;
   reauthAt: Date | null;
+  reauthMinutes?: number;                 // from Settings Center: security.reauth_minutes
   fullName: string;
   grants: RoleGrant[];
 }

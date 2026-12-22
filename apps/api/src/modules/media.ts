@@ -2,6 +2,7 @@
 // stored under a server-chosen key, and recorded in media_assets. Public images go to the public bucket;
 // seller documents and payment receipts go to the private bucket and are only readable by the seller or
 // authorized staff. SVG/HTML are never accepted (script injection risk).
+import { getSetting } from '../services/settings';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Db, ObjectBucket } from '../env';
@@ -116,10 +117,11 @@ mediaRoutes.post('/seller/:sellerId/products/:productId/media', async (c) => {
   requireSeller(c.get('principal'), sellerId, ['seller_owner', 'seller_manager', 'seller_catalog'], 'sellers.manage_catalog', s.city_id as string);
   const b = await body(c, z.object({ mediaId: z.string().uuid(), variantId: z.string().uuid().optional(), sortOrder: z.number().int().min(0).max(100).default(0) }));
   const [m] = await db`SELECT id FROM media_assets WHERE id = ${b.mediaId} AND owner_seller_id = ${sellerId} AND bucket = 'public' AND status = 'ready'`;
-  const [p] = await db`SELECT id FROM products WHERE id = ${productId} AND seller_id = ${sellerId} AND deleted_at IS NULL`;
+  const [p] = await db`SELECT id, category_id FROM products WHERE id = ${productId} AND seller_id = ${sellerId} AND deleted_at IS NULL`;
   if (!m || !p) fail('not_found', 'Image or product not found');
   const [n] = await db`SELECT count(*)::int AS n FROM product_media WHERE product_id = ${productId}`;
-  if ((n.n as number) >= 12) fail('validation_failed', 'A product can have at most 12 images');
+  const max = Number(await getSetting(db, 'product.max_images', { categoryId: p.category_id as string }, 8));
+  if ((n.n as number) >= max) fail('validation_failed', `A product can have at most ${max} photos`);
   const [row] = await db`INSERT INTO product_media (product_id, variant_id, media_id, sort_order)
                          VALUES (${productId}, ${b.variantId ?? null}, ${b.mediaId}, ${b.sortOrder}) RETURNING id`;
   return c.json({ id: row.id }, 201);

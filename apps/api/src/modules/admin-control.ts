@@ -2,6 +2,7 @@
 // website builder, homepage), custom pages, banners, Trash Bin, custom roles, audit search with rollback, fee rules,
 // global search, CSV export. Every route is permission-checked on the server; sensitive changes need a recent password
 // confirmation; everything is audited.
+import { csv } from '../lib/csv';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Db, Principal } from '../env';
@@ -629,16 +630,6 @@ adminControlRoutes.post('/fees/:id/end', async (c) => {
 });
 
 // ---------------------------------------------------------------- CSV export (no secrets, phone numbers masked unless finance)
-export function csv(rows: readonly Record<string, unknown>[]): string {
-  if (!rows.length) return '';
-  const cols = Object.keys(rows[0]);
-  const esc = (v: unknown) => {
-    let s = v == null ? '' : v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v);
-    if (/^[=+\-@]/.test(s)) s = `'${s}`;          // spreadsheet formula injection guard
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return [cols.join(','), ...rows.map((r) => cols.map((k) => esc(r[k])).join(','))].join('\n');
-}
 adminControlRoutes.get('/export/:what{products|sellers|orders|settings|audit|categories}', async (c) => {
   const p = requirePerm(c.get('principal'), 'data.export');
   const db = c.get('db'); const what = c.req.param('what');

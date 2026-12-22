@@ -71,13 +71,15 @@ export const authenticate: MiddlewareHandler<{ Variables: AppVars }> = async (c,
     if (claims) {
       const db = c.get('db');
       // both questions go to the database at the same time (one wait instead of two)
-      const [[row], grants] = await Promise.all([db`SELECT s.mfa_verified, s.reauth_at, s.revoked_at, s.expires_at, u.full_name, u.status
+      const [[row], grants] = await Promise.all([db`SELECT s.mfa_verified, s.reauth_at, s.revoked_at, s.expires_at, u.full_name, u.status,
+                                 (SELECT value FROM platform_settings WHERE key = 'security.reauth_minutes') AS reauth_minutes
                                FROM sessions s JOIN users u ON u.id = s.user_id
                               WHERE s.id = ${claims.sid} AND s.user_id = ${claims.sub}`, loadGrants(db, claims.sub)]);
       if (row && !row.revoked_at && new Date(row.expires_at as string) > new Date() && row.status === 'active') {
         const p: Principal = {
           userId: claims.sub, sessionId: claims.sid, mfaVerified: Boolean(row.mfa_verified),
           reauthAt: row.reauth_at ? new Date(row.reauth_at as string) : null, fullName: row.full_name as string,
+          reauthMinutes: Number(row.reauth_minutes ?? 10) || 10,
           grants,
         };
         c.set('principal', p);
@@ -87,7 +89,8 @@ export const authenticate: MiddlewareHandler<{ Variables: AppVars }> = async (c,
   await next();
 };
 
-// Fixed-window limiter. Per-isolate memory is a first line of defence; login/OTP also have DB-backed limits.
+// Fixed-window limiter. Memory is per server instance (cheap, for the general limit); the sensitive actions (login, codes,
+// checkout, tracking) are counted in the database, so opening many connections does not give extra tries.
 const buckets = new Map<string, { n: number; reset: number }>();
 const PLATFORMS = new Set(['web', 'android', 'seller_portal', 'admin', 'city_manager', 'rider']);
 /** Client platform from the x-client-platform header (only known values; anything else counts as web). */
@@ -120,6 +123,18 @@ export function rateLimit(name: string, max: number, windowSec: number): Middlew
     if (c.get('env').APP_ENV === 'test' && c.req.header('x-test-ratelimit') !== 'on') return next();
     const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0] ?? 'local';
     const key = `${name}:${c.get('principal')?.userId ?? ip}`;
+    if (name !== 'api') {
+      const [r] = await c.get('db')`INSERT INTO rate_limits (key, hits, reset_at) VALUES (${key}, 1, now() + make_interval(secs => ${windowSec}))
+        ON CONFLICT (key) DO UPDATE SET hits = CASE WHEN rate_limits.reset_at < now() THEN 1 ELSE rate_limits.hits + 1 END,
+          reset_at = CASE WHEN rate_limits.reset_at < now() THEN now() + make_interval(secs => ${windowSec}) ELSE rate_limits.reset_at END
+        RETURNING hits, extract(epoch FROM reset_at - now())::int AS wait`;
+      if ((r.hits as number) > max) {
+        c.header('Retry-After', String(Math.max(1, r.wait as number)));
+        if (r.hits === max + 1) await securityEvent(c.get('db'), c.get('principal')?.userId ?? null, 'rate_limited', { name, path: c.req.path }).catch(() => {});
+        throw new AppError('rate_limited', 'Too many tries. Please wait a few minutes.');
+      }
+      return next();
+    }
     const now = Date.now();
     const b = buckets.get(key);
     if (!b || b.reset < now) buckets.set(key, { n: 1, reset: now + windowSec * 1000 });

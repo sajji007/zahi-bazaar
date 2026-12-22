@@ -8,6 +8,7 @@ import { requireUser } from '../services/core';
 import { normalizePhone } from '../services/auth';
 import { deliveryCode, transition, type SubStatus } from '../services/orders';
 import { requestReturn } from '../services/finance';
+import { getSetting } from '../services/settings';
 import { flagGate, rateLimit } from '../middleware';
 import { body, codeSecret, inTx, page, param, type C } from './util';
 
@@ -38,6 +39,9 @@ customerRoutes.post('/me/addresses', async (c) => {
   const b = await body(c, addressSchema);
   const id = await inTx(c, async (tx) => {
     if (b.areaId) { const [a] = await tx`SELECT 1 FROM areas WHERE id = ${b.areaId} AND city_id = ${b.cityId}`; if (!a) fail('validation_failed', 'Area does not belong to this city'); }
+    const max = Number(await getSetting(tx, 'customer.max_addresses', {}, 10));
+    const [{ n }] = await tx`SELECT count(*)::int AS n FROM addresses WHERE user_id = ${p.userId}`;
+    if (n >= max) fail('validation_failed', `You can save up to ${max} addresses. Delete an old one first.`);
     if (b.isDefault) await tx`UPDATE addresses SET is_default = false WHERE user_id = ${p.userId}`;
     const [r] = await tx`INSERT INTO addresses (user_id, label, recipient_name, phone, city_id, area_id, line1, landmark, postal_code, latitude, longitude, is_default)
       VALUES (${p.userId}, ${b.label}, ${b.recipientName}, ${normalizePhone(b.phone)}, ${b.cityId}, ${b.areaId ?? null}, ${b.line1}, ${b.landmark ?? null},
@@ -133,17 +137,20 @@ async function orderView(c: C, o: Record<string, unknown>) {
                          WHERE so.order_id = ${o.id as string} ORDER BY so.sub_number`;
   const items = await db`SELECT oi.id, oi.seller_order_id, oi.title_snapshot, oi.options_snapshot, oi.unit_price, oi.qty, oi.line_total,
                                 oi.discount_amount, oi.cancelled_qty, oi.returned_qty, p.slug,
+                                p.returnable AND c.returns_allowed AS returnable, c.return_window_days,
                                 EXISTS (SELECT 1 FROM reviews r WHERE r.order_item_id = oi.id) AS reviewed
-                           FROM order_items oi JOIN products p ON p.id = oi.product_id
+                           FROM order_items oi JOIN products p ON p.id = oi.product_id JOIN categories c ON c.id = p.category_id
                           WHERE oi.seller_order_id IN (SELECT id FROM seller_orders WHERE order_id = ${o.id as string})`;
   const events = await db`SELECT seller_order_id, to_status, event, note, created_at FROM order_events WHERE order_id = ${o.id as string} ORDER BY created_at`;
+  const returns = await db`SELECT r.seller_order_id, r.status, r.reason, r.seller_response, r.support_note, r.created_at, rf.amount AS refund_amount, rf.status AS refund_status
+                             FROM return_requests r LEFT JOIN refunds rf ON rf.return_id = r.id WHERE r.seller_order_id = ANY(${subs.map((s) => s.id as string)}::uuid[]) ORDER BY r.created_at DESC`;
   // The customer gives this code to the delivery person / at the counter. It is derived, never stored.
   const withCodes = await Promise.all(subs.map(async (s) => ({
     ...s,
     confirmationCode: ['delivered', 'completed', 'cancelled', 'refunded', 'returned'].includes(s.status as string) || s.delivery_method === 'courier'
       ? null : await deliveryCode(codeSecret(c), s.id as string, s.delivery_method === 'pickup' ? 'pickup' : 'delivery'),
   })));
-  return { order: o, sellerOrders: withCodes, items, events };
+  return { order: o, sellerOrders: withCodes, items, events, returns };
 }
 
 customerRoutes.get('/orders/:id', async (c) => {
@@ -174,7 +181,8 @@ customerRoutes.post('/orders/sub/:soId/cancel', async (c) => {
   return c.json(await inTx(c, async (tx) => {
     const [so] = await tx`SELECT so.status FROM seller_orders so JOIN orders o ON o.id = so.order_id WHERE so.id = ${soId} AND o.customer_id = ${p.userId}`;
     if (!so) fail('not_found', 'Order not found');
-    if (!['pending', 'confirmed'].includes(so.status as string)) fail('invalid_transition', 'This order can no longer be cancelled from the app. Please contact support.');
+    const until = await getSetting<string>(tx, 'marketplace.customer_cancel_until', {}, 'confirmed');
+    if (!(until === 'pending' ? ['pending'] : ['pending', 'confirmed']).includes(so.status as string)) fail('invalid_transition', 'This order can no longer be cancelled from the app. Please contact support.');
     return transition(tx, codeSecret(c), soId, p, { to: 'cancelled' as SubStatus, note: b.reason ?? 'Cancelled by customer' });
   }));
 });
@@ -223,8 +231,10 @@ customerRoutes.post('/reviews/:id/report', async (c) => {
 // ---------------------------------------------------------------- wishlist
 customerRoutes.get('/wishlist', async (c) => {
   const p = requireUser(c.get('principal'));
-  return c.json({ items: await c.get('db')`SELECT p.id, p.slug, p.title_en, p.title_ur FROM wishlists w JOIN products p ON p.id = w.product_id
-                                            WHERE w.user_id = ${p.userId} ORDER BY w.created_at DESC` });
+  return c.json({ items: await c.get('db')`SELECT p.id, p.slug, p.title_en, p.title_ur, p.status = 'published' AND p.deleted_at IS NULL AS available, st.name AS store_name,
+        (SELECT min(coalesce(v.sale_price, v.price)) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS price,
+        (SELECT ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id WHERE pm.product_id = p.id ORDER BY pm.sort_order LIMIT 1) AS image_key
+      FROM wishlists w JOIN products p ON p.id = w.product_id JOIN stores st ON st.id = p.store_id WHERE w.user_id = ${p.userId} ORDER BY w.created_at DESC` });
 });
 customerRoutes.put('/wishlist/:productId', async (c) => {
   const p = requireUser(c.get('principal'));

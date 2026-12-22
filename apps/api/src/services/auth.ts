@@ -2,13 +2,13 @@
 // re-authentication for sensitive actions, configurable OTP provider (no fake OTP in production).
 import type { Db, Env, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
-import { base32Encode, decryptField, encryptField, hashPassword, randomBytes, randomDigits, randomToken, sha256Hex, verifyPassword, verifyTotp } from '../lib/crypto';
+import { base32Encode, decryptField, encryptField, hashPassword, randomBytes, randomDigits, randomToken, sha256Hex, totpStep, verifyPassword } from '../lib/crypto';
 import { signJwt } from '../lib/jwt';
 import { flagEnabled, loadGrants, securityEvent } from './core';
+import { getSetting } from './settings';
 
 export const ACCESS_TTL = 15 * 60;
-export const REFRESH_TTL_DAYS = 30;
-const MAX_FAILED = 5;
+const sessionDays = (db: Db) => getSetting<number>(db, 'security.session_days', {}, 30).then(Number);
 const LOCK_MINUTES = 15;
 
 export function normalizePhone(p: string): string {
@@ -46,9 +46,10 @@ export async function registerUser(db: Db, inp: { fullName: string; phone?: stri
 
 export async function issueSession(db: Db, env: Env, userId: string, mfaVerified: boolean, ua?: string) {
   const refresh = randomToken(32);
+  const days = await sessionDays(db);
   const [s] = await db`INSERT INTO sessions (user_id, refresh_hash, mfa_verified, user_agent, expires_at, reauth_at)
     VALUES (${userId}, ${await sha256Hex(refresh)}, ${mfaVerified}, ${ua?.slice(0, 200) ?? null},
-            now() + make_interval(days => ${REFRESH_TTL_DAYS}), now()) RETURNING id`;
+            now() + make_interval(days => ${days}), now()) RETURNING id`;
   const access = await signJwt({ sub: userId, sid: s.id as string, mfa: mfaVerified }, env.JWT_SECRET, ACCESS_TTL);
   return { accessToken: access, refreshToken: `${s.id}.${refresh}`, expiresIn: ACCESS_TTL };
 }
@@ -66,7 +67,7 @@ export async function login(db: Db, env: Env, identifier: string, password: stri
   }
   if (!(await verifyPassword(password, u.password_hash as string))) {
     const failed = (u.failed_login_count as number) + 1;
-    const lock = failed >= MAX_FAILED;
+    const lock = failed >= Number(await getSetting<number>(db, 'security.max_failed_logins', {}, 5));
     await db`UPDATE users SET failed_login_count = ${lock ? 0 : failed},
              locked_until = ${lock ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null} WHERE id = ${u.id as string}`;
     await securityEvent(db, u.id as string, lock ? 'login_locked' : 'login_failed', { failed });
@@ -91,16 +92,25 @@ export async function refresh(db: Db, env: Env, token: string) {
   if (!s || s.revoked_at || new Date(s.expires_at as string) < new Date()) fail('unauthenticated', 'Session expired, please log in again');
   if (s.refresh_hash !== (await sha256Hex(secret))) {
     // refresh token reuse = likely theft: revoke the session
+    // (returned, not thrown: throwing here would undo the revocation together with the transaction)
     await db`UPDATE sessions SET revoked_at = now() WHERE id = ${sid}`;
     await securityEvent(db, s.user_id as string, 'refresh_token_reuse', { sessionId: sid });
-    fail('unauthenticated', 'Session revoked, please log in again');
+    return { reused: true as const };
   }
   const [u] = await db`SELECT status FROM users WHERE id = ${s.user_id as string}`;
   if (u.status !== 'active') fail('forbidden', 'Account is not active');
   const next = randomToken(32);
-  await db`UPDATE sessions SET refresh_hash = ${await sha256Hex(next)} WHERE id = ${sid}`;
+  await db`UPDATE sessions SET refresh_hash = ${await sha256Hex(next)}, expires_at = now() + make_interval(days => ${await sessionDays(db)}) WHERE id = ${sid}`;
   const access = await signJwt({ sub: s.user_id as string, sid, mfa: s.mfa_verified as boolean }, env.JWT_SECRET, ACCESS_TTL);
   return { accessToken: access, refreshToken: `${sid}.${next}`, expiresIn: ACCESS_TTL };
+}
+
+/** Checks an authenticator code and burns it: the same code is refused a second time, even inside its 30 seconds. */
+async function useTotp(db: Db, userId: string, secret: string, code: string): Promise<boolean> {
+  const step = await totpStep(secret, code);
+  if (step === null) return false;
+  const [r] = await db`UPDATE users SET mfa_last_step = ${step} WHERE id = ${userId} AND (mfa_last_step IS NULL OR mfa_last_step < ${step}) RETURNING id`;
+  return !!r;
 }
 
 export async function mfaSetup(db: Db, env: Env, p: Principal) {
@@ -116,9 +126,9 @@ export async function mfaVerify(db: Db, env: Env, p: Principal, code: string) {
   const [u] = await db`SELECT mfa_enabled, mfa_secret_enc FROM users WHERE id = ${p.userId}`;
   if (!u.mfa_secret_enc) fail('bad_request', 'Set up two-factor authentication first');
   const secret = await decryptField(u.mfa_secret_enc as string, env.DATA_ENCRYPTION_KEY);
-  if (!(await verifyTotp(secret, code))) {
+  if (!(await useTotp(db, p.userId, secret, code))) {
     await securityEvent(db, p.userId, 'mfa_failed');
-    fail('unauthenticated', 'The verification code is not correct');
+    fail('unauthenticated', 'The verification code is not correct or was already used. Wait for the next code.');
   }
   if (!u.mfa_enabled) await db`UPDATE users SET mfa_enabled = true WHERE id = ${p.userId}`;
   await db`UPDATE sessions SET mfa_verified = true, reauth_at = now() WHERE id = ${p.sessionId}`;
@@ -134,7 +144,7 @@ export async function reauthenticate(db: Db, env: Env, p: Principal, password: s
   }
   if (u.mfa_enabled) {
     const secret = await decryptField(u.mfa_secret_enc as string, env.DATA_ENCRYPTION_KEY);
-    if (!code || !(await verifyTotp(secret, code))) { await securityEvent(db, p.userId, 'reauth_mfa_failed'); fail('unauthenticated', 'Verification code is not correct'); }
+    if (!code || !(await useTotp(db, p.userId, secret, code))) { await securityEvent(db, p.userId, 'reauth_mfa_failed'); fail('unauthenticated', 'Verification code is not correct or was already used. Wait for the next code.'); }
   }
   await db`UPDATE sessions SET reauth_at = now() WHERE id = ${p.sessionId}`;
   return { ok: true };
@@ -190,12 +200,13 @@ export async function verifyOtp(db: Db, destination: string, purpose: string, co
   return true;
 }
 
+/** Returns false for a wrong code, so that the counted attempt is kept (throwing would undo it with the transaction). */
 export async function resetPassword(db: Db, phoneOrEmail: string, code: string, newPassword: string) {
   checkPasswordStrength(newPassword);
   const dest = phoneOrEmail.includes('@') ? phoneOrEmail.toLowerCase() : normalizePhone(phoneOrEmail);
-  if (!(await verifyOtp(db, dest, 'password_reset', code))) fail('unauthenticated', 'Code is not correct or has expired');
+  if (!(await verifyOtp(db, dest, 'password_reset', code))) return false;
   const [u] = await db`UPDATE users SET password_hash = ${await hashPassword(newPassword)}, failed_login_count = 0, locked_until = NULL
                         WHERE phone = ${dest} OR email = ${dest} RETURNING id`;
   if (u) { await revokeAllSessions(db, u.id as string); await securityEvent(db, u.id as string, 'password_reset'); }
-  return { ok: true };
+  return true;
 }

@@ -11,7 +11,7 @@ beforeAll(async () => {
   await openCity(h); s = await sellerWithProduct(h, admin);
 });
 afterAll(async () => { await h?.close(); });
-const reauth = async () => { const r = await h.call('POST', '/v1/auth/reauth', { token: admin.token, body: { password: admin.password, code: await totpAt(admin.mfaSecret!, Date.now()) } });
+const reauth = async () => { await h.sql`UPDATE users SET mfa_last_step = NULL WHERE id = ${admin.id}`; const r = await h.call('POST', '/v1/auth/reauth', { token: admin.token, body: { password: admin.password, code: await totpAt(admin.mfaSecret!, Date.now()) } });
   if (r.status !== 200) throw new Error(r.text); if (r.json.accessToken) admin.token = r.json.accessToken; };
 
 describe('Delivery choices for a cart', () => {

@@ -11,6 +11,8 @@ import { trialBalance } from '../services/ledger';
 import { bumpRevision } from '../services/config';
 import { normalizePhone, revokeAllSessions, staffResetCode } from '../services/auth';
 import { salesReport } from '../services/report';
+import { getSetting } from '../services/settings';
+import { checkCouponLimit, liveStatus } from './seller';
 import { body, inTx, page, param, paisa, slug, uuid, codeSecret, type C } from './util';
 
 export const adminOpsRoutes = new Hono<{ Variables: AppVars }>();
@@ -74,6 +76,7 @@ adminOpsRoutes.post('/coupons', async (c) => {
   if (b.kind === 'percentage' && !b.valueBps) fail('validation_failed', 'Give the % off');
   if (b.kind === 'fixed' && !b.valueAmount) fail('validation_failed', 'Give the amount off');
   const db = c.get('db');
+  await checkCouponLimit(db, b.valueBps, b.cityId);
   const [dup] = await db`SELECT 1 FROM coupons WHERE code = ${b.code}`;
   if (dup) fail('conflict', 'This coupon code already exists');
   const [r] = await db`INSERT INTO coupons (code, funded_by, city_id, kind, value_bps, value_amount, max_discount, min_order, usage_limit, per_user_limit, is_welcome, starts_at, ends_at)
@@ -261,6 +264,8 @@ adminOpsRoutes.post('/sellers/:id/decision', async (c) => {
     await tx`UPDATE sellers SET status = ${to}, rejection_reason = ${b.action === 'reject' ? b.reason! : null},
               approved_at = CASE WHEN ${to} = 'approved' AND approved_at IS NULL THEN now() ELSE approved_at END,
               approved_by = CASE WHEN ${to} = 'approved' THEN ${p.userId}::uuid ELSE approved_by END WHERE id = ${id}`;
+    const trial = b.action === 'approve' && !s.approved_at ? Number(await getSetting(tx, 'seller.commission_free_trial_days', { cityId: s.city_id as string }, 0)) : 0;
+    if (trial > 0) await tx`UPDATE sellers SET commission_free_until = coalesce(commission_free_until, now() + make_interval(days => ${trial})) WHERE id = ${id}`;
     await audit(tx, p, `seller.${b.action}`, 'seller', id, { before: { status: s.status }, after: { status: to }, sellerId: id, cityId: s.city_id as string, reason: b.reason });
     await notify(tx, s.owner_user_id as string, `seller.${b.action}`, 'Seller account update', b.action === 'approve'
       ? 'Your store has been approved on Zahi Bazaar.' : `Your store status changed to ${to}. ${b.reason ?? ''}`.trim(), { sellerId: id });
@@ -301,9 +306,10 @@ adminOpsRoutes.post('/commission-rules', async (c) => {
   const p = requirePerm(c.get('principal'), 'commission.manage'); requireReauth(p);
   const b = await body(c, z.object({ scope: z.enum(['platform', 'city', 'category', 'seller', 'promotional']), cityId: uuid.optional(), categoryId: uuid.optional(),
     sellerId: uuid.optional(), calcType: z.enum(['percentage', 'fixed']).describe('fixed = fixed amount per item'), rateBps: z.number().int().min(0).max(5000).default(0),
-    fixedAmount: paisa.default(0), includeShipping: z.boolean().default(false), priority: z.number().int().min(0).max(1000).default(0),
+    fixedAmount: paisa.default(0), includeShipping: z.boolean().optional(), priority: z.number().int().min(0).max(1000).default(0),
     startsAt: z.string().datetime().optional(), endsAt: z.string().datetime().optional(), note: z.string().max(300).optional(), replaces: uuid.optional() }));
   return c.json(await inTx(c, async (tx) => {
+    const includeShipping = b.includeShipping ?? Boolean(await getSetting(tx, 'commission.include_shipping_default', {}, false));
     if (b.replaces) await tx`UPDATE commission_rules SET is_active = false, ends_at = coalesce(ends_at, now()) WHERE id = ${b.replaces}`;
     // one rule per target: a new % for the same category / shop / city / default takes the place of the old one
     else if (b.scope !== 'promotional') await tx`UPDATE commission_rules SET is_active = false, ends_at = coalesce(ends_at, now())
@@ -313,7 +319,7 @@ adminOpsRoutes.post('/commission-rules', async (c) => {
     if (b.scope === 'seller' && !b.sellerId) fail('validation_failed', 'Choose a shop');
     if (b.scope === 'city' && !b.cityId) fail('validation_failed', 'Choose a city');
     const [r] = await tx`INSERT INTO commission_rules (scope, city_id, category_id, seller_id, calc_type, rate_bps, fixed_amount, include_shipping, priority, starts_at, ends_at, note, created_by)
-      VALUES (${b.scope}, ${b.cityId ?? null}, ${b.categoryId ?? null}, ${b.sellerId ?? null}, ${b.calcType}, ${b.rateBps}, ${b.fixedAmount}, ${b.includeShipping},
+      VALUES (${b.scope}, ${b.cityId ?? null}, ${b.categoryId ?? null}, ${b.sellerId ?? null}, ${b.calcType}, ${b.rateBps}, ${b.fixedAmount}, ${includeShipping},
               ${b.priority}, ${b.startsAt ?? new Date().toISOString()}, ${b.endsAt ?? null}, ${b.note ?? null}, ${p.userId}) RETURNING *`;
     await audit(tx, p, 'commission_rule.created', 'commission_rule', r.id as string, { after: r, before: b.replaces ? { replaced: b.replaces } : undefined });
     return { rule: r, note: 'Existing orders keep the commission recorded when they were placed.' };
@@ -359,7 +365,7 @@ adminOpsRoutes.delete('/commission-rules/:id', async (c) => {
 
 // ---------------------------------------------------------------- categories
 const categorySchema = z.object({ parentId: uuid.nullable().optional(), slug, nameEn: z.string().min(2).max(80), nameUr: z.string().max(80).optional(),
-  iconKey: z.string().max(300).optional(), returnsAllowed: z.boolean().default(true), returnWindowDays: z.number().int().min(0).max(60).default(7),
+  iconKey: z.string().max(300).optional(), returnsAllowed: z.boolean().default(true), returnWindowDays: z.number().int().min(0).max(60).optional(),
   isRestricted: z.boolean().default(false), isProhibited: z.boolean().default(false), isActive: z.boolean().default(true),
   sortOrder: z.number().int().min(0).max(10000).default(100), attributeSchema: z.array(z.record(z.unknown())).max(50).default([]) }).strict();
 adminOpsRoutes.get('/categories', async (c) => {
@@ -370,8 +376,9 @@ adminOpsRoutes.post('/categories', async (c) => {
   const p = requirePerm(c.get('principal'), 'categories.manage');
   const b = await body(c, categorySchema);
   return c.json(await inTx(c, async (tx) => {
+    const days = b.returnWindowDays ?? Number(await getSetting(tx, 'category.default_return_days', {}, 7));
     const [r] = await tx`INSERT INTO categories (parent_id, slug, name_en, name_ur, icon_key, returns_allowed, return_window_days, is_restricted, is_prohibited, is_active, sort_order, attribute_schema)
-      VALUES (${b.parentId ?? null}, ${b.slug}, ${b.nameEn}, ${b.nameUr ?? null}, ${b.iconKey ?? null}, ${b.returnsAllowed}, ${b.returnWindowDays}, ${b.isRestricted},
+      VALUES (${b.parentId ?? null}, ${b.slug}, ${b.nameEn}, ${b.nameUr ?? null}, ${b.iconKey ?? null}, ${b.returnsAllowed}, ${days}, ${b.isRestricted},
               ${b.isProhibited}, ${b.isActive}, ${b.sortOrder}, ${tx.json(b.attributeSchema as never)}) RETURNING *`;
     await audit(tx, p, 'category.created', 'category', r.id as string, { after: r });
     await bumpRevision(tx);
@@ -423,12 +430,12 @@ adminOpsRoutes.post('/products/:id/moderate', async (c) => {
     if (b.action !== 'approve' && !b.note) fail('validation_failed', 'Please tell the seller what to fix');
     const ok = { approve: ['pending_review'], reject: ['pending_review'], unpublish: ['published'] }[b.action];
     if (!ok.includes(pr.status as string)) fail('invalid_transition', `A ${pr.status} product cannot be ${b.action}d`);
-    const to = b.action === 'approve' ? 'published' : b.action === 'reject' ? 'rejected' : 'draft';
+    const to = b.action === 'approve' ? liveStatus(pr.publish_at) : b.action === 'reject' ? 'rejected' : 'draft';
     await tx`UPDATE products SET status = ${to}, moderation_note = ${b.note ?? null},
-              published_at = CASE WHEN ${to} = 'published' THEN coalesce(published_at, now()) ELSE published_at END WHERE id = ${id}`;
+              published_at = CASE WHEN ${b.action === 'approve'} THEN coalesce(published_at, now()) ELSE published_at END WHERE id = ${id}`;
     await audit(tx, p, `product.${b.action}`, 'product', id, { before: { status: pr.status }, after: { status: to }, sellerId: pr.seller_id as string, cityId: pr.city_id as string, reason: b.note });
     await notify(tx, pr.owner_user_id as string, `product.${b.action}`, `Product ${b.action === 'approve' ? 'approved' : 'needs changes'}`,
-      `${pr.title_en}: ${b.action === 'approve' ? 'now live on Zahi Bazaar' : b.note}`, { productId: id });
+      `${pr.title_en}: ${b.action === 'approve' ? (to === 'published' ? 'now live on Zahi Bazaar' : 'approved, it will go live at the time you chose') : b.note}`, { productId: id });
     return { id, status: to };
   }));
 });

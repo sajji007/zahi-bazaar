@@ -85,14 +85,25 @@ export async function getSetting<T>(db: Db, key: string, ctx: SettingCtx = {}, f
   catch (e) { if (fallback !== undefined && e instanceof AppError && e.code === 'not_found') return fallback; throw e; }
 }
 
+/** A JSON value for the database. "Empty" (null) is a real value here: without this, a limit could never be cleared again. */
+const jb = (db: Db, v: unknown) => (v === null ? db`'null'::jsonb` : db.json(v as never));
+
+/** Settings that need something the platform does not have yet. They stay at their safe value until it is connected. */
+const NOT_CONNECTED: Record<string, { only: unknown; why: string }> = {
+  'notification.order_sms': { only: false, why: 'SMS needs a paid SMS provider. None is connected, so this cannot be turned on yet.' },
+  'integration.sms_provider': { only: 'none', why: 'No SMS provider is connected yet. Its keys must be added on the server first.' },
+  'integration.courier_api_mode': { only: 'manual', why: 'No courier account is connected yet. Bookings are entered by hand for now.' },
+};
+
 export async function setGlobal(db: Db, p: Principal, key: string, value: unknown, reason?: string) {
   const def = await definition(db, key);
   const clean = validateValue(def, value);
+  if (NOT_CONNECTED[key] && clean !== NOT_CONNECTED[key].only) fail('validation_failed', NOT_CONNECTED[key].why);
   const old = await globalValue(db, def);
-  await db`INSERT INTO platform_settings (key, value, description, updated_by) VALUES (${key}, ${db.json(clean as never)}, ${def.label_en}, ${p.userId})
+  await db`INSERT INTO platform_settings (key, value, description, updated_by) VALUES (${key}, ${jb(db, clean)}, ${def.label_en}, ${p.userId})
            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`;
   await db`INSERT INTO setting_history (key, old_value, new_value, reason, changed_by)
-           VALUES (${key}, ${db.json(old as never)}, ${db.json(clean as never)}, ${reason ?? null}, ${p.userId})`;
+           VALUES (${key}, ${jb(db, old)}, ${jb(db, clean)}, ${reason ?? null}, ${p.userId})`;
   await audit(db, p, 'setting.changed', 'setting', key, { before: old, after: clean, reason });
   await bumpRevision(db);
   return { key, value: clean, requiresAppBuild: def.requires_app_build };
@@ -107,13 +118,13 @@ export async function setOverride(db: Db, p: Principal, key: string, scopeType: 
   } else {
     const clean = validateValue(def, value);
     await db`INSERT INTO setting_overrides (key, scope_type, scope_id, value, updated_by)
-             VALUES (${key}, ${scopeType}, ${scopeId}, ${db.json(clean as never)}, ${p.userId})
+             VALUES (${key}, ${scopeType}, ${scopeId}, ${jb(db, clean)}, ${p.userId})
              ON CONFLICT (key, scope_type, scope_id) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`;
     value = clean;
   }
   await db`INSERT INTO setting_history (key, scope_type, scope_id, old_value, new_value, reason, changed_by)
            VALUES (${key}, ${scopeType}, ${scopeId}, ${old ? db.json(old.value as never) : null},
-                   ${value === undefined ? null : db.json(value as never)}, ${reason ?? null}, ${p.userId})`;
+                   ${value === undefined ? null : jb(db, value)}, ${reason ?? null}, ${p.userId})`;
   await audit(db, p, value === undefined ? 'setting.override_removed' : 'setting.override_set', 'setting', key,
     { before: old?.value ?? null, after: value ?? null, cityId: scopeType === 'city' ? scopeId : null, sellerId: scopeType === 'seller' ? scopeId : null, reason });
   await bumpRevision(db);

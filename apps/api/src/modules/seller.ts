@@ -6,11 +6,14 @@ import { fail } from '../lib/errors';
 import { audit, flagEnabled, requireSeller, requireUser, type SellerRole } from '../services/core';
 import { openState, type Hours } from '../services/hours';
 import { salesReport } from '../services/report';
+import { getSetting } from '../services/settings';
+import { countedStock, isOfficialVariant } from '../services/official';
 import { normalizePhone } from '../services/auth';
 import { cancelItemQty, transition, type SubStatus } from '../services/orders';
 import { commissionStatus, resolveReturn, sellerBalances, submitCommissionPayment } from '../services/finance';
 import { body, codeSecret, inTx, page, param, paisa, slug as slugSchema, toSlug, type C } from './util';
 import { randomDigits } from '../lib/crypto';
+import { csv } from '../lib/csv';
 
 export const sellerRoutes = new Hono<{ Variables: AppVars }>();
 
@@ -60,7 +63,11 @@ sellerRoutes.post('/seller/register', async (c) => {
     const [taken] = await tx`SELECT 1 FROM stores WHERE slug = ${storeSlug}`;
     if (taken) storeSlug = `${storeSlug}-${randomDigits(4)}`;
     await tx`INSERT INTO stores (seller_id, slug, name) VALUES (${s.id as string}, ${storeSlug}, ${b.storeName})`;
-    await tx`INSERT INTO seller_delivery_settings (seller_id) VALUES (${s.id as string})`;
+    // starting values for a new shop come from the Settings Center (a city can have its own)
+    const ctx = { cityId: b.cityId };
+    await tx`UPDATE sellers SET commission_credit_limit = ${Number(await getSetting(tx, 'seller.default_credit_limit', ctx, 2000000))},
+               commission_due_days = ${Number(await getSetting(tx, 'seller.default_commission_due_days', ctx, 7))} WHERE id = ${s.id as string}`;
+    await tx`INSERT INTO seller_delivery_settings (seller_id, default_charge) VALUES (${s.id as string}, ${Number(await getSetting(tx, 'delivery.default_seller_charge', ctx, 10000))})`;
     await tx`INSERT INTO user_roles (user_id, role_code, seller_id) VALUES (${p.userId}, 'seller_owner', ${s.id as string})`;
     await audit(tx, p, 'seller.register', 'seller', s.id as string, { sellerId: s.id as string, cityId: b.cityId });
     return { sellerId: s.id, storeSlug, status: 'pending_verification' };
@@ -270,9 +277,18 @@ const productSchema = z.object({
   condition: z.enum(['new', 'used', 'refurbished']).default('new'), warranty: z.string().max(200).optional(), returnable: z.boolean().default(true),
   attributes: z.record(z.unknown()).default({}), allowSellerDelivery: z.boolean().default(true), allowCourier: z.boolean().default(false),
   allowPickup: z.boolean().default(true), allowRider: z.boolean().default(true), codAllowed: z.boolean().default(true),
-  weightGrams: z.number().int().min(1).max(100_000).default(500), seoTitle: z.string().max(70).optional(), seoDescription: z.string().max(170).optional(),
+  weightGrams: z.number().int().min(1).max(100_000).optional(),
+  publishAt: z.string().datetime().nullable().optional(), unpublishAt: z.string().datetime().nullable().optional(), seoTitle: z.string().max(70).optional(), seoDescription: z.string().max(170).optional(),
   variants: z.array(variantSchema).min(1).max(100),
 });
+
+/** Does this listing wait for approval? Settings Center: product.require_moderation (can differ per shop or category). Restricted categories always wait. */
+async function needsReview(db: Db, sellerId: string, categoryId: string): Promise<boolean> {
+  const [cat] = await db`SELECT is_restricted FROM categories WHERE id = ${categoryId}`;
+  return !!cat?.is_restricted || Boolean(await getSetting(db, 'product.require_moderation', { sellerId, categoryId }, true));
+}
+/** An approved listing with a future start time is kept hidden until then; the scheduled job shows it. */
+export const liveStatus = (publishAt: unknown) => (publishAt && new Date(publishAt as string) > new Date() ? 'archived' : 'published');
 
 async function checkCategory(db: Db, categoryId: string, sellerId: string) {
   const [cat] = await db`SELECT is_prohibited, is_active, returns_allowed FROM categories WHERE id = ${categoryId}`;
@@ -290,11 +306,12 @@ async function createProduct(tx: Db, p: Principal, sellerId: string, b: z.infer<
   const slugBase = toSlug(b.titleEn);
   const [prod] = await tx`INSERT INTO products (seller_id, store_id, category_id, brand_id, slug, title_en, title_ur, description_en, description_ur,
       search_aliases, condition, warranty, returnable, attributes, allow_seller_delivery, allow_courier, allow_pickup, allow_rider, cod_allowed,
-      weight_grams, seo_title, seo_description)
+      weight_grams, seo_title, seo_description, publish_at, unpublish_at)
     VALUES (${sellerId}, ${store.id as string}, ${b.categoryId}, ${b.brandId ?? null}, ${`${slugBase}-${randomDigits(6)}`}, ${b.titleEn}, ${b.titleUr ?? null},
       ${b.descriptionEn ?? null}, ${b.descriptionUr ?? null}, ${b.searchAliases ?? null}, ${b.condition}, ${b.warranty ?? null},
       ${b.returnable && (cat.returns_allowed as boolean)}, ${tx.json(b.attributes as never)}, ${b.allowSellerDelivery}, ${b.allowCourier}, ${b.allowPickup},
-      ${b.allowRider}, ${b.codAllowed}, ${b.weightGrams}, ${b.seoTitle ?? null}, ${b.seoDescription ?? null}) RETURNING id, slug`;
+      ${b.allowRider}, ${b.codAllowed}, ${b.weightGrams ?? Number(await getSetting(tx, 'courier.default_weight_grams', {}, 500))}, ${b.seoTitle ?? null}, ${b.seoDescription ?? null},
+      ${b.publishAt ?? null}, ${b.unpublishAt ?? null}) RETURNING id, slug`;
   for (const v of b.variants) await addVariant(tx, p, prod.id as string, v);
   return prod;
 }
@@ -305,9 +322,10 @@ async function addVariant(tx: Db, p: Principal, productId: string, v: z.infer<ty
   if (dupe) fail('conflict', `SKU ${v.sku} is already used in your store`);
   const [row] = await tx`INSERT INTO product_variants (product_id, sku, barcode, options, color_hex, price, sale_price)
     VALUES (${productId}, ${v.sku}, ${v.barcode ?? null}, ${tx.json(v.options)}, ${v.colorHex ?? null}, ${v.price}, ${v.salePrice ?? null}) RETURNING id`;
-  await tx`INSERT INTO inventory (variant_id, on_hand, low_stock_threshold) VALUES (${row.id as string}, ${v.stock}, ${v.lowStockThreshold ?? 5})`;
+  await tx`INSERT INTO inventory (variant_id, on_hand, low_stock_threshold) VALUES (${row.id as string}, ${v.stock}, ${v.lowStockThreshold ?? Number(await getSetting(tx, 'product.low_stock_default', {}, 5))})`;
   if (v.stock > 0) await tx`INSERT INTO inventory_movements (variant_id, kind, qty_delta, reason, actor_id)
                             VALUES (${row.id as string}, 'stock_in', ${v.stock}, 'initial stock', ${p.userId})`;
+  if (await isOfficialVariant(tx, row.id as string)) await countedStock(tx, row.id as string, v.stock, p.userId, 'initial stock');
   return row.id as string;
 }
 
@@ -340,11 +358,14 @@ sellerRoutes.patch('/seller/:sellerId/products/:productId', async (c) => {
   const productId = param(c, 'productId');
   const b = await body(c, productSchema.omit({ variants: true }).partial());
   await inTx(c, async (tx) => {
-    const [cur] = await tx`SELECT status FROM products WHERE id = ${productId} AND seller_id = ${sellerId} FOR UPDATE`;
+    const [cur] = await tx`SELECT status, category_id FROM products WHERE id = ${productId} AND seller_id = ${sellerId} FOR UPDATE`;
     if (!cur) fail('not_found', 'Product not found');
     if (b.categoryId) await checkCategory(tx, b.categoryId, sellerId);
     // content edits to a live listing send it back to review; price/stock edits are on variants and stay live
-    const back = cur.status === 'published' || cur.status === 'rejected' ? 'pending_review' : cur.status;
+    const contentKeys = ['categoryId', 'brandId', 'titleEn', 'titleUr', 'descriptionEn', 'descriptionUr', 'searchAliases', 'warranty', 'attributes', 'condition', 'seoTitle', 'seoDescription'];
+    const content = contentKeys.some((k) => (b as Record<string, unknown>)[k] !== undefined);
+    const review = content && await needsReview(tx, sellerId, (b.categoryId ?? cur.category_id) as string);
+    const back = review && (cur.status === 'published' || cur.status === 'rejected') ? 'pending_review' : cur.status;
     await tx`UPDATE products SET category_id = coalesce(${b.categoryId ?? null}, category_id), title_en = coalesce(${b.titleEn ?? null}, title_en),
         title_ur = coalesce(${b.titleUr ?? null}, title_ur), description_en = coalesce(${b.descriptionEn ?? null}, description_en),
         description_ur = coalesce(${b.descriptionUr ?? null}, description_ur), search_aliases = coalesce(${b.searchAliases ?? null}, search_aliases),
@@ -353,6 +374,8 @@ sellerRoutes.patch('/seller/:sellerId/products/:productId', async (c) => {
         allow_pickup = coalesce(${b.allowPickup ?? null}, allow_pickup), allow_rider = coalesce(${b.allowRider ?? null}, allow_rider),
         cod_allowed = coalesce(${b.codAllowed ?? null}, cod_allowed), weight_grams = coalesce(${b.weightGrams ?? null}, weight_grams),
         seo_title = coalesce(${b.seoTitle ?? null}, seo_title), seo_description = coalesce(${b.seoDescription ?? null}, seo_description),
+        publish_at = CASE WHEN ${b.publishAt !== undefined} THEN ${b.publishAt ?? null}::timestamptz ELSE publish_at END,
+        unpublish_at = CASE WHEN ${b.unpublishAt !== undefined} THEN ${b.unpublishAt ?? null}::timestamptz ELSE unpublish_at END,
         status = ${back}, updated_at = now() WHERE id = ${productId}`;
     await audit(tx, p, staff ? 'product.update_by_staff' : 'product.update', 'product', productId, { sellerId, cityId, after: b });
   });
@@ -361,10 +384,17 @@ sellerRoutes.patch('/seller/:sellerId/products/:productId', async (c) => {
 
 sellerRoutes.post('/seller/:sellerId/products/:productId/submit', async (c) => {
   const { sellerId } = await gate(c, CATALOG, 'sellers.manage_catalog');
-  const [s] = await c.get('db')`SELECT status FROM sellers WHERE id = ${sellerId}`;
-  const [r] = await c.get('db')`UPDATE products SET status = 'pending_review', updated_at = now()
+  const db = c.get('db');
+  const [s] = await db`SELECT status FROM sellers WHERE id = ${sellerId}`;
+  const [cur] = await db`SELECT category_id, publish_at FROM products WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND deleted_at IS NULL`;
+  if (!cur) fail('not_found', 'Product not found');
+  // with "review new products" switched off, a listing of an approved shop goes live at once (or at its chosen time)
+  const direct = s.status === 'approved' && !(await needsReview(db, sellerId, cur.category_id as string));
+  const to = !direct ? 'pending_review' : liveStatus(cur.publish_at);
+  const [r] = await db`UPDATE products SET status = ${to}, published_at = CASE WHEN ${direct} THEN coalesce(published_at, now()) ELSE published_at END, updated_at = now()
                                  WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND status IN ('draft','rejected') RETURNING id`;
   if (!r) fail('conflict', 'Only draft or rejected products can be submitted');
+  if (direct) return c.json({ status: to });
   return c.json({ status: 'pending_review', note: s.status === 'approved' ? undefined : 'Products go live after your store is approved' });
 });
 
@@ -387,7 +417,7 @@ sellerRoutes.post('/seller/:sellerId/products/:productId/unarchive', async (c) =
 sellerRoutes.get('/seller/:sellerId/products/:productId', async (c) => {
   const { sellerId } = await gate(c, CATALOG, 'sellers.view');
   const db = c.get('db');
-  const [prod] = await db`SELECT id, slug, status, title_en, title_ur, description_en, description_ur, category_id, moderation_note, allow_courier,
+  const [prod] = await db`SELECT id, slug, status, title_en, title_ur, description_en, description_ur, category_id, moderation_note, allow_courier, publish_at, unpublish_at,
       published_at IS NOT NULL AS was_live FROM products WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND deleted_at IS NULL`;
   if (!prod) fail('not_found', 'Product not found');
   const variants = await db`SELECT v.id, v.sku, v.price, v.sale_price, v.is_active, v.options, i.on_hand, i.reserved FROM product_variants v
@@ -502,6 +532,7 @@ sellerRoutes.post('/seller/:sellerId/inventory/:variantId/adjust', async (c) => 
     if (next < (inv.reserved as number)) fail('validation_failed', `Stock cannot go below the ${inv.reserved} units reserved for open orders`);
     await tx`UPDATE inventory SET on_hand = ${next}, damaged = damaged + ${b.kind === 'damage' ? Math.abs(b.delta) : 0}, updated_at = now() WHERE variant_id = ${inv.variant_id as string}`;
     await tx`INSERT INTO inventory_movements (variant_id, kind, qty_delta, reason, actor_id) VALUES (${inv.variant_id as string}, ${b.kind}, ${b.delta}, ${b.reason}, ${p.userId})`;
+    if (await isOfficialVariant(tx, inv.variant_id as string)) await countedStock(tx, inv.variant_id as string, b.delta, p.userId, b.reason, b.kind === 'damage');
     return { onHand: next, available: next - (inv.reserved as number) };
   });
   return c.json(r);
@@ -672,7 +703,10 @@ sellerRoutes.post('/seller/:sellerId/commission-payments', async (c) => {
 // ---------------------------------------------------------------- returns (seller first response)
 sellerRoutes.get('/seller/:sellerId/returns', async (c) => {
   const { sellerId } = await gate(c, MANAGERS, 'orders.view_all');
-  return c.json({ returns: await c.get('db')`SELECT rr.*, so.sub_number FROM return_requests rr JOIN seller_orders so ON so.id = rr.seller_order_id
+  return c.json({ returns: await c.get('db')`SELECT rr.*, so.sub_number,
+        (SELECT json_agg(json_build_object('title', oi.title_snapshot, 'qty', ri.qty, 'price', oi.unit_price)) FROM return_items ri JOIN order_items oi ON oi.id = ri.order_item_id WHERE ri.return_id = rr.id) AS items,
+        (SELECT rf.status FROM refunds rf WHERE rf.return_id = rr.id LIMIT 1) AS refund_status, (SELECT rf.amount FROM refunds rf WHERE rf.return_id = rr.id LIMIT 1) AS refund_amount
+      FROM return_requests rr JOIN seller_orders so ON so.id = rr.seller_order_id
                                               WHERE so.seller_id = ${sellerId} ORDER BY rr.created_at DESC LIMIT 100` });
 });
 
@@ -700,6 +734,11 @@ sellerRoutes.post('/seller/:sellerId/reviews/:reviewId/respond', async (c) => {
   return c.json({ ok: true });
 });
 
+/** Settings Center: marketing.max_discount_bps is the highest % any coupon may give. */
+export async function checkCouponLimit(db: Db, bps: number | undefined, cityId?: string | null) {
+  const max = Number(await getSetting(db, 'marketing.max_discount_bps', { cityId }, 5000));
+  if (bps && bps > max) fail('validation_failed', `A coupon can give at most ${max / 100}% off (Settings Center)`);
+}
 sellerRoutes.post('/seller/:sellerId/coupons', async (c) => {
   const { p, sellerId, cityId } = await gate(c, OWNER);
   const b = await body(c, z.object({ code: z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_-]+$/), kind: z.enum(['percentage', 'fixed', 'free_delivery']),
@@ -709,9 +748,49 @@ sellerRoutes.post('/seller/:sellerId/coupons', async (c) => {
   if (b.kind === 'percentage' && !b.valueBps) fail('validation_failed', 'Percentage is required');
   if (b.kind === 'fixed' && !b.valueAmount) fail('validation_failed', 'Amount is required');
   if (!(await flagEnabled(c.get('db'), 'coupons', cityId))) fail('feature_disabled', 'Coupons are not enabled');
+  await checkCouponLimit(c.get('db'), b.valueBps, cityId);
   const [r] = await c.get('db')`INSERT INTO coupons (code, funded_by, seller_id, city_id, kind, value_bps, value_amount, max_discount, min_order, usage_limit, per_user_limit, starts_at, ends_at)
     VALUES (${b.code}, 'seller', ${sellerId}, ${cityId}, ${b.kind}, ${b.valueBps ?? null}, ${b.valueAmount ?? null}, ${b.maxDiscount ?? null}, ${b.minOrder},
             ${b.usageLimit ?? null}, ${b.perUserLimit}, ${b.startsAt ?? null}, ${b.endsAt ?? null}) RETURNING id`;
   await audit(c.get('db'), p, 'coupon.create', 'coupon', r.id as string, { sellerId, cityId });
   return c.json({ id: r.id }, 201);
+});
+
+/** The shop's own coupons, with an on/off switch. */
+sellerRoutes.get('/seller/:sellerId/coupons', async (c) => {
+  const { sellerId } = await gate(c, MANAGERS, 'coupons.manage');
+  return c.json({ coupons: await c.get('db')`SELECT id, code, kind, value_bps, value_amount, max_discount, min_order, usage_limit, per_user_limit, used_count, ends_at, is_active, created_at
+      FROM coupons WHERE seller_id = ${sellerId} AND deleted_at IS NULL ORDER BY is_active DESC, created_at DESC LIMIT 100` });
+});
+sellerRoutes.patch('/seller/:sellerId/coupons/:couponId', async (c) => {
+  const { p, sellerId, cityId } = await gate(c, OWNER);
+  const b = await body(c, z.object({ isActive: z.boolean() }));
+  const [r] = await c.get('db')`UPDATE coupons SET is_active = ${b.isActive} WHERE id = ${param(c, 'couponId')} AND seller_id = ${sellerId} AND deleted_at IS NULL RETURNING id`;
+  if (!r) fail('not_found', 'Coupon not found');
+  await audit(c.get('db'), p, b.isActive ? 'coupon.on' : 'coupon.off', 'coupon', r.id as string, { sellerId, cityId });
+  return c.json({ ok: true });
+});
+sellerRoutes.get('/seller/:sellerId/staff', async (c) => {
+  const { sellerId } = await gate(c, MANAGERS, 'sellers.view');
+  return c.json({ staff: await c.get('db')`SELECT ur.user_id, ur.role_code, u.full_name, u.phone FROM user_roles ur JOIN users u ON u.id = ur.user_id
+      WHERE ur.seller_id = ${sellerId} ORDER BY ur.role_code = 'seller_owner' DESC, u.full_name` });
+});
+sellerRoutes.get('/seller/:sellerId/appeals', async (c) => {
+  const { sellerId } = await gate(c, OWNER, 'sellers.view');
+  return c.json({ appeals: await c.get('db')`SELECT id, subject, message, status, response, created_at FROM seller_appeals WHERE seller_id = ${sellerId} ORDER BY created_at DESC LIMIT 50` });
+});
+sellerRoutes.get('/seller/:sellerId/reviews', async (c) => {
+  const { sellerId } = await gate(c, MANAGERS, 'sellers.view');
+  return c.json({ reviews: await c.get('db')`SELECT r.id, r.product_rating, r.seller_rating, r.delivery_rating, r.body, r.seller_response, r.created_at, p.title_en, p.slug, split_part(u.full_name, ' ', 1) AS reviewer
+      FROM reviews r JOIN products p ON p.id = r.product_id JOIN users u ON u.id = r.user_id WHERE r.seller_id = ${sellerId} AND r.status = 'published' ORDER BY r.created_at DESC LIMIT 100` });
+});
+/** The shop's products as a CSV file, in the same columns the import reads. */
+sellerRoutes.get('/seller/:sellerId/products-export', async (c) => {
+  const { p, sellerId } = await gate(c, CATALOG, 'sellers.manage_catalog');
+  const rows = await c.get('db')`SELECT ca.slug AS category_slug, p.title_en, p.title_ur, v.sku, (v.price / 100.0)::float8 AS price, (v.sale_price / 100.0)::float8 AS sale_price, i.on_hand AS stock,
+        p.weight_grams, p.description_en, p.status FROM products p JOIN product_variants v ON v.product_id = p.id JOIN categories ca ON ca.id = p.category_id LEFT JOIN inventory i ON i.variant_id = v.id
+      WHERE p.seller_id = ${sellerId} AND p.deleted_at IS NULL ORDER BY p.title_en, v.sku LIMIT 10000`;
+  await audit(c.get('db'), p, 'product.export', 'seller', sellerId, { sellerId, after: { rows: rows.length } });
+  c.header('Content-Type', 'text/csv; charset=utf-8');
+  return c.body('\ufeff' + csv(rows));
 });

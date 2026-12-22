@@ -5,7 +5,7 @@ import { fail } from '../lib/errors';
 
 export interface Leg { account: string; debit?: number; credit?: number }
 
-type OwnerType = 'platform' | 'seller' | 'rider' | 'courier' | 'customer';
+type OwnerType = 'platform' | 'seller' | 'rider' | 'courier' | 'customer' | 'supplier';
 
 const ACCOUNT_TEMPLATES: Record<string, { name: string; type: string; owner: OwnerType }> = {
   payable: { name: 'Payable to seller', type: 'liability', owner: 'seller' },
@@ -27,16 +27,24 @@ export const acct = {
   refundExpense: 'platform:refund_expense',
   customerRefundsPayable: 'platform:customer_refunds_payable',
   adjustments: 'platform:adjustments',
+  feeRevenue: 'platform:fee_revenue',
+  // the platform-owned store keeps its own books (separate from marketplace commission)
+  supplierPayable: (supplierId: string) => `supplier:${supplierId}:payable`,
+  official: {
+    cash: 'official:cash', sales: 'official:sales', delivery: 'official:delivery_income', discounts: 'official:discounts', refunds: 'official:refunds',
+    cogs: 'official:cogs', expenses: 'official:operating_expenses', stockLoss: 'official:stock_loss', inventory: 'official:inventory',
+    opening: 'official:opening_stock', commission: 'official:marketplace_commission', tax: 'official:tax_payable',
+  },
 };
 
 async function accountId(db: Db, code: string): Promise<string> {
   const [row] = await db`SELECT id FROM financial_accounts WHERE code = ${code}`;
   if (row) return row.id as string;
-  const m = /^(seller|rider|courier):([0-9a-f-]{36}):(\w+)$/.exec(code);
+  const m = /^(seller|rider|courier|supplier):([0-9a-f-]{36}):(\w+)$/.exec(code);
   if (!m || !ACCOUNT_TEMPLATES[m[3]]) fail('internal', `unknown ledger account ${code}`);
   const t = ACCOUNT_TEMPLATES[m![3]];
   const [ins] = await db`INSERT INTO financial_accounts (code, name, type, owner_type, owner_id)
-    VALUES (${code}, ${t.name}, ${t.type}, ${m![1]}, ${m![2]})
+    VALUES (${code}, ${m![1] === 'supplier' ? 'Payable to supplier' : t.name}, ${t.type}, ${m![1]}, ${m![2]})
     ON CONFLICT (code) DO UPDATE SET code = EXCLUDED.code RETURNING id`;
   return ins.id as string;
 }

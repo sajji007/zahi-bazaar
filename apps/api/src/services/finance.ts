@@ -5,6 +5,8 @@ import { acct, balance, post, reverse } from './ledger';
 import { audit, notify } from './core';
 import { addEvent, refreshParentStatus } from './orders';
 import { percentOf } from '../lib/money';
+import { getSetting } from './settings';
+import { isOfficialSeller, payOfficialRefund, returnedToStock } from './official';
 
 export async function sellerBalances(db: Db, sellerId: string) {
   const payable = await balance(db, acct.sellerPayable(sellerId));                 // Zahi owes seller
@@ -31,14 +33,38 @@ export async function commissionStatus(db: Db, sellerId: string) {
 }
 
 /** Restrict NEW orders only. Existing orders keep being fulfilled. Seller is told why and can appeal. */
-export async function setSellerRestriction(db: Db, actor: Principal | null, sellerId: string, restricted: boolean, reason: string) {
-  const [s] = await db`UPDATE sellers SET new_orders_restricted = ${restricted}, restriction_reason = ${restricted ? reason : null}
+export async function setSellerRestriction(db: Db, actor: Principal | null, sellerId: string, restricted: boolean, reason: string, auto = false) {
+  const [s] = await db`UPDATE sellers SET new_orders_restricted = ${restricted}, restriction_reason = ${restricted ? reason : null},
+                        restriction_auto = ${restricted && auto}
                         WHERE id = ${sellerId} RETURNING owner_user_id, city_id`;
   if (!s) fail('not_found', 'Seller not found');
   await audit(db, actor, restricted ? 'seller.restrict_new_orders' : 'seller.lift_restriction', 'seller', sellerId, { after: { reason }, sellerId, cityId: s.city_id as string });
   await notify(db, s.owner_user_id as string, 'seller.restriction', restricted ? 'New orders paused' : 'New orders resumed',
     restricted ? `New orders are paused: ${reason}. Existing orders are not affected. You can pay the due commission or appeal from Seller Center.`
                : 'Your store can receive new orders again.');
+}
+
+/**
+ * Commission limit, in both directions: a shop whose cash-order commission is overdue or above its limit takes no NEW orders until it
+ * is paid; as soon as it is paid the pause ends by itself. A pause set by staff is never lifted here, and a lift by staff counts for a week.
+ */
+export async function applyCommissionLimit(db: Db, sellerId: string): Promise<'paused' | 'resumed' | null> {
+  const [s] = await db`SELECT status, is_platform_owned, new_orders_restricted, restriction_auto FROM sellers WHERE id = ${sellerId}`;
+  if (!s || s.is_platform_owned || s.status !== 'approved') return null;
+  const st = await commissionStatus(db, sellerId);
+  const over = st.overdue || st.overLimit;
+  if (over && !s.new_orders_restricted) {
+    const [lifted] = await db`SELECT 1 FROM audit_logs WHERE action = 'seller.lift_restriction' AND entity_id::text = ${sellerId} AND actor_id IS NOT NULL
+                               AND created_at > now() - interval '7 days' LIMIT 1`;
+    if (lifted) return null;
+    await setSellerRestriction(db, null, sellerId, true, `Commission of Rs. ${st.outstanding / 100} is ${st.overLimit ? 'above your limit' : 'overdue'}`, true);
+    return 'paused';
+  }
+  if (!over && s.new_orders_restricted && s.restriction_auto) {
+    await setSellerRestriction(db, null, sellerId, false, 'Commission paid');
+    return 'resumed';
+  }
+  return null;
 }
 
 export async function submitCommissionPayment(db: Db, actor: Principal, sellerId: string, p: { amount: number; method: string; reference?: string; receiptKey?: string }) {
@@ -59,17 +85,24 @@ export async function verifyCommissionPayment(db: Db, actor: Principal, paymentI
   }
   await db`UPDATE commission_payments SET status = ${accept ? 'verified' : 'rejected'}, verified_by = ${actor.userId}, verified_at = now(),
            ledger_txn_id = ${txn}, note = ${note ?? null} WHERE id = ${paymentId}`;
+  if (accept) await applyCommissionLimit(db, p.seller_id as string);
   await audit(db, actor, accept ? 'commission_payment.verify' : 'commission_payment.reject', 'commission_payment', paymentId, { sellerId: p.seller_id as string });
   return { status: accept ? 'verified' : 'rejected', ledgerTxnId: txn };
 }
 
 /** Settlement: net what Zahi owes the seller against commission the seller owes, then pay out the rest. */
-export async function createSettlement(db: Db, actor: Principal, sellerId: string, frequency: 'daily' | 'weekly' | 'manual' = 'manual') {
+export async function createSettlement(db: Db, actor: Principal | null, sellerId: string, frequency: 'daily' | 'weekly' | 'manual' = 'manual') {
   const b = await sellerBalances(db, sellerId);
   const net = Math.max(0, Math.min(b.payable, b.commissionReceivable));
-  const payout = Math.max(0, b.payable - net);
+  const [open] = await db`SELECT 1 FROM settlements WHERE seller_id = ${sellerId} AND status IN ('draft','approved') LIMIT 1`;
+  if (open) fail('conflict', 'This shop already has a settlement waiting to be paid');
+  // a very small payout waits for the next settlement (Settings Center: financial.payout_min_amount)
+  const min = Number(await getSetting(db, 'financial.payout_min_amount', {}, 0));
+  const due = Math.max(0, b.payable - net);
+  const payout = due < min ? 0 : due;
+  if (net === 0 && payout === 0) fail('validation_failed', due > 0 ? `Rs. ${due / 100} is below the minimum payout of Rs. ${min / 100}` : 'There is nothing to settle for this shop');
   const [s] = await db`INSERT INTO settlements (seller_id, frequency, payable_before, receivable_before, netted_amount, payout_amount, created_by, period_end)
-    VALUES (${sellerId}, ${frequency}, ${b.payable}, ${b.commissionReceivable}, ${net}, ${payout}, ${actor.userId}, now()) RETURNING id`;
+    VALUES (${sellerId}, ${frequency}, ${b.payable}, ${b.commissionReceivable}, ${net}, ${payout}, ${actor?.userId ?? null}, now()) RETURNING id`;
   await audit(db, actor, 'settlement.create', 'settlement', s.id as string, { sellerId, after: { net, payout } });
   return { id: s.id as string, netted: net, payout, ...b };
 }
@@ -184,12 +217,14 @@ export async function resolveReturn(db: Db, actor: Principal, returnId: string, 
   const items = await db`SELECT ri.*, oi.unit_price, oi.qty AS item_qty, oi.discount_amount, oi.commission_amount, oi.variant_id
                            FROM return_items ri JOIN order_items oi ON oi.id = ri.order_item_id WHERE ri.return_id = ${returnId}`;
   let refundAmount = 0, commissionReversed = 0;
+  const official = await isOfficialSeller(db, ret.seller_id as string);
   for (const it of items) {
     const q = it.qty as number, iq = it.item_qty as number;
     const unitNet = Math.floor(((it.unit_price as number) * iq - Number(it.discount_amount)) / iq);
     refundAmount += unitNet * q;
     commissionReversed += Math.floor(Number(it.commission_amount) * q / iq);
     await db`UPDATE order_items SET returned_qty = returned_qty + ${q} WHERE id = ${it.order_item_id as string}`;
+    if (official) await returnedToStock(db, it.order_item_id as string, q, d.restock !== false, returnId, actor.userId);
     if (d.restock !== false) {
       await db`UPDATE inventory SET on_hand = on_hand + ${q}, returned = returned + ${q}, sold = GREATEST(0, sold - ${q}) WHERE variant_id = ${it.variant_id as string}`;
       await db`INSERT INTO inventory_movements (variant_id, kind, qty_delta, reason, ref_type, ref_id, actor_id)
@@ -217,6 +252,9 @@ export async function payRefund(db: Db, actor: Principal, refundId: string) {
   if (r.status !== 'approved') fail('conflict', 'Refund is not awaiting payment');
   const sellerId = r.seller_id as string, R = Number(r.amount), CR = Number(r.commission_reversed);
   const base = { refType: 'refund', refId: refundId, cityId: r.origin_city_id as string, createdBy: actor.userId, authorizedBy: actor.userId };
+  const official = await isOfficialSeller(db, sellerId);
+  if (official) await payOfficialRefund(db, { id: refundId, amount: R, commission: CR, cash: r.method === 'cash' }, base);
+  else {
   // 1. commission reversal: the seller no longer owes / is no longer charged commission on returned value
   const commissionSide = r.cod_collector === 'seller' ? acct.sellerCommissionReceivable(sellerId) : acct.sellerPayable(sellerId);
   await post(db, [{ account: acct.commissionRevenue, debit: CR }, { account: commissionSide, credit: CR }],
@@ -228,6 +266,7 @@ export async function payRefund(db: Db, actor: Principal, refundId: string) {
       { ...base, kind: 'refund_liability', idempotencyKey: `refund:${refundId}:liability` });
     await post(db, [{ account: acct.customerRefundsPayable, debit: R }, { account: acct.cash, credit: R }],
       { ...base, kind: 'refund_paid', idempotencyKey: `refund:${refundId}:paid` });
+  }
   }
   await db`UPDATE refunds SET status = 'paid', approved_by = ${actor.userId} WHERE id = ${refundId}`;
   await db`UPDATE return_requests SET status = 'refunded', updated_at = now() WHERE id = ${r.return_id as string}`;

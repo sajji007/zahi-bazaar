@@ -5,7 +5,7 @@ import { commissionAmount } from '../src/services/commission';
 import { canTransition, deliveryCode } from '../src/services/orders';
 import { assertNoSecrets, diffKeys } from '../src/services/config';
 import { configurePasswordHashing, decryptField, encryptField, hashPassword, verifyPassword, totpAt, verifyTotp, base32Encode, randomBytes, toB64Url } from '../src/lib/crypto';
-import { csv } from '../src/modules/admin-control';
+import { csv } from '../src/lib/csv';
 import { signJwt, verifyJwt } from '../src/lib/jwt';
 
 describe('money (integer paisa only)', () => {

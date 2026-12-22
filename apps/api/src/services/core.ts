@@ -121,7 +121,7 @@ export function citiesFor(p: Principal | null, perm: string): 'all' | string[] {
   return [...new Set(gs.filter((g) => g.cityId).map((g) => g.cityId as string))];
 }
 
-export function requireReauth(p: Principal, withinMinutes = 10) {
+export function requireReauth(p: Principal, withinMinutes = p.reauthMinutes ?? 10) {
   if (!p.reauthAt || Date.now() - p.reauthAt.getTime() > withinMinutes * 60_000)
     throw new AppError('reauth_required', 'Please confirm your password again for this sensitive action');
 }

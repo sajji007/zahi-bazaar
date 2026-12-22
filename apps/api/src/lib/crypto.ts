@@ -134,9 +134,14 @@ export async function totpAt(secretB32: string, timeMs: number, step = 30, digit
   return String(code % 10 ** digits).padStart(digits, '0');
 }
 export async function verifyTotp(secretB32: string, code: string, nowMs = Date.now()): Promise<boolean> {
-  if (!/^\d{6}$/.test(code)) return false;
+  return (await totpStep(secretB32, code, nowMs)) !== null;
+}
+/** The 30-second step a code belongs to (now, one before or one after), or null. Lets a used code be refused the second time. */
+export async function totpStep(secretB32: string, code: string, nowMs = Date.now()): Promise<number | null> {
+  if (!/^\d{6}$/.test(code)) return null;
   for (const drift of [-1, 0, 1]) {
-    if (timingSafeEqual(await totpAt(secretB32, nowMs + drift * 30_000), code)) return true;
+    const t = nowMs + drift * 30_000;
+    if (timingSafeEqual(await totpAt(secretB32, t), code)) return Math.floor(t / 30_000);
   }
-  return false;
+  return null;
 }

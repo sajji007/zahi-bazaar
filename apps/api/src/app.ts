@@ -12,6 +12,8 @@ import { riderRoutes } from './modules/rider';
 import { adminControlRoutes } from './modules/admin-control';
 import { adminOpsRoutes } from './modules/admin-ops';
 import { backupRoutes } from './modules/backup';
+import { officialRoutes } from './modules/official';
+import { deskRoutes } from './modules/desk';
 
 export function createApp(deps: { env: Env; sql: () => Sql }) {
   configurePasswordHashing(deps.env.APP_ENV, deps.env.PASSWORD_HASH_ITERATIONS);
@@ -27,6 +29,8 @@ export function createApp(deps: { env: Env; sql: () => Sql }) {
   app.route('/v1', sellerRoutes);
   app.route('/v1', mediaRoutes);
   app.route('/v1/rider', riderRoutes);
+  app.route('/v1/admin/official', officialRoutes);
+  app.route('/v1/admin', deskRoutes);
   app.route('/v1/admin', adminControlRoutes);
   app.route('/v1/admin', adminOpsRoutes);
   app.route('/v1/admin', backupRoutes);
