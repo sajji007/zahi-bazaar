@@ -16,6 +16,9 @@ class Flags with WidgetsBindingObserver {
   /// True unless the switch is off. Unknown switches count as on, so nothing disappears by accident.
   bool on(String key) => values.value[key] != false;
 
+  /// True only when the server has said so (for things that must not be offered by accident).
+  bool surelyOn(String key) => values.value[key] == true;
+
   Future<void> start() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -28,7 +31,7 @@ class Flags with WidgetsBindingObserver {
   }
 
   Future<void> refresh() async {
-    if (Demo.instance.on.value) { values.value = {}; return; }
+    if (Demo.instance.on.value) { values.value = {'guest_checkout': true}; return; }
     try {
       final r = await Api.instance.call('GET', '/flags');
       final m = ((r as Map)['flags'] as Map).map((k, v) => MapEntry('$k', v == true));

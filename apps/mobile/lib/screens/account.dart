@@ -1,88 +1,146 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../demo.dart';
+import '../flags.dart';
+import '../main.dart';
+import '../root.dart';
+import '../widgets.dart';
+import 'auth.dart';
 import 'orders.dart';
 import 'shop_server.dart';
 
-class AccountScreen extends StatefulWidget {
+class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
-  @override
-  State<AccountScreen> createState() => _AccountScreenState();
-}
 
-class _AccountScreenState extends State<AccountScreen> {
-  final id = TextEditingController(), pw = TextEditingController(), fullName = TextEditingController();
-  bool? authed;
-  bool registering = false;
-  String? error;
-
-  @override
-  void initState() {
-    super.initState();
-    Api.instance.loggedIn.then((v) => setState(() => authed = v));
-  }
-
-  Future<void> submit() async {
-    setState(() => error = null);
+  Future<Map<String, dynamic>> _load() async {
+    final api = Api.instance;
+    String? help;
     try {
-      final r = registering
-          ? await Api.instance.call('POST', '/auth/register', body: {'fullName': fullName.text, 'phone': id.text, 'password': pw.text})
-          : await Api.instance.call('POST', '/auth/login', body: {'identifier': id.text, 'password': pw.text});
-      if (r['mfaRequired'] == true) { setState(() => error = 'Staff accounts use the web admin panel.'); return; }
-      await Api.instance.saveSession(r as Map<String, dynamic>);
-      setState(() => authed = true);
-    } catch (e) { setState(() => error = friendlyError(e, ur: isUrdu(context))); }
+      final u = ((await api.call('GET', '/config'))['settings'] as Map?)?['support_whatsapp'];
+      if (u is String && u.startsWith('https://')) help = u;
+    } catch (_) {}
+    if (!await api.loggedIn) return {'help': help};
+    try {
+      final me = await api.call('GET', '/auth/me');
+      return {'help': help, 'user': me['user'], 'roles': [for (final r in (me['roles'] as List?) ?? []) r['role']], 'addresses': (await api.call('GET', '/me/addresses'))['addresses']};
+    } on ApiException catch (e) {
+      if (e.code == 'unauthenticated') return {'help': help};
+      rethrow;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (authed == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (authed!) {
-      return Scaffold(appBar: AppBar(title: const Text('My account')), body: ListView(children: [
-        ListTile(leading: const Icon(Icons.receipt_long), title: const Text('My orders'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OrdersScreen()))),
-        ListTile(leading: const Icon(Icons.logout), title: const Text('Log out'), onTap: () async { await Api.instance.logout(); setState(() => authed = false); }),
-        _shopServerTile(),
-        if (Demo.instance.on.value) _exitDemo(),
-      ]));
-    }
-    return Scaffold(appBar: AppBar(title: Text(registering ? 'Create account' : 'Log in')), body: ListView(padding: const EdgeInsets.all(16), children: [
-      if (registering) TextField(controller: fullName, decoration: const InputDecoration(labelText: 'Full name')),
-      TextField(controller: id, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number')),
-      TextField(controller: pw, obscureText: true, decoration: const InputDecoration(labelText: 'Password (8+ characters)')),
-      const SizedBox(height: 12),
-      FilledButton(onPressed: submit, child: Text(registering ? 'Create account' : 'Log in')),
-      TextButton(onPressed: () => setState(() => registering = !registering), child: Text(registering ? 'I already have an account' : 'Create a new account')),
-      if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
-      if (Demo.instance.on.value) ...[
-        const SizedBox(height: 16),
-        Card(color: const Color(0xFFFFF4EA), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Demo accounts (any password)', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          for (final (phone, name) in const [('03000000001', 'Demo Customer Ahmed'), ('03000000002', 'Demo Customer Sana')])
-            OutlinedButton(onPressed: () { id.text = phone; pw.text = 'demo-password'; registering = false; submit(); }, child: Text('Log in as $name')),
-        ]))),
-        _exitDemo(),
-      ],
-      const SizedBox(height: 16),
-      _shopServerTile(),
-    ]));
-  }
-
-  Widget _shopServerTile() => ListTile(
-        leading: const Icon(Icons.wifi_rounded),
-        title: const Text('Shop server (WiFi)'),
-        subtitle: Text(Api.instance.shopServer.value == null ? 'Connect to Zahi Bazaar running on your computer' : 'Connected: ${Api.instance.shopServer.value}'),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShopServerScreen())),
-      );
-
-  Widget _exitDemo() => ListTile(
-        leading: const Icon(Icons.cloud_outlined),
-        title: const Text('Leave demo (use the real server)'),
-        subtitle: const Text('Demo orders made on this phone are removed.'),
-        onTap: () async {
-          await Api.instance.setDemo(false);
-          if (!mounted) return;
-          Navigator.of(context).popUntil((r) => r.isFirst);
+    final ur = isUrdu(context);
+    final on = Flags.instance.on;
+    Widget row(IconData i, String t, VoidCallback f, {Color? color, String? end}) => ListTile(
+          leading: Icon(i, color: color ?? zbBlue), title: Text(t, style: TextStyle(color: color)), trailing: end == null ? const Icon(Icons.chevron_right) : Text(end, style: const TextStyle(color: zbSoft, fontSize: 14)), onTap: f);
+    void web(String path) => openLink(context, '$buildApiUrl$path');
+    return Scaffold(
+      appBar: AppBar(title: Text(ur ? 'اکاؤنٹ' : 'Account')),
+      body: Loader(
+        load: _load,
+        builder: (context, d, reload) {
+          final user = d['user'] as Map?;
+          final addresses = (d['addresses'] as List?) ?? [];
+          final seller = ((d['roles'] as List?) ?? []).any((r) => '$r'.startsWith('seller_'));
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            if (user != null)
+              Panel(child: Row(children: [ShopLogo('${user['full_name']}'), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${user['full_name']}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                Directionality(textDirection: TextDirection.ltr, child: Text('${user['phone'] ?? user['email'] ?? ''}', style: const TextStyle(color: zbSoft)))]))]))
+            else
+              Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(ur ? 'آرڈر کرنے اور ٹریک کرنے کے لیے اکاؤنٹ بنائیں۔' : 'Create an account to order and follow your orders.', style: const TextStyle(fontSize: 16)),
+                const SizedBox(height: 14),
+                FilledButton(onPressed: () => go(context, const AuthScreen(register: true)), child: Text(ur ? 'اکاؤنٹ بنائیں' : 'Create account')),
+                const SizedBox(height: 8),
+                OutlinedButton(onPressed: () => go(context, const AuthScreen()), child: Text(ur ? 'لاگ ان' : 'Log in')),
+              ])),
+            Panel(padding: EdgeInsets.zero, child: Column(children: [
+              row(Icons.inventory_2_outlined, ur ? 'میرے آرڈر' : 'My orders', () => RootScreen.tab.value = RootScreen.orders),
+              if (user == null) row(Icons.search, ur ? 'آرڈر ٹریک کریں' : 'Track an order', () => go(context, const TrackScreen())),
+              if (on('show_sell_link')) row(Icons.storefront_outlined, seller ? (ur ? 'میری دکان' : 'My shop') : (ur ? 'اپنی دکان کھولیں' : 'Open your shop'), () => web('/seller')),
+              if (d['help'] != null) row(Icons.chat_outlined, ur ? 'واٹس ایپ پر مدد' : 'Help on WhatsApp', () => openLink(context, d['help'] as String)),
+              row(Icons.language, ur ? 'زبان' : 'Language', () => setAppLanguage(ur ? 'en' : 'ur'), end: ur ? 'اردو' : 'English'),
+            ])),
+            if (addresses.isNotEmpty) Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(ur ? 'میرے پتے' : 'My addresses', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              for (final a in addresses) Row(children: [
+                Expanded(child: Padding(padding: const EdgeInsets.only(top: 10), child: Text('${a['recipient_name']}\n${[a['line1'], a['area_name'], a['city_name']].where((x) => x != null).join(', ')}'))),
+                if (!Demo.instance.on.value) IconButton(tooltip: ur ? 'ہٹائیں' : 'Remove', icon: const Icon(Icons.delete_outline, color: zbRed), onPressed: () async {
+                  final m = ScaffoldMessenger.of(context);
+                  try {
+                    await Api.instance.call('DELETE', '/me/addresses/${a['id']}');
+                    await reload();
+                  } catch (e) {
+                    m.showSnackBar(SnackBar(content: Text(friendlyError(e, ur: ur))));
+                  }
+                }),
+              ]),
+            ])),
+            if (on('show_policy_links')) Panel(padding: EdgeInsets.zero, child: Column(children: [
+              row(Icons.description_outlined, ur ? 'شرائط' : 'Terms', () => web('/legal/terms')),
+              row(Icons.lock_outline, ur ? 'رازداری' : 'Privacy', () => web('/legal/privacy')),
+              row(Icons.assignment_return_outlined, ur ? 'واپسی کی پالیسی' : 'Returns', () => web('/legal/returns')),
+            ])),
+            if (user != null) Panel(padding: EdgeInsets.zero, child: Column(children: [
+              row(Icons.logout, ur ? 'لاگ آؤٹ' : 'Log out', Api.instance.logout),
+              row(Icons.delete_forever_outlined, ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account', () => go(context, const DeleteAccountScreen()), color: zbRed),
+            ])),
+            if (devTools) Panel(padding: EdgeInsets.zero, child: Column(children: [
+              row(Icons.wifi, 'Shop server (WiFi)', () => go(context, const ShopServerScreen()), end: Api.instance.shopServer.value == null ? 'Test' : 'On'),
+              if (Demo.instance.on.value) row(Icons.cloud_outlined, 'Leave demo (use the real server)', () => Api.instance.setDemo(false)),
+            ])),
+            const Text('Zahi Bazaar · A Product of Zahi Tech', textAlign: TextAlign.center, style: TextStyle(color: zbSoft, fontSize: 13)),
+          ]);
         },
-      );
+      ),
+    );
+  }
+}
+
+/// Asks for the account to be deleted (Google Play requires this inside the app).
+class DeleteAccountScreen extends StatefulWidget {
+  const DeleteAccountScreen({super.key});
+  @override
+  State<DeleteAccountScreen> createState() => _DeleteAccountScreenState();
+}
+
+class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
+  bool sure = false, busy = false, done = false;
+  String? error;
+  @override
+  Widget build(BuildContext context) {
+    final ur = isUrdu(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account')),
+      body: done ? EmptyBox(ur ? 'درخواست مل گئی۔ آپ کا اکاؤنٹ بند ہے، ذاتی معلومات ہماری ٹیم ہٹا دے گی۔' : 'Request received. Your account is closed and our team will remove your personal details.', icon: Icons.check_circle_outline)
+          : ListView(padding: const EdgeInsets.all(16), children: [
+              Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(ur ? 'یہ ہٹا دیا جائے گا: آپ کا نام، موبائل نمبر، ای میل، پاس ورڈ، محفوظ پتے، پسندیدہ چیزیں اور پیغامات۔' : 'Removed: your name, mobile number, email, password, saved addresses, wishlist and notifications.'),
+                const SizedBox(height: 10),
+                Text(ur ? 'یہ رکھا جائے گا: پرانے آرڈر اور ادائیگی کا ریکارڈ، اس پر لکھے پتے سمیت، کیونکہ دکانوں کے حساب کے لیے ضروری ہے۔' : 'Kept: records of past orders and payments, including the delivery address written on them, because shops need them for their accounts.'),
+                const SizedBox(height: 10),
+                Text(ur ? 'کھلے آرڈر پہلے مکمل یا منسوخ ہونے چاہئیں۔' : 'Open orders must be finished or cancelled first.'),
+              ])),
+              CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: sure, onChanged: (v) => setState(() => sure = v == true), title: Text(ur ? 'میں سمجھ گیا، یہ واپس نہیں ہو سکتا' : 'I understand this cannot be undone')),
+              if (error != null) Note(error!, bad: true),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: zbRed, foregroundColor: Colors.white),
+                onPressed: !sure || busy ? null : () async {
+                  setState(() { busy = true; error = null; });
+                  try {
+                    await Api.instance.call('POST', '/auth/deletion-request', body: {});
+                    if (mounted) setState(() => done = true);
+                    await Api.instance.forget();
+                  } catch (e) {
+                    if (mounted) setState(() { error = friendlyError(e, ur: ur); busy = false; });
+                  }
+                },
+                child: Text(ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account'),
+              ),
+            ]),
+    );
+  }
 }

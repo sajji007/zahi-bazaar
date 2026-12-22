@@ -1,22 +1,43 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'api.dart';
 import 'cart.dart';
 import 'demo.dart';
 import 'flags.dart';
-import 'screens/home.dart';
+import 'place.dart';
+import 'root.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
 
 const zbBlue = Color(0xFF1649A5);
 const zbNavy = Color(0xFF10254C);
 const zbOrange = Color(0xFFE87918);
 const zbGrey = Color(0xFFF3F5F8);
 
+/// Tools for trying the app out (offline demo, shop server on the WiFi). Never part of the Play Store app.
+const devTools = !kReleaseMode;
+
 final localeNotifier = ValueNotifier<Locale>(const Locale('en'));
+
+/// Changes the language and remembers it for the next time the app is opened.
+Future<void> setAppLanguage(String code) async {
+  localeNotifier.value = Locale(code);
+  await (await SharedPreferences.getInstance()).setString('language', code);
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Api.instance.load();
+  final prefs = await SharedPreferences.getInstance();
+  // first start: Urdu when the phone itself is in Urdu
+  localeNotifier.value = Locale(prefs.getString('language') ?? (PlatformDispatcher.instance.locale.languageCode == 'ur' ? 'ur' : 'en'));
+  await Place.instance.load();
   await Demo.instance.load();
+  if (!devTools) {
+    if (Demo.instance.on.value) await Demo.instance.setOn(false);
+    if (Api.instance.shopServer.value != null) await Api.instance.setShopServer(null);
+  }
   await Cart.instance.load();
   await Flags.instance.start();
   runApp(const ZahiBazaarApp());
@@ -35,13 +56,22 @@ class ZahiBazaarApp extends StatelessWidget {
         supportedLocales: const [Locale('en'), Locale('ur')],
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
         theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: zbBlue, primary: zbBlue, secondary: zbOrange, surface: Colors.white),
+          colorScheme: ColorScheme.fromSeed(seedColor: zbBlue, primary: zbBlue, secondary: zbOrange, surface: Colors.white, onSurface: zbNavy, error: const Color(0xFFB42318)),
           scaffoldBackgroundColor: zbGrey,
-          appBarTheme: const AppBarTheme(backgroundColor: zbNavy, foregroundColor: Colors.white),
-          filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: zbOrange)),
+          appBarTheme: const AppBarTheme(backgroundColor: zbNavy, foregroundColor: Colors.white, elevation: 0, scrolledUnderElevation: 0,
+              systemOverlayStyle: SystemUiOverlayStyle.light, titleTextStyle: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700)),
+          filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: zbOrange, foregroundColor: zbNavy, minimumSize: const Size(64, 48),
+              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))),
+          outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: zbBlue, minimumSize: const Size(64, 46), side: const BorderSide(color: Color(0xFFC3CDDD)),
+              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))),
+          inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFC3CDDD))),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
+          navigationBarTheme: NavigationBarThemeData(backgroundColor: Colors.white, indicatorColor: const Color(0xFFFCE7D2), height: 66,
+              labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: st.contains(WidgetState.selected) ? zbNavy : const Color(0xFF5A6882)))),
           useMaterial3: true,
         ),
-        home: const HomeScreen(),
+        home: const RootScreen(),
         builder: (context, child) => ValueListenableBuilder<bool>(
           valueListenable: Demo.instance.on,
           builder: (context, demo, _) => demo ? DemoFrame(child: child!) : ValueListenableBuilder<String?>(
@@ -84,32 +114,33 @@ class DemoFrame extends StatelessWidget {
   }
 }
 
-/// EN | اردو switch for the top bar (the new design): the chosen language is orange.
+/// EN | اردو switch for the top bar (the new design): the chosen language is white.
 class LangPill extends StatelessWidget {
   const LangPill({super.key});
   @override
   Widget build(BuildContext context) {
     final ur = Localizations.localeOf(context).languageCode == 'ur';
     Widget seg(String label, bool on, String code) => GestureDetector(
-          onTap: () => localeNotifier.value = Locale(code),
+          onTap: () => setAppLanguage(code),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: on ? zbOrange : Colors.transparent, borderRadius: BorderRadius.circular(16)),
-            child: Text(label, style: TextStyle(color: on ? Colors.white : zbNavy, fontWeight: FontWeight.w700, fontSize: 12)),
+            decoration: BoxDecoration(color: on ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+            child: Text(label, style: TextStyle(color: on ? zbNavy : Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
           ),
         );
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(20)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [seg('EN', !ur, 'en'), seg('اردو', ur, 'ur')]),
     );
   }
 }
 
-/// Category icons (round), the same as on the website.
-const catIcon = <String, String>{
-  'grocery': '🛒', 'drinking-water': '💧', 'food': '🍲', 'mobiles': '📱', 'electronics': '💡', 'fashion': '👕', 'home-kitchen': '🍳',
-  'health-beauty': '🧴', 'baby-kids': '🧸', 'books-stationery': '📚', 'clothes': '👗', 'shoes': '👟', 'jewelry': '💍', 'bakery': '🍞',
-  'vegetables': '🥬', 'fruits': '🍎', 'pharmacy': '💊',
+/// Category icons, by the category's address name.
+const catIcon = <String, IconData>{
+  'grocery': Icons.local_grocery_store_outlined, 'drinking-water': Icons.water_drop_outlined, 'food': Icons.ramen_dining_outlined, 'mobiles': Icons.smartphone,
+  'electronics': Icons.lightbulb_outline, 'fashion': Icons.checkroom, 'home-kitchen': Icons.kitchen_outlined, 'health-beauty': Icons.spa_outlined,
+  'baby-kids': Icons.toys_outlined, 'books-stationery': Icons.menu_book_outlined, 'clothes': Icons.checkroom, 'shoes': Icons.directions_walk,
+  'jewelry': Icons.diamond_outlined, 'bakery': Icons.bakery_dining_outlined, 'vegetables': Icons.eco_outlined, 'fruits': Icons.apple, 'pharmacy': Icons.local_pharmacy_outlined,
 };

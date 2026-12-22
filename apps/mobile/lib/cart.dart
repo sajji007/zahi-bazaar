@@ -3,16 +3,19 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class CartLine {
-  CartLine({required this.variantId, required this.qty, required this.method, required this.title, required this.unitPrice, required this.storeName});
+  CartLine({required this.variantId, required this.qty, required this.method, required this.title, required this.unitPrice, required this.storeName, this.slug, this.image, this.titleUr, this.storeSlug, this.option});
   final String variantId;
   int qty;
   String method;
   final String title;
   final int unitPrice;
   final String storeName;
-  Map<String, dynamic> toJson() => {'variantId': variantId, 'qty': qty, 'method': method, 'title': title, 'unitPrice': unitPrice, 'storeName': storeName};
+  final String? slug, image, titleUr, storeSlug, option;
+  Map<String, dynamic> toJson() => {'variantId': variantId, 'qty': qty, 'method': method, 'title': title, 'unitPrice': unitPrice, 'storeName': storeName,
+    'slug': slug, 'image': image, 'titleUr': titleUr, 'storeSlug': storeSlug, 'option': option};
   factory CartLine.fromJson(Map<String, dynamic> j) => CartLine(variantId: j['variantId'], qty: j['qty'], method: j['method'],
-      title: j['title'], unitPrice: (j['unitPrice'] as num).toInt(), storeName: j['storeName']);
+      title: j['title'], unitPrice: (j['unitPrice'] as num).toInt(), storeName: j['storeName'],
+      slug: j['slug'], image: j['image'], titleUr: j['titleUr'], storeSlug: j['storeSlug'], option: j['option']);
 }
 
 /// Local cart (works for guests). Prices and stock are always re-checked by the server quote before ordering.
@@ -20,6 +23,7 @@ class Cart extends ChangeNotifier {
   Cart._();
   static final Cart instance = Cart._();
   final List<CartLine> lines = [];
+  int get count => lines.fold(0, (n, l) => n + l.qty);
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();

@@ -62,6 +62,7 @@ class Demo {
   Future<dynamic> handle(String method, String path, Object? body) async {
     final d = await _d();
     final uri = Uri.parse(path);
+    path = uri.path;
     final seg = uri.pathSegments;
     final b = (body as Map?)?.cast<String, dynamic>() ?? {};
     await Future<void>.delayed(const Duration(milliseconds: 150)); // feels like a real app, still instant
@@ -78,9 +79,25 @@ class Demo {
       final home = d['home'] as Map<String, dynamic>;
       if (Api.instance.city != null && Api.instance.city != (home['city'] as Map)['slug']) return {'items': [], 'page': 1, 'hasMore': false};
       final q = (uri.queryParameters['q'] ?? '').trim().toLowerCase();
-      final all = (d['search'] as Map)['items'] as List;
+      final cat = uri.queryParameters['category'];
+      final all = ((d['search'] as Map)['items'] as List).where((p) =>
+          (cat == null || ((d['products'] as Map)[p['slug']]?['product'] as Map?)?['category_slug'] == cat) &&
+          (uri.queryParameters['onSale'] != '1' || (p['price'] as num) < (p['list_price'] as num))).toList();
       final items = q.isEmpty ? all : all.where((p) => '${p['title_en']} ${p['title_ur']} ${p['store_name']}'.toLowerCase().contains(q)).toList();
       return {'items': items, 'page': 1, 'hasMore': false};
+    }
+    if (method == 'GET' && path == '/categories') return {'categories': d['categories']};
+    if (method == 'GET' && seg.length == 3 && seg.first == 'cities') return {'areas': d['areas']};
+    if (method == 'GET' && path == '/config') return {'settings': <String, dynamic>{}};
+    if (method == 'GET' && seg.length == 2 && seg.first == 'stores') {
+      final home = d['home'] as Map<String, dynamic>;
+      final items = ((d['search'] as Map)['items'] as List).where((p) => p['store_slug'] == seg[1]).toList();
+      final st = (home['localStores'] as List).where((s) => s['slug'] == seg[1]).firstOrNull ?? (seg[1] == 'official' ? home['officialStore'] : null);
+      if (st == null) throw _err(404, 'not_found', 'Shop not found');
+      return {'store': {...(st as Map), 'city_name': (home['city'] as Map)['name_en']}, 'products': items};
+    }
+    if (method == 'POST' && seg.first == 'delivery-options') {
+      return {'options': {for (final v in b['variantIds'] as List) '$v': (_byVariant[v]?['options'] as List?) ?? []}};
     }
     if (method == 'GET' && seg.length == 2 && seg.first == 'products') {
       final p = (d['products'] as Map)[seg[1]];
@@ -117,13 +134,27 @@ class Demo {
     final user = _user;
     final cust = user == null ? null : (d['customers'] as Map)[user] as Map?;
     final mine = ((((_state['orders'] as Map?) ?? {})[user]) as List?) ?? [];
+    if (method == 'GET' && path == '/auth/me') {
+      if (user == null) throw _err(401, 'unauthenticated', 'Please log in');
+      return {'user': {'full_name': (cust?['user'] as Map?)?['full_name'] ?? (_state['registered'] as Map?)?[user]?['full_name'] ?? 'Demo', 'phone': user}, 'roles': []};
+    }
+    if (method == 'POST' && path == '/orders/track') {
+      final g = ((_state['guest'] as List?) ?? []).where((o) => (o['summary'] as Map)['order_number'] == b['orderNumber']).firstOrNull;
+      if (g == null) throw _err(404, 'not_found', 'No order was found with this order number and mobile number');
+      return g['detail'];
+    }
     if (method == 'GET' && path == '/me/addresses') {
       if (user == null) throw _err(401, 'unauthenticated', 'Please log in');
       return {'addresses': cust?['addresses'] ?? []};
     }
     if (method == 'GET' && path == '/orders') {
       if (user == null) throw _err(401, 'unauthenticated', 'Please log in');
-      return {'orders': [...mine.map((o) => o['summary']), ...?(cust?['orders'] as List?)]};
+            Map<String, dynamic> row(Map o, Map? det) => {...o.cast<String, dynamic>(),
+            'item_titles': [for (final i in (det?['items'] as List?) ?? []) i['title_snapshot'] ?? i['title']],
+            'stores': ((det?['sellerOrders'] as List?) ?? []).map((s) => s['store_name']).toSet().join(', '),
+            'shipment_statuses': [for (final s in (det?['sellerOrders'] as List?) ?? []) s['status']]};
+      return {'orders': [for (final o in mine) row(o['summary'] as Map, o['detail'] as Map),
+        for (final o in (cust?['orders'] as List?) ?? []) row(o as Map, (cust?['orderDetails'] as Map?)?[o['id']] as Map?)]};
     }
     if (method == 'GET' && seg.length == 2 && seg.first == 'orders') {
       if (user == null) throw _err(401, 'unauthenticated', 'Please log in');
@@ -165,7 +196,7 @@ class Demo {
       g['itemsTotal'] = (g['itemsTotal'] as int) + unit * qty;
       (g['lines'] as List).add({'title': prod['title_en'], 'qty': qty, 'unit': unit, 'variantId': v['id']});
     }
-    var grand = 0;
+    var grand = 0, goods = 0, delivery = 0;
     final shipments = <Map<String, dynamic>>[];
     for (final g in groups.values) {
       final opt = ((g['options'] as List?) ?? []).firstWhere((o) => o['method'] == g['method'], orElse: () => null);
@@ -173,9 +204,11 @@ class Demo {
       final free = opt['freeAbove'] != null && (g['itemsTotal'] as int) >= (opt['freeAbove'] as num);
       final ship = free ? 0 : (opt['charge'] as num).toInt();
       grand += (g['itemsTotal'] as int) + ship;
+      goods += g['itemsTotal'] as int;
+      delivery += ship;
       shipments.add({...g, 'shipping': ship});
     }
-    return {'shipments': shipments, 'grandTotal': grand};
+    return {'shipments': shipments, 'itemsTotal': goods, 'shippingTotal': delivery, 'discountTotal': 0, 'taxTotal': 0, 'grandTotal': grand};
   }
 
   Future<Map<String, dynamic>> _place(Map<String, dynamic> b, Map<String, dynamic> q, Map<String, dynamic> d) async {
@@ -190,19 +223,23 @@ class Demo {
       final total = (s['itemsTotal'] as int) + (s['shipping'] as int);
       sellerOrders.add({'id': '$id-$i', 'sub_number': '$number-$i', 'status': 'pending', 'delivery_method': s['method'],
         'items_total': s['itemsTotal'], 'shipping_charge': s['shipping'], 'cod_amount': total, 'store_name': s['storeName'],
-        'confirmationCode': s['method'] == 'pickup' ? null : '${1000 + r.nextInt(9000)}'});
+        'confirmationCode': '${1000 + r.nextInt(9000)}'});
     }
     final summary = {'id': id, 'order_number': number, 'status': 'pending', 'grand_total': q['grandTotal'],
       'payment_method': b['paymentMethod'] ?? 'cod', 'placed_at': now.toUtc().toIso8601String(), 'shipments': sellerOrders.length};
     final detail = {'order': {...summary, 'items_total': (q['shipments'] as List).fold<int>(0, (a, s) => a + (s['itemsTotal'] as int))},
-      'sellerOrders': sellerOrders, 'items': [for (final s in q['shipments'] as List) ...(s['lines'] as List)]};
+      'sellerOrders': sellerOrders, 'events': [],
+      'items': [for (final (k, s) in (q['shipments'] as List).indexed) for (final l in s['lines'] as List)
+        {'id': '$id-${l['variantId']}', 'seller_order_id': '$id-${k + 1}', 'title_snapshot': l['title'], 'qty': l['qty'], 'line_total': (l['unit'] as int) * (l['qty'] as int)}]};
     final user = _user;
     if (user != null) {
       final orders = ((_state['orders'] as Map?) ?? {}).cast<String, dynamic>();
       orders[user] = [{'summary': summary, 'detail': detail}, ...((orders[user] as List?) ?? [])];
       _state['orders'] = orders;
-      await _save();
+    } else {
+      _state['guest'] = [{'summary': summary, 'detail': detail}, ...((_state['guest'] as List?) ?? [])];
     }
+    await _save();
     return {'orderId': id, 'orderNumber': number};
   }
 

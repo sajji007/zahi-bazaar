@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'cart.dart';
 import 'demo.dart';
+import 'flags.dart';
+import 'place.dart';
 
 /// Online server, chosen at build time: flutter build apk --dart-define=API_URL=https://bazaar-api.zahi.pk
 const buildApiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://bazaar.zahi.pk');
@@ -51,6 +53,9 @@ class Api {
   String? city; // slug
   String? cityId;
   /// Address of the shop server on the WiFi (Windows app → Shop server), or null for the online server.
+  /// Goes up whenever the city changes, and whenever somebody logs in or out: screens that show either listen to these.
+  final ValueNotifier<int> cityChanged = ValueNotifier<int>(0);
+  final ValueNotifier<int> sessionChanged = ValueNotifier<int>(0);
   final ValueNotifier<String?> shopServer = ValueNotifier<String?>(null);
 
   Future<void> load() async {
@@ -95,6 +100,9 @@ class Api {
     await p.setString('cityId', id);
     city = slug;
     cityId = id;
+    cityChanged.value++;
+    Place.instance.refresh();
+    Flags.instance.refresh();
   }
 
   Future<bool> get loggedIn async => _access != null || (await _secure.read(key: 'refresh')) != null;
@@ -104,10 +112,21 @@ class Api {
     if (t['refreshToken'] != null) await _secure.write(key: 'refresh', value: t['refreshToken'] as String);
   }
 
+  /// Saves the session and tells every screen that somebody has logged in.
+  Future<void> login(Map<String, dynamic> t) async {
+    await saveSession(t);
+    sessionChanged.value++;
+  }
+
   Future<void> logout() async {
     try { await call('POST', '/auth/logout'); } catch (_) {}
+    await forget();
+  }
+
+  Future<void> forget() async {
     _access = null;
     await _secure.delete(key: 'refresh');
+    sessionChanged.value++;
   }
 
   /// Switch between the offline demo and the real server. Login and cart are cleared, because demo ids mean nothing to the server.
@@ -117,14 +136,25 @@ class Api {
     await Cart.instance.clear();
     await Demo.instance.reset();
     await Demo.instance.setOn(value);
+    sessionChanged.value++;
   }
 
-  Future<bool> _refresh() async {
+  Future<bool>? _refreshing;
+  /// Several screens can ask at once; the refresh token works only once, so they share one refresh.
+  Future<bool> _refresh() => _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+
+  Future<bool> _doRefresh() async {
     if (Demo.instance.on.value) return false;
     final rt = await _secure.read(key: 'refresh');
     if (rt == null) return false;
-    final r = await http.post(Uri.parse('$apiUrl/v1/auth/refresh'),
-        headers: {'content-type': 'application/json'}, body: jsonEncode({'refreshToken': rt}));
+    final http.Response r;
+    try {
+      r = await http.post(Uri.parse('$apiUrl/v1/auth/refresh'),
+          headers: {'content-type': 'application/json'}, body: jsonEncode({'refreshToken': rt})).timeout(const Duration(seconds: 30));
+    } catch (_) {
+      throw ApiException(0, 'offline', 'Could not reach the Zahi Bazaar server');
+    }
+    if (r.statusCode >= 500) throw ApiException(0, 'offline', 'Could not reach the Zahi Bazaar server'); // a server hiccup never logs anybody out
     if (r.statusCode != 200) { await _secure.delete(key: 'refresh'); _access = null; return false; }
     await saveSession(jsonDecode(r.body) as Map<String, dynamic>);
     return true;
