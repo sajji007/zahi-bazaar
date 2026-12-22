@@ -17,6 +17,7 @@ const step = async (name, fn) => {
 const browser = await chromium.launch();
 // A phone standing at a shop in Khairpur Tamewali (made-up point) for the shop-location buttons.
 const ctx = await browser.newContext({ geolocation: { latitude: 29.581234, longitude: 72.237654 }, permissions: ['geolocation'] });
+await ctx.addInitScript(() => { if (!localStorage.getItem('zb_locale')) localStorage.setItem('zb_locale', 'en'); });   // a new visitor sees Urdu; this check reads the English words
 const page = await ctx.newPage();
 const failed = [];
 page.on('requestfailed', (r) => failed.push(`${r.method()} ${r.url()} ${r.failure()?.errorText}`));
