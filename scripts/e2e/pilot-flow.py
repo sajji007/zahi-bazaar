@@ -43,8 +43,11 @@ with sync_playwright() as p:
     pg = person(); buy(pg); snap(pg, 'f1-product-to-cart')
     pg.goto(W + '/register?next=/cart', wait_until='networkidle')
     phone = f'0355{random.randint(1000000, 9999999)}'
-    pg.locator('main input').nth(0).fill('Test Customer'); pg.locator('main input[inputmode=tel]').fill(phone); pg.locator('main input[type=password]').fill('Naya#Gahak2026')
-    pg.locator('main button').last.click(); pg.wait_for_url('**/cart')
+    pg.locator('main input').nth(0).fill('Test Customer'); pg.locator('main input[type=email]').fill(f'{phone}@example.com'); pg.locator('main input[inputmode=tel]').fill(phone); pg.locator('main input[type=password]').fill('Naya#Gahak2026')
+    pg.locator('main button').last.click()
+    # with codes by email switched on, the email is confirmed first; "Later" is allowed
+    pg.get_by_role('button', name='Later').or_(pg.get_by_label('House and street')).first.wait_for()
+    if pg.get_by_role('button', name='Later').count(): pg.get_by_role('button', name='Later').click()
     pg.get_by_label('House and street').fill('House 5, Gali 2'); go = pg.get_by_role('button', name=re.compile(r'Place order · Rs')); go.wait_for(); snap(pg, 'f2-cart')
     assert '260' in go.inner_text(), go.inner_text()   # Rs 160 sugar + Rs 100 delivery
     go.click(); pg.wait_for_url('**/orders/**'); code = pg.locator('.codebox strong').inner_text(); snap(pg, 'f3-order')
