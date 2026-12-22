@@ -10,6 +10,7 @@ export const DB_DIR = process.env.ZB_DB_DIR ?? join(new URL('.', import.meta.url
 async function applyDir(sql: Sql, dir: string, table: string): Promise<string[]> {
   await sql.unsafe(`CREATE TABLE IF NOT EXISTS ${table} (
     version text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`);
+  await sql.unsafe(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY`);   // closed to Supabase's public REST roles like every other table
   const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
   const applied: string[] = [];
   for (const f of files) {

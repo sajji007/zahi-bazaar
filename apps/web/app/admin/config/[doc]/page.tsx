@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Json, Msg, useAction, useApi } from '@/components/ui';
 import { askReason } from '@/components/admin';
+import { ConfigForm, hasForm } from '@/components/ConfigForm';
 
+const DOC_NAME: Record<string, string> = { homepage: 'Pehla page (homepage)', 'website.announcement': 'Upar wali lakeer (announcement)', 'website.menus': 'Menu', 'website.footer': 'Footer', branding: 'Rang aur social links' };
 type V = { data: unknown; version_no: number } | null;
 export default function ConfigEditor() {
   const { doc } = useParams<{ doc: string }>();
@@ -23,9 +25,12 @@ export default function ConfigEditor() {
   try { parsed = JSON.parse(text); } catch (e) { parseErr = (e as Error).message; }
   return (
     <div className="stack">
-      <h1 style={{ margin: 0 }}>{key}</h1>
+      <h1 style={{ margin: 0 }}>{DOC_NAME[key] ?? key}</h1>
       <div className="muted">Published v{data.published?.version_no ?? '—'} · Draft {data.draft ? `v${data.draft.version_no}` : 'none'}. The server validates every field; credentials are refused.</div>
+      {hasForm(key) && parsed ? <ConfigForm doc={key} data={parsed as Record<string, unknown>} set={(d) => setText(JSON.stringify(d, null, 2))} /> : null}
+      <details open={!hasForm(key)}><summary className="muted">Code ki shakal (sirf jaan-ne walon ke liye)</summary>
       <textarea value={text} onChange={(e) => setText(e.target.value)} style={{ minHeight: 380, fontFamily: 'monospace', fontSize: 13 }} spellCheck={false} />
+      </details>
       {parseErr && <div className="alert err">JSON: {parseErr}</div>}
       <div className="row">
         <button className="btn secondary" disabled={act.busy || !!parseErr} onClick={() => act.run(() => api(`${path}/draft`, { method: 'PUT', body: { data: parsed } }), 'Draft saved').then(after)}>Save Draft</button>

@@ -589,7 +589,7 @@ export default function SellerCenter() {
       {seller.new_orders_restricted && <div className="alert err">Naye orders ruke hue hain: {seller.restriction_reason}</div>}
       {alertMsg && <div className="alert ok row between" role="status"><span>{alertMsg}</span><span className="row" style={{ gap: 6 }}>
         <button className="btn" onClick={() => { setTab('orders'); setAlertMsg(null); }}>Orders kholein</button><button className="btn ghost" onClick={() => setAlertMsg(null)}>Band karein</button></span></div>}
-      {setup.data && <Setup steps={setup.data.steps} onGo={setTab} />}
+      {setup.data && !(seller as Mine & { official?: boolean }).official && <Setup steps={setup.data.steps} onGo={setTab} />}
       {approved && tab === 'dashboard' && dash.data && (
         <div className="tiles">
           <a href="#" className="tile2 red" onClick={(e) => { e.preventDefault(); setTab('orders'); }}><b>{dash.data.counts.new_orders ?? 0}</b>Naye orders</a>

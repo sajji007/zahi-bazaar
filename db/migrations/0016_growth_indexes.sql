@@ -1,0 +1,26 @@
+-- Migration 0016: indexes behind links that are followed on every order, return, payment and shop page. Nothing else changes.
+CREATE INDEX IF NOT EXISTS payments_so_idx ON payments(seller_order_id);
+CREATE INDEX IF NOT EXISTS inventory_reservations_item_idx ON inventory_reservations(order_item_id);
+CREATE INDEX IF NOT EXISTS inventory_reservations_open_idx ON inventory_reservations(expires_at) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS order_items_product_idx ON order_items(product_id);
+CREATE INDEX IF NOT EXISTS order_items_variant_idx ON order_items(variant_id);
+CREATE INDEX IF NOT EXISTS return_items_item_idx ON return_items(order_item_id);
+CREATE INDEX IF NOT EXISTS refunds_so_idx ON refunds(seller_order_id);
+CREATE INDEX IF NOT EXISTS refunds_return_idx ON refunds(return_id);
+CREATE INDEX IF NOT EXISTS commission_payments_seller_idx ON commission_payments(seller_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS settlements_seller_idx ON settlements(seller_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS tickets_opened_by_idx ON support_tickets(opened_by, created_at DESC);
+CREATE INDEX IF NOT EXISTS ticket_messages_ticket_idx ON ticket_messages(ticket_id, created_at);
+CREATE INDEX IF NOT EXISTS reviews_seller_idx ON reviews(seller_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS products_category_idx ON products(category_id);
+CREATE INDEX IF NOT EXISTS products_store_idx ON products(store_id);
+CREATE INDEX IF NOT EXISTS user_roles_seller_idx ON user_roles(seller_id) WHERE seller_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS seller_documents_seller_idx ON seller_documents(seller_id, doc_type);
+CREATE INDEX IF NOT EXISTS sellers_owner_idx ON sellers(owner_user_id);
+CREATE INDEX IF NOT EXISTS seller_coverage_area_idx ON seller_delivery_coverage(area_id);
+CREATE INDEX IF NOT EXISTS seller_coverage_zone_idx ON seller_delivery_coverage(zone_id);
+CREATE INDEX IF NOT EXISTS delivery_assign_shipment_idx ON delivery_assignments(shipment_id);
+CREATE INDEX IF NOT EXISTS coupon_redemptions_user_idx ON coupon_redemptions(user_id, coupon_id);
+CREATE INDEX IF NOT EXISTS seller_appeals_seller_idx ON seller_appeals(seller_id);
+CREATE INDEX IF NOT EXISTS supplier_payments_supplier_idx ON supplier_payments(supplier_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS financial_accounts_owner_idx ON financial_accounts(owner_id) WHERE owner_id IS NOT NULL;

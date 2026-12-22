@@ -11,7 +11,7 @@ import { recentlyViewed } from '@/lib/recent';
 
 type Home = {
   city: { slug: string; name_en: string; name_ur: string; launch_state: string } | null; comingSoon: boolean;
-  sections: { id: string; template: string; titleEn?: string; titleUr?: string; textEn?: string; textUr?: string; source?: string; limit?: number }[];
+  sections: { id: string; template: string; titleEn?: string; titleUr?: string; textEn?: string; textUr?: string; source?: string; limit?: number; showOn?: string }[];
   banners: { id: string; image_key: string; link_url: string | null; alt_en: string | null; alt_ur?: string | null }[];
   localStores: { slug: string; name: string; name_ur: string | null; logo_key: string | null; rating_avg: number; is_verified: boolean }[];
   featuredStores?: { slug: string; name: string; name_ur: string | null; logo_key: string | null; city_name: string }[];
@@ -146,6 +146,8 @@ export default function HomePage() {
         </div>
       )}
       {home.sections.map((s) => {
+        const phone = window.innerWidth < 760;
+        if ((s.showOn === 'mobile' && !phone) || (s.showOn === 'desktop' && phone)) return null;
         const title = pick(locale, s.titleEn, s.titleUr);
         if (s.template === 'official_store' && home.officialStore) {
           const o = home.officialStore;

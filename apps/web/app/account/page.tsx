@@ -29,7 +29,7 @@ export default function Account() {
     : <Link className="mrow" href={href}><Icon name={icon} /><span>{text}</span><Icon name="right" size={18} /></Link>;
   return (
     <div className="stack narrow">
-      {authed ? <div className="card who"><span className="shoplogo">{(me.data?.user.full_name ?? ' ').slice(0, 1).toUpperCase()}</span><div><h1>{me.data?.user.full_name}</h1><p className="muted" dir="ltr">{me.data?.user.phone ?? me.data?.user.email}</p></div></div>
+      {authed ? <div className="card who"><span className="shoplogo">{(me.data?.user.full_name ?? ' ').slice(0, 1).toUpperCase()}</span><div><h1>{me.data?.user.full_name}</h1><p className="muted" dir="ltr">{me.data?.user.phone ?? me.data?.user.email}</p></div><button className="btn ghost sm" style={{ marginInlineStart: 'auto' }} onClick={() => { const n = prompt(ur ? 'آپ کا نام' : 'Your name', me.data?.user.full_name ?? ''); if (n && n.trim().length >= 2) act.run(() => api('/auth/me', { method: 'PATCH', body: { fullName: n.trim() } })).then(me.reload); }}>{ur ? 'نام بدلیں' : 'Change name'}</button></div>
         : <div className="card stack"><h1>{ur ? 'خوش آمدید' : 'Welcome'}</h1><p className="muted">{ur ? 'آرڈر کرنے اور ٹریک کرنے کے لیے اکاؤنٹ بنائیں۔' : 'Create an account to order and follow your orders.'}</p>
           <Link className="btn big" href="/register?next=/account">{t('register')}</Link><Link className="btn big ghost" href="/login?next=/account">{t('login')}</Link></div>}
       <div className="card menu">
