@@ -16,6 +16,13 @@ export async function body<T extends ZodTypeAny>(c: C, schema: T): Promise<z.inf
   return schema.parse(json);
 }
 
+type Undefault<T> = T extends z.ZodDefault<infer I> ? I : T;
+/** The "change some fields" version of a schema: every field optional and WITHOUT its default, so a field that was not sent is never reset. */
+export function patchOf<S extends z.ZodRawShape>(o: z.ZodObject<S>): z.ZodObject<{ [K in keyof S]: z.ZodOptional<Undefault<S[K]> & z.ZodType> }> {
+  const shape = Object.fromEntries(Object.entries(o.shape).map(([k, f]) => [k, (f instanceof z.ZodDefault ? f.unwrap() as z.ZodType : f as z.ZodType).optional()]));
+  return (o.def.catchall instanceof z.ZodNever ? z.object(shape).strict() : z.object(shape)) as never;
+}
+
 export function page(c: C) {
   const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') ?? 20) || 20));
   const pageNo = Math.max(1, Number(c.req.query('page') ?? 1) || 1);

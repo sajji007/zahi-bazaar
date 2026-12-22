@@ -13,7 +13,7 @@ import { normalizePhone, revokeAllSessions, staffResetCode } from '../services/a
 import { salesReport } from '../services/report';
 import { getSetting } from '../services/settings';
 import { checkCouponLimit, liveStatus } from './seller';
-import { body, inTx, page, param, paisa, slug, uuid, codeSecret, type C } from './util';
+import { body, inTx, patchOf, page, param, paisa, slug, uuid, codeSecret, type C } from './util';
 
 export const adminOpsRoutes = new Hono<{ Variables: AppVars }>();
 adminOpsRoutes.use('*', async (c, next) => {
@@ -367,7 +367,7 @@ adminOpsRoutes.delete('/commission-rules/:id', async (c) => {
 const categorySchema = z.object({ parentId: uuid.nullable().optional(), slug, nameEn: z.string().min(2).max(80), nameUr: z.string().max(80).optional(),
   iconKey: z.string().max(300).optional(), returnsAllowed: z.boolean().default(true), returnWindowDays: z.number().int().min(0).max(60).optional(),
   isRestricted: z.boolean().default(false), isProhibited: z.boolean().default(false), isActive: z.boolean().default(true),
-  sortOrder: z.number().int().min(0).max(10000).default(100), attributeSchema: z.array(z.record(z.unknown())).max(50).default([]) }).strict();
+  sortOrder: z.number().int().min(0).max(10000).default(100), attributeSchema: z.array(z.record(z.string(), z.unknown())).max(50).default([]) }).strict();
 adminOpsRoutes.get('/categories', async (c) => {
   requirePerm(c.get('principal'), 'categories.manage');
   return c.json({ categories: await c.get('db')`SELECT * FROM categories WHERE deleted_at IS NULL ORDER BY sort_order, name_en` });
@@ -388,7 +388,7 @@ adminOpsRoutes.post('/categories', async (c) => {
 adminOpsRoutes.patch('/categories/:id', async (c) => {
   const p = requirePerm(c.get('principal'), 'categories.manage');
   const id = param(c, 'id');
-  const b = await body(c, categorySchema.partial());
+  const b = await body(c, patchOf(categorySchema));
   return c.json(await inTx(c, async (tx) => {
     const [old] = await tx`SELECT * FROM categories WHERE id = ${id} AND deleted_at IS NULL FOR UPDATE`;
     if (!old) fail('not_found', 'Category not found');

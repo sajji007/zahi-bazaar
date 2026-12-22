@@ -12,7 +12,7 @@ import * as cfg from '../services/config';
 import * as settings from '../services/settings';
 import { listFeatures, setFeature, type FlagScope } from '../services/features';
 import * as trash from '../services/trash';
-import { body, inTx, page, param, slug, uuid, type C } from './util';
+import { body, inTx, patchOf, page, param, slug, uuid, type C } from './util';
 
 export const adminControlRoutes = new Hono<{ Variables: AppVars }>();
 const reason = z.string().trim().min(3, 'Please give a short reason').max(500);
@@ -84,7 +84,7 @@ adminControlRoutes.get('/settings/export', async (c) => {
 adminControlRoutes.post('/settings/import', async (c) => {
   const p = requirePerm(c.get('principal'), 'settings.manage');
   requireReauth(p);
-  const b = await body(c, z.object({ values: z.record(z.unknown()), reason }));
+  const b = await body(c, z.object({ values: z.record(z.string(), z.unknown()), reason }));
   const changed = await inTx(c, async (tx) => {
     const out: string[] = [];
     for (const [k, v] of Object.entries(b.values)) {
@@ -305,7 +305,7 @@ adminControlRoutes.post('/pages', async (c) => {
 adminControlRoutes.patch('/pages/:id', async (c) => {
   const p = requirePerm(c.get('principal'), 'pages.manage');
   const id = param(c, 'id');
-  const b = await body(c, pageSchema.partial());
+  const b = await body(c, patchOf(pageSchema));
   if (b.blocks) cfg.assertNoSecrets(b.blocks);
   return c.json(await inTx(c, async (tx) => {
     const [old] = await tx`SELECT * FROM cms_pages WHERE id = ${id} AND deleted_at IS NULL FOR UPDATE`;
@@ -369,7 +369,7 @@ adminControlRoutes.post('/banners', async (c) => {
 });
 adminControlRoutes.patch('/banners/:id', async (c) => {
   const id = param(c, 'id');
-  const b = await body(c, bannerSchema.partial().extend({ archived: z.boolean().optional() }));
+  const b = await body(c, patchOf(bannerSchema).extend({ archived: z.boolean().optional() }));
   return c.json(await inTx(c, async (tx) => {
     const [old] = await tx`SELECT * FROM banners WHERE id = ${id} AND deleted_at IS NULL FOR UPDATE`;
     if (!old) fail('not_found', 'Banner not found');
@@ -439,7 +439,7 @@ adminControlRoutes.get('/trash/:type/:id/dependencies', async (c) => {
 adminControlRoutes.post('/trash/:type/:id/delete', async (c) => {
   const type = c.req.param('type'); const e = trash.entity(type);
   const p = requirePerm(c.get('principal'), e.perm);
-  const b = await body(c, z.object({ reason, confirm: z.literal(true, { errorMap: () => ({ message: 'Please confirm the deletion' }) }) }));
+  const b = await body(c, z.object({ reason, confirm: z.literal(true, { message: 'Please confirm the deletion' }) }));
   return c.json(await inTx(c, (tx) => trash.softDelete(tx, p, type, c.req.param('id'), b.reason)));
 });
 adminControlRoutes.post('/trash/:type/:id/restore', async (c) => {
@@ -452,7 +452,7 @@ adminControlRoutes.post('/trash/:type/:id/purge', async (c) => {
   const type = c.req.param('type'); trash.entity(type);
   const p = requirePerm(c.get('principal'), 'trash.purge');
   requireReauth(p);
-  const b = await body(c, z.object({ reason, confirmText: z.literal('DELETE PERMANENTLY', { errorMap: () => ({ message: 'Type DELETE PERMANENTLY to confirm' }) }) }));
+  const b = await body(c, z.object({ reason, confirmText: z.literal('DELETE PERMANENTLY', { message: 'Type DELETE PERMANENTLY to confirm' }) }));
   return c.json(await inTx(c, (tx) => trash.purge(tx, p, type, c.req.param('id'), b.reason)));
 });
 

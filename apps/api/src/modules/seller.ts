@@ -11,7 +11,7 @@ import { countedStock, isOfficialVariant } from '../services/official';
 import { normalizePhone } from '../services/auth';
 import { cancelItemQty, transition, type SubStatus } from '../services/orders';
 import { commissionStatus, resolveReturn, sellerBalances, submitCommissionPayment } from '../services/finance';
-import { body, codeSecret, inTx, page, param, paisa, slug as slugSchema, toSlug, type C } from './util';
+import { body, codeSecret, inTx, patchOf, page, param, paisa, slug as slugSchema, toSlug, type C } from './util';
 import { randomDigits } from '../lib/crypto';
 import { csv } from '../lib/csv';
 
@@ -152,12 +152,12 @@ sellerRoutes.patch('/seller/:sellerId/store', async (c) => {
   const { p, sellerId, staff, cityId } = await gate(c, MANAGERS, 'sellers.manage_catalog');
   const b = await body(c, z.object({ name: z.string().trim().min(2).max(80).optional(), nameUr: z.string().max(80).optional(),
     description: z.string().max(2000).optional(), descriptionUr: z.string().max(2000).optional(), logoKey: z.string().max(200).optional(),
-    pickupEnabled: z.boolean().optional(), pickupAddress: z.string().max(300).optional(), pickupHours: z.record(z.string()).optional() }));
+    pickupEnabled: z.boolean().optional(), pickupAddress: z.string().max(300).optional(), pickupHours: z.record(z.string(), z.string()).optional() }));
   await c.get('db')`UPDATE stores SET name = coalesce(${b.name ?? null}, name), name_ur = coalesce(${b.nameUr ?? null}, name_ur),
       description = coalesce(${b.description ?? null}, description), description_ur = coalesce(${b.descriptionUr ?? null}, description_ur),
       logo_key = coalesce(${b.logoKey ?? null}, logo_key), pickup_enabled = coalesce(${b.pickupEnabled ?? null}, pickup_enabled),
       pickup_address = coalesce(${b.pickupAddress ?? null}, pickup_address),
-      pickup_hours = coalesce(${b.pickupHours ? c.get('db').json(b.pickupHours) : null}, pickup_hours) WHERE seller_id = ${sellerId}`;
+      pickup_hours = coalesce(${b.pickupHours ? c.get('db').json(b.pickupHours as never) : null}, pickup_hours) WHERE seller_id = ${sellerId}`;
   if (staff) await audit(c.get('db'), p, 'store.update_by_staff', 'store', sellerId, { sellerId, cityId, after: b });
   return c.json({ ok: true });
 });
@@ -266,7 +266,7 @@ sellerRoutes.post('/seller/:sellerId/appeals', async (c) => {
 
 // ---------------------------------------------------------------- catalog
 const variantSchema = z.object({
-  sku: z.string().trim().min(1).max(60), barcode: z.string().max(60).optional(), options: z.record(z.string().max(40)).default({}),
+  sku: z.string().trim().min(1).max(60), barcode: z.string().max(60).optional(), options: z.record(z.string(), z.string().max(40)).default({}),
   colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), price: paisa.refine((v) => v > 0, 'Price must be above zero'),
   salePrice: paisa.nullable().optional(), stock: z.number().int().min(0).max(1_000_000).default(0), lowStockThreshold: z.number().int().min(0).max(10000).optional(),
 }).refine((v) => v.salePrice == null || v.salePrice <= v.price, 'Sale price cannot be above the price');
@@ -275,7 +275,7 @@ const productSchema = z.object({
   categoryId: z.string().uuid(), brandId: z.string().uuid().optional(), titleEn: z.string().trim().min(3).max(150), titleUr: z.string().max(150).optional(),
   descriptionEn: z.string().max(10000).optional(), descriptionUr: z.string().max(10000).optional(), searchAliases: z.string().max(300).optional(),
   condition: z.enum(['new', 'used', 'refurbished']).default('new'), warranty: z.string().max(200).optional(), returnable: z.boolean().default(true),
-  attributes: z.record(z.unknown()).default({}), allowSellerDelivery: z.boolean().default(true), allowCourier: z.boolean().default(false),
+  attributes: z.record(z.string(), z.unknown()).default({}), allowSellerDelivery: z.boolean().default(true), allowCourier: z.boolean().default(false),
   allowPickup: z.boolean().default(true), allowRider: z.boolean().default(true), codAllowed: z.boolean().default(true),
   weightGrams: z.number().int().min(1).max(100_000).optional(),
   publishAt: z.string().datetime().nullable().optional(), unpublishAt: z.string().datetime().nullable().optional(), seoTitle: z.string().max(70).optional(), seoDescription: z.string().max(170).optional(),
@@ -321,7 +321,7 @@ async function addVariant(tx: Db, p: Principal, productId: string, v: z.infer<ty
                            WHERE pv.sku = ${v.sku} AND pr.seller_id = (SELECT seller_id FROM products WHERE id = ${productId})`;
   if (dupe) fail('conflict', `SKU ${v.sku} is already used in your store`);
   const [row] = await tx`INSERT INTO product_variants (product_id, sku, barcode, options, color_hex, price, sale_price)
-    VALUES (${productId}, ${v.sku}, ${v.barcode ?? null}, ${tx.json(v.options)}, ${v.colorHex ?? null}, ${v.price}, ${v.salePrice ?? null}) RETURNING id`;
+    VALUES (${productId}, ${v.sku}, ${v.barcode ?? null}, ${tx.json(v.options as never)}, ${v.colorHex ?? null}, ${v.price}, ${v.salePrice ?? null}) RETURNING id`;
   await tx`INSERT INTO inventory (variant_id, on_hand, low_stock_threshold) VALUES (${row.id as string}, ${v.stock}, ${v.lowStockThreshold ?? Number(await getSetting(tx, 'product.low_stock_default', {}, 5))})`;
   if (v.stock > 0) await tx`INSERT INTO inventory_movements (variant_id, kind, qty_delta, reason, actor_id)
                             VALUES (${row.id as string}, 'stock_in', ${v.stock}, 'initial stock', ${p.userId})`;
@@ -356,7 +356,7 @@ sellerRoutes.post('/seller/:sellerId/products', async (c) => {
 sellerRoutes.patch('/seller/:sellerId/products/:productId', async (c) => {
   const { p, sellerId, staff, cityId } = await gate(c, CATALOG, 'sellers.manage_catalog');
   const productId = param(c, 'productId');
-  const b = await body(c, productSchema.omit({ variants: true }).partial());
+  const b = await body(c, patchOf(productSchema.omit({ variants: true })));
   await inTx(c, async (tx) => {
     const [cur] = await tx`SELECT status, category_id FROM products WHERE id = ${productId} AND seller_id = ${sellerId} FOR UPDATE`;
     if (!cur) fail('not_found', 'Product not found');

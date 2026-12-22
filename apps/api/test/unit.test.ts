@@ -6,6 +6,9 @@ import { canTransition, deliveryCode } from '../src/services/orders';
 import { assertNoSecrets, diffKeys } from '../src/services/config';
 import { configurePasswordHashing, decryptField, encryptField, hashPassword, verifyPassword, totpAt, verifyTotp, base32Encode, randomBytes, toB64Url } from '../src/lib/crypto';
 import { csv } from '../src/lib/csv';
+import { z } from 'zod';
+import { patchOf } from '../src/modules/util';
+import { zodMessage } from '../src/middleware';
 import { signJwt, verifyJwt } from '../src/lib/jwt';
 
 describe('money (integer paisa only)', () => {
@@ -97,5 +100,18 @@ describe('security helpers', () => {
     const out = csv([{ name: '=HYPERLINK("http://evil")', note: 'a,b' }]);
     expect(out).toContain(`"'=HYPERLINK(""http://evil"")"`);
     expect(out).toContain('"a,b"');
+  });
+});
+
+describe('partial updates', () => {
+  it('a field that was not sent stays untouched (no default sneaks in), and unknown fields are refused where the full form refuses them', () => {
+    const full = z.object({ name: z.string().min(2), active: z.boolean().default(true), tags: z.array(z.string()).default([]) }).strict();
+    expect(patchOf(full).parse({})).toEqual({});
+    expect(patchOf(full).parse({ active: false })).toEqual({ active: false });
+    expect(() => patchOf(full).parse({ x: 1 })).toThrow();
+  });
+  it('explains mistakes in plain words', () => {
+    const r = z.object({ titleEn: z.string().min(3), price: z.number() }).safeParse({ titleEn: 'a' });
+    expect(zodMessage(r.error!)).toBe('Title (English) must be at least 3 characters. Price is required');
   });
 });

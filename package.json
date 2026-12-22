@@ -10,5 +10,11 @@
     "dev:api": "pnpm --filter @zahi-bazaar/api dev",
     "dev:web": "pnpm --filter @zahi-bazaar/web dev"
   },
-  "packageManager": "pnpm@10.0.0"
+  "packageManager": "pnpm@10.0.0",
+  "pnpm": {
+    "overrides": {
+      "postcss": ">=8.5.23 <9",
+      "terser": ">=5.51.3 <6"
+    }
+  }
 }

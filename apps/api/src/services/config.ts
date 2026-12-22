@@ -22,10 +22,10 @@ const brandingSchema = z.object({
   colors: z.object({ primary: hex, navy: hex, white: hex, lightGrey: hex, promo: hex }).strict(),
   typography: z.object({ latin: shortText(60), urdu: shortText(60), baseSizePx: z.number().int().min(12).max(22) }).strict(),
   productCardStyle: z.enum(['standard', 'compact', 'large']),
-  social: z.record(z.enum(['facebook', 'instagram', 'tiktok', 'youtube', 'whatsapp', 'x', 'linkedin']), href.nullable()),
+  social: z.partialRecord(z.enum(['facebook', 'instagram', 'tiktok', 'youtube', 'whatsapp', 'x', 'linkedin']), href.nullable()),
   contact: z.object({ phone: shortText(20).nullable(), email: z.string().email().nullable(), address: shortText(200).nullable() }).strict(),
   seo: z.object({ title: shortText(70), description: shortText(170), siteUrl: z.string().url() }).strict(),
-  appNames: z.record(shortText(60)),
+  appNames: z.record(z.string(), shortText(60)),
 }).strict();
 
 export const storeBrandingSchema = z.object({

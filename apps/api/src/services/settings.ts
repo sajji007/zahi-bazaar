@@ -49,7 +49,7 @@ export function validateValue(def: SettingDef, value: unknown): unknown {
     phone: z.string().regex(/^\+?[0-9 -]{7,20}$/, 'Use a phone number like +92 300 1234567'),
     email: z.string().email(), color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
     enum: z.enum((c.options?.length ? c.options : ['']) as [string, ...string[]]),
-    json: z.record(z.unknown()),
+    json: z.record(z.string(), z.unknown()),
   };
   const r = schemas[def.value_type]?.safeParse(value);
   if (!r) fail('internal', 'Unknown setting type');

@@ -7,7 +7,7 @@ import { randomDigits } from '../lib/crypto';
 import { audit, can, requirePerm, requireReauth } from '../services/core';
 import { acct, balance, post, reverse } from '../services/ledger';
 import * as off from '../services/official';
-import { body, inTx, paisa, param, uuid } from './util';
+import { body, inTx, paisa, param, patchOf, uuid } from './util';
 
 export const officialRoutes = new Hono<{ Variables: AppVars }>();
 const STOCK = 'official_store.stock', MONEY = 'official_store.finance';
@@ -54,7 +54,7 @@ officialRoutes.post('/suppliers', async (c) => {
 });
 officialRoutes.patch('/suppliers/:id', async (c) => {
   const p = requirePerm(c.get('principal'), STOCK);
-  const id = param(c, 'id'), b = await body(c, supplierBody.partial().extend({ isActive: z.boolean().optional() }));
+  const id = param(c, 'id'), b = await body(c, patchOf(supplierBody).extend({ isActive: z.boolean().optional() }));
   return c.json(await inTx(c, async (tx) => {
     const [was] = await tx`SELECT * FROM suppliers WHERE id = ${id} FOR UPDATE`;
     if (!was) fail('not_found', 'Supplier not found');

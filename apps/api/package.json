@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Zahi Bazaar API \u2014 modular monolith on Hono (Cloudflare Workers compatible, also runs on Node).",
+  "description": "Zahi Bazaar API — modular monolith on Hono (Cloudflare Workers compatible, also runs on Node).",
   "scripts": {
     "dev": "tsx watch src/node-server.ts",
     "start": "tsx src/node-server.ts",
@@ -18,19 +18,19 @@
   "dependencies": {
     "hono": "^4",
     "postgres": "^3",
-    "zod": "^3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
     "@electric-sql/pglite-socket": "0.3.4",
-    "@hono/node-server": "^1",
+    "@hono/node-server": "^2.1.13",
     "@types/node": "^22",
     "@types/qrcode": "^1.5.5",
     "esbuild": "0.28.2",
     "qrcode": "^1.5.4",
     "tsx": "^4",
     "typescript": "^5",
-    "vitest": "^3",
+    "vitest": "^4.1.12",
     "wrangler": "4.173.1"
   }
 }

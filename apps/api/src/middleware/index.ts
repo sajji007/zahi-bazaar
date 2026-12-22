@@ -161,10 +161,13 @@ export function zodMessage(err: ZodError): string {
     const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
     return words.charAt(0).toUpperCase() + words.slice(1);
   };
-  const plain = (m: string) => m.replace(/^String must contain at least (\d+) character\(s\)$/, 'must be at least $1 characters')
-    .replace(/^String must contain at most (\d+) character\(s\)$/, 'must be at most $1 characters')
-    .replace(/^Required$/, 'is required').replace(/^Expected number, received \w+$/, 'must be a number')
-    .replace(/^Number must be greater than or equal to (\S+)$/, 'must be $1 or more').replace(/^Invalid uuid$/, 'is not chosen');
+  const plain = (m: string) => m.replace(/^Too small: expected string to have >=1 characters$/, 'is required')
+    .replace(/^Too small: expected string to have >=(\d+) characters$/, 'must be at least $1 characters')
+    .replace(/^Too big: expected string to have <=(\d+) characters$/, 'must be at most $1 characters')
+    .replace(/^Invalid input: expected \w+, received undefined$/, 'is required').replace(/^Invalid input: expected (?:number|int), received \w+$/, 'must be a number')
+    .replace(/^Too small: expected (?:number|int) to be >0$/, 'must be more than 0').replace(/^Too small: expected (?:number|int) to be >=(\S+)$/, 'must be $1 or more')
+    .replace(/^Too big: expected (?:number|int) to be <=(\S+)$/, 'must be $1 or less').replace(/^Too small: expected array to have >=\d+ items?$/, 'must have at least one entry')
+    .replace(/^Invalid (?:UUID|option: .*)$/, 'is not chosen');
   const parts = err.issues.slice(0, 2).map((i) => (i.code === 'custom' ? i.message : `${label(i.path as (string | number)[]) || 'A field'} ${plain(i.message)}`.trim()));
   return parts.length ? parts.join('. ') : 'Some fields are missing or invalid';
 }
