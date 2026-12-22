@@ -14,8 +14,8 @@ COMPLETE means it works on this branch in those checks; it does not mean it was 
 
 | Status | Count |
 |---|---|
-| COMPLETE | 307 |
-| PARTIALLY COMPLETE | 35 |
+| COMPLETE | 306 |
+| PARTIALLY COMPLETE | 36 |
 | UI ONLY | 0 |
 | NOT IMPLEMENTED | 3 |
 | BROKEN | 0 |
@@ -62,7 +62,7 @@ COMPLETE means it works on this branch in those checks; it does not mean it was 
 | 3.2.8 | Product approval | COMPLETE | orders.test 'a product is only public after store approval and product moderation' |
 | 3.2.9 | Product visibility | COMPLETE | seller-manage.test 'hides and shows it again' |
 | 3.2.10 | Product scheduling | COMPLETE | hardening.test '…goes live at once, and on its chosen day' |
-| 3.2.11 | Product bulk import/export | COMPLETE | CSV in and out: seller.ts import/products-export; unit.test (formula neutralising). XLSX files are not read, only CSV |
+| 3.2.11 | Product bulk import/export | COMPLETE | courier.test 'a product file is taken in whole or not at all'; CSV only, not .xlsx |
 | 3.2.12 | Low-stock notifications | COMPLETE | hardening.test 'a low-stock message goes out once' |
 | 3.2.13 | Product deletion and archival | COMPLETE | seller-manage.test 'a product in an open order cannot be deleted' |
 
@@ -184,7 +184,7 @@ COMPLETE means it works on this branch in those checks; it does not mean it was 
 | 5.2.10 | Cities | COMPLETE | cities.test |
 | 5.2.11 | Areas | COMPLETE | cities.test 'adds an area and switches it off' |
 | 5.2.12 | Delivery | COMPLETE | hardening.test; seller-manage.test |
-| 5.2.13 | Couriers | COMPLETE | /admin/couriers with rates; API validation; walked by desk-flow.py |
+| 5.2.13 | Couriers | COMPLETE | courier.test; /admin/couriers walked by desk-flow.py |
 | 5.2.14 | Payments | PARTIALLY COMPLETE | cash and checked bank transfer; online payment blocked |
 | 5.2.15 | Commissions | COMPLETE | seller-manage.test commission rules |
 | 5.2.16 | Taxes | COMPLETE | hardening.test 'tax is added only when prices do not already include it' |
@@ -335,14 +335,14 @@ COMPLETE means it works on this branch in those checks; it does not mean it was 
 
 | Ref | Requirement | Status | Evidence / what is missing |
 |---|---|---|---|
-| 8.3.1 | Manual courier booking | COMPLETE | orders screen; admin-ops courier-booking |
-| 8.3.2 | Courier tracking number | COMPLETE | shown to customer on the order |
+| 8.3.1 | Manual courier booking | COMPLETE | courier.test 'booked by hand, tracked, delivered…' |
+| 8.3.2 | Courier tracking number | COMPLETE | courier.test: the customer sees it on the order |
 | 8.3.3 | Courier status | PARTIALLY COMPLETE | staff move the order's status by hand; no separate list of courier steps |
-| 8.3.4 | Shipping charges | COMPLETE | courier rates by weight; promotions.test |
+| 8.3.4 | Shipping charges | COMPLETE | courier.test; rates by weight |
 | 8.3.5 | COD amount | COMPLETE | hardening.test part-cancel lowers it |
-| 8.3.6 | Delivery confirmation | COMPLETE | staff confirm from tracking (orders.test forbids the shop) |
+| 8.3.6 | Delivery confirmation | COMPLETE | courier.test: staff confirm from tracking, the shop cannot |
 | 8.3.7 | Return shipment | PARTIALLY COMPLETE | the order can be marked returned; no tracking number for the way back |
-| 8.3.8 | Courier reconciliation | PARTIALLY COMPLETE | amount per courier company, not parcel by parcel |
+| 8.3.8 | Courier reconciliation | PARTIALLY COMPLETE | courier.test: cash owed goes back to zero when paid; by company, not parcel by parcel |
 | 8.3.9 | Interface for a later courier API | PARTIALLY COMPLETE | provider table and switch exist; no adapter written because no company is chosen |
 | 8.3.10 | Food and 19-litre water stay local | COMPLETE | promotions.test 'a local-only category is never offered by courier' |
 
@@ -354,8 +354,8 @@ COMPLETE means it works on this branch in those checks; it does not mean it was 
 | 9.1.2 | Fixed commission | COMPLETE | unit.test 'never exceeds the value it is charged on' |
 | 9.1.3 | Category-specific commission | COMPLETE | seller-manage.test 'own category beats its parent' |
 | 9.1.4 | Seller-specific commission | COMPLETE | seller-manage.test |
-| 9.1.5 | City-specific commission | COMPLETE | commission.ts order of rules; seller-manage.test one rule per target |
-| 9.1.6 | Subscription fees | COMPLETE | /admin/fees: written and charged to a shop by the owner; amounts are the owner's |
+| 9.1.5 | City-specific commission | COMPLETE | courier.test 'a city can have its own commission' |
+| 9.1.6 | Subscription fees | COMPLETE | courier.test 'a shop fee is charged once'; charged by the owner's click, not by itself each month |
 | 9.1.7 | Featured product charges | PARTIALLY COMPLETE | can be charged by hand as a fee; not tied to a sponsored product |
 | 9.1.8 | Advertising revenue | PARTIALLY COMPLETE | can be charged by hand as a fee; there is no advertising product |
 | 9.1.9 | Delivery revenue | COMPLETE | orders.test; ledger account |
@@ -367,7 +367,7 @@ COMPLETE means it works on this branch in those checks; it does not mean it was 
 | 9.1.15 | One ledger, history cannot be changed | COMPLETE | orders.test 'balanced ledger'; database triggers |
 | 9.1.16 | Totals reconcile | COMPLETE | orders.test; restore test checks the balance |
 | 9.1.17 | Test cases for calculations | COMPLETE | unit.test, orders.test, official.test |
-| 9.1.18 | No invented rates | COMPLETE | rates start at zero or empty; listed in PENDING_OWNER_DECISIONS |
+| 9.1.18 | No invented rates | PARTIALLY COMPLETE | a 5% default commission was already in the first database file; the owner has to confirm it. Tax, fees and courier rates start empty |
 
 ## Phase 10: Branding
 

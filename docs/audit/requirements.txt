@@ -32,7 +32,7 @@ Inventory tracking|C|orders.test (reservations, race); official.test (warehouses
 Product approval|C|orders.test 'a product is only public after store approval and product moderation'
 Product visibility|C|seller-manage.test 'hides and shows it again'
 Product scheduling|C|hardening.test '…goes live at once, and on its chosen day'
-Product bulk import/export|C|CSV in and out: seller.ts import/products-export; unit.test (formula neutralising). XLSX files are not read, only CSV
+Product bulk import/export|C|courier.test 'a product file is taken in whole or not at all'; CSV only, not .xlsx
 Low-stock notifications|C|hardening.test 'a low-stock message goes out once'
 Product deletion and archival|C|seller-manage.test 'a product in an open order cannot be deleted'
 @3|Seller management
@@ -130,7 +130,7 @@ Categories|C|/admin/categories; control.test
 Cities|C|cities.test
 Areas|C|cities.test 'adds an area and switches it off'
 Delivery|C|hardening.test; seller-manage.test
-Couriers|C|/admin/couriers with rates; API validation; walked by desk-flow.py
+Couriers|C|courier.test; /admin/couriers walked by desk-flow.py
 Payments|P|cash and checked bank transfer; online payment blocked
 Commissions|C|seller-manage.test commission rules
 Taxes|C|hardening.test 'tax is added only when prices do not already include it'
@@ -249,14 +249,14 @@ Delivery confirmation|C|orders.test
 OTP verification where applicable|C|each order's own code, no SMS needed (orders.test)
 COD collection records|C|orders.test 'seller collected COD and owes commission'
 @8|Courier management
-Manual courier booking|C|orders screen; admin-ops courier-booking
-Courier tracking number|C|shown to customer on the order
+Manual courier booking|C|courier.test 'booked by hand, tracked, delivered…'
+Courier tracking number|C|courier.test: the customer sees it on the order
 Courier status|P|staff move the order's status by hand; no separate list of courier steps
-Shipping charges|C|courier rates by weight; promotions.test
+Shipping charges|C|courier.test; rates by weight
 COD amount|C|hardening.test part-cancel lowers it
-Delivery confirmation|C|staff confirm from tracking (orders.test forbids the shop)
+Delivery confirmation|C|courier.test: staff confirm from tracking, the shop cannot
 Return shipment|P|the order can be marked returned; no tracking number for the way back
-Courier reconciliation|P|amount per courier company, not parcel by parcel
+Courier reconciliation|P|courier.test: cash owed goes back to zero when paid; by company, not parcel by parcel
 Interface for a later courier API|P|provider table and switch exist; no adapter written because no company is chosen
 Food and 19-litre water stay local|C|promotions.test 'a local-only category is never offered by courier'
 @9|Commission and finance
@@ -264,8 +264,8 @@ Percentage commission|C|unit.test; seller-manage.test
 Fixed commission|C|unit.test 'never exceeds the value it is charged on'
 Category-specific commission|C|seller-manage.test 'own category beats its parent'
 Seller-specific commission|C|seller-manage.test
-City-specific commission|C|commission.ts order of rules; seller-manage.test one rule per target
-Subscription fees|C|/admin/fees: written and charged to a shop by the owner; amounts are the owner's
+City-specific commission|C|courier.test 'a city can have its own commission'
+Subscription fees|C|courier.test 'a shop fee is charged once'; charged by the owner's click, not by itself each month
 Featured product charges|P|can be charged by hand as a fee; not tied to a sponsored product
 Advertising revenue|P|can be charged by hand as a fee; there is no advertising product
 Delivery revenue|C|orders.test; ledger account
@@ -277,7 +277,7 @@ Seller receivable balance|C|orders.test; hardening.test limit
 One ledger, history cannot be changed|C|orders.test 'balanced ledger'; database triggers
 Totals reconcile|C|orders.test; restore test checks the balance
 Test cases for calculations|C|unit.test, orders.test, official.test
-No invented rates|C|rates start at zero or empty; listed in PENDING_OWNER_DECISIONS
+No invented rates|P|a 5% default commission was already in the first database file; the owner has to confirm it. Tax, fees and courier rates start empty
 @10|Branding
 Original ZB design kept|C|brand/generated made from the owner's logo
 Blue and orange|C|website and app theme

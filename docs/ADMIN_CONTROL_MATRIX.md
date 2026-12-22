@@ -16,8 +16,15 @@ role changes, security settings) also ask for the password again if the last con
 | Mobile app, invoice, email, notification branding | /admin/config | branding.manage | Same as above | App name/icon change needs a new Android build |
 | Feature Manager | /admin/features | features.manage | Audit log + rollback | Backend enforced, dependency checks, maintenance mode |
 | Cities | /admin/cities | city.manage | Audit log | Launch state, checkout, seller registration |
-| Commission and fees | API `/admin/commission-rules`, `/admin/fees` | commission.manage, fees.manage | New rule versions; old orders keep their rule | |
+| Commission and fees | /admin/commission, /admin/fees | commission.manage, fees.manage | New rule versions; old orders keep their rule | |
 | Sellers, products, orders | /admin/sellers, /admin/products, /admin/orders | sellers.verify, products.moderate, orders.manage | Audit log, reasons required | |
+| Official Store business (suppliers, purchases, warehouses, expenses, profit) | /admin/official-store/business | official_store.stock, official_store.finance | Corrections by a new entry, never by editing | |
+| Returns and refunds | /admin/returns | returns / finance permissions | Every step recorded | |
+| Support and appeals | /admin/support | support permissions | Audit log | |
+| All products, categories, banners, own pages | /admin/catalogue, /admin/categories, /admin/banners, /admin/pages | products, categories, website permissions | Trash Bin, hide and show | |
+| Couriers, rates, delivery zones | /admin/couriers | couriers.manage | New rate replaces the old one | |
+| Reports by city | /admin/reports | reports.view | Reading only | A city manager sees the own city |
+| Policies | /admin/legal | website permissions | Versions, owner approval | |
 | Finance | /admin/finance | finance.*, settlements.manage | Ledger is append-only; reversals only | Maker-checker on adjustments and settlements |
 | Roles | /admin/roles | roles.manage | Audit log | System roles locked; custom roles editable |
 | Trash Bin | /admin/trash | trash.view, trash.restore, trash.purge | Restore any time before purge | Purge needs typed confirmation + re-auth |

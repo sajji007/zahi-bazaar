@@ -44,4 +44,4 @@
 - Seller credit limit on unpaid commission pauses new orders, never existing ones.
 
 ## Not done yet
-TOTP replay protection, shared rate-limit store for Workers, penetration test, dependency audit in CI. See KNOWN_LIMITATIONS.md.
+Outside penetration test, alarms outside the app. See SECURITY_AUDIT_REPORT.md.

@@ -4,8 +4,8 @@ _Made by `scripts/audit-matrix.py` from `docs/audit/requirements.txt`. Change th
 
 | Status | Count |
 |---|---|
-| COMPLETE | 307 |
-| PARTIALLY COMPLETE | 35 |
+| COMPLETE | 306 |
+| PARTIALLY COMPLETE | 36 |
 | UI ONLY | 0 |
 | NOT IMPLEMENTED | 3 |
 | BROKEN | 0 |
@@ -30,7 +30,7 @@ Everything below is not finished. Why it is open, and who has to act, is in PEND
 | 5 | Settings Center | Integrations | every outside service needs an account; switches refuse to turn on (hardening.test SMS) |
 | 5 | Feature switches enforced by the server | Online Payments | needs a payment company account; switch refuses to turn on |
 
-## PARTIALLY COMPLETE (35)
+## PARTIALLY COMPLETE (36)
 
 | Phase | Module | Requirement | What is missing |
 |---|---|---|---|
@@ -52,11 +52,12 @@ Everything below is not finished. Why it is open, and who has to act, is in PEND
 | 8 | Delivery models | 3. Third-party Courier Delivery | booking by hand works; no courier company is connected |
 | 8 | Courier management | Courier status | staff move the order's status by hand; no separate list of courier steps |
 | 8 | Courier management | Return shipment | the order can be marked returned; no tracking number for the way back |
-| 8 | Courier management | Courier reconciliation | amount per courier company, not parcel by parcel |
+| 8 | Courier management | Courier reconciliation | courier.test: cash owed goes back to zero when paid; by company, not parcel by parcel |
 | 8 | Courier management | Interface for a later courier API | provider table and switch exist; no adapter written because no company is chosen |
 | 9 | Commission and finance | Featured product charges | can be charged by hand as a fee; not tied to a sponsored product |
 | 9 | Commission and finance | Advertising revenue | can be charged by hand as a fee; there is no advertising product |
 | 9 | Commission and finance | COD reconciliation | riders exact (orders.test); couriers by amount only |
+| 9 | Commission and finance | No invented rates | a 5% default commission was already in the first database file; the owner has to confirm it. Tax, fees and courier rates start empty |
 | 10 | Android | Notifications | in-app messages; push needs Firebase |
 | 10 | Android | Build configuration | APK and AAB build on CI; the owner's upload key is missing, so the AAB is not for Play |
 | 10 | Website | Performance | server answers measured; no Lighthouse or live-site measurement |

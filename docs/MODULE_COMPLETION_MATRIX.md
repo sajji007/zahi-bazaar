@@ -20,7 +20,7 @@ _Made by `scripts/audit-matrix.py` from `docs/audit/requirements.txt`. Change th
 | 8 | Delivery models | 4 | 3 | 1 | 0 | 0 | 0 | 0 | 0 |
 | 8 | Seller self delivery | 10 | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 | Courier management | 10 | 6 | 4 | 0 | 0 | 0 | 0 | 0 |
-| 9 | Commission and finance | 18 | 15 | 3 | 0 | 0 | 0 | 0 | 0 |
+| 9 | Commission and finance | 18 | 14 | 4 | 0 | 0 | 0 | 0 | 0 |
 | 10 | Branding | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 10 | Android | 9 | 6 | 2 | 0 | 0 | 0 | 0 | 1 |
 | 10 | Website | 10 | 7 | 3 | 0 | 0 | 0 | 0 | 0 |
@@ -28,4 +28,4 @@ _Made by `scripts/audit-matrix.py` from `docs/audit/requirements.txt`. Change th
 | 11 | Backup | 12 | 9 | 3 | 0 | 0 | 0 | 0 | 0 |
 | 12 | Security | 24 | 24 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 13 | Performance and infrastructure | 16 | 12 | 4 | 0 | 0 | 0 | 0 | 0 |
-| | **All** | **348** | **307** | **35** | **0** | **3** | **0** | **2** | **1** |
+| | **All** | **348** | **306** | **36** | **0** | **3** | **0** | **2** | **1** |

@@ -1,42 +1,31 @@
 # Known Limitations
 
-- **Not deployed.** Code is in the private GitHub repo only. A free-plan staging workflow is ready (docs/STAGING_SETUP.md)
-  but has not run: it needs the owner's Supabase and Cloudflare secrets and his go-ahead. The domain comes later.
-- **Demo APK before staging:** the APK built by CI points at `api.bazaar.zahi.pk`, which does not exist yet, so it shows a
-  "could not reach the server" message with Try again and **Start demo** (offline demo, docs/DEMO_MODE.md). The offline
-  demo in the APK answers from saved demo data (no seller/admin screens; illustrated demo pictures); the Windows demo runs the real backend.
-- **Staging uses 10,000 PBKDF2 rounds** for new passwords (Workers free plan CPU limit). Production is fixed at 100,000.
-- **Shop server (WiFi, docs/SHOP_SERVER.md):** real data on the owner's PC, reachable only on the same WiFi over plain
-  http (debug APK only; the release APK is HTTPS-only). Works only while the PC and app are on; the owner must back up
-  the shop-data folder. Not tried yet on the owner's own PC, WiFi or phone.
-- **Windows demo mode** makes the installer bigger (it carries the backend, a small database and the website) and uses
-  ports 47810–47813 on 127.0.0.1; if another program uses them, the demo shows an error.
-- **Windows admin app** is an unsigned Electron shell that opens the website's admin pages; SmartScreen warns until a
-  code-signing certificate is bought.
-- **Android app** builds on GitHub CI (debug APK) but has not been run on a phone yet; release signing needs the owner's keystore. Seller and
-  rider use the website (rider page is a mobile web page, not a separate native app).
-- **UI:** CI takes website screenshots with demo data (job `web-preview`); full click-through testing on real devices still to do.
-- **OTP/SMS:** provider is configurable; only a development console provider exists. Real OTP must not be simulated in
-  production, so phone OTP stays off until a provider is approved.
-- **Push notifications (FCM)** not wired to a Firebase project. In-app notification records exist.
-- **Courier:** manual booking and tracking numbers only; no courier API integration.
-- **Online payments** (JazzCash, Easypaisa, cards) not integrated; flag OFF. COD and pay-at-pickup only.
-- **Live GPS tracking, chat, referrals, loyalty, sponsored products, franchise** have flags (OFF) but no full features.
-- **Media storage:** on the cloud without R2, photos are kept in the database (`MEDIA_FALLBACK=database`, 300 MB in total,
-  2 MB per photo; the website shrinks big photos first). When it is full, uploads answer `storage_unavailable` and the owner
-  switches on R2 (needs a card) and moves the photos there from the Windows app. The shop server and demo keep photos on disk.
-- **Daily backup to the PC (docs/CLOUD_SETUP.md):** runs only while the Windows app is open and the Super Admin is signed in.
-  It copies table by table, so it is not one frozen moment: an order placed during the copy may be in one table and not yet
-  in another (the next day's backup has it). After restoring on the PC, staff set up their authenticator again, and sellers'
-  encrypted bank details cannot be read on the PC (the cloud's key never leaves the cloud). Not tried yet against a real cloud.
-- **Windows notifications** come from the app checking every minute; they are not instant push messages.
-- **Search** uses Postgres full-text search; no typo tolerance or Urdu stemming yet.
-- **Product listing** respects city and global flags; seller- and category-level overrides are enforced at checkout and in
-  admin, not yet in every listing query.
-- **TOTP** codes are not blocked from reuse within their 30-second window (replay protection still to add).
-- **Legal pages** are draft templates, not legal advice; a lawyer must review them.
-- **Tax:** rate defaults to 0% and is configurable; confirm with a tax adviser.
-- **Backups:** `scripts/backup.sh` (encrypted pg_dump) is tested locally; on the free cloud the daily copy is done by the
-  Windows app instead. Supabase free keeps no point-in-time recovery.
-- **Account deletion:** requests are recorded but anonymisation is done by staff; no automatic job yet.
-- **Rate limiting** is in memory per server instance; on Cloudflare Workers it should move to a shared store (Durable Object or KV) before launch. Login lockout and OTP limits are stored in the database and are not affected.
+Date: 2026-12-22. The full list with every requirement is in FEATURE_GAP_ANALYSIS.md.
+
+**Where things run**
+- The live site runs the older `main`. The work on `pilot-v1` is **not live**.
+- The Android app was tried on an emulator, never yet on a real phone. The .aab from CI is not signed for Play until the upload key exists.
+- The Windows admin app is not signed, so Windows shows a warning.
+
+**Outside services that are not connected**
+- SMS and phone codes, e-mail, push messages to a closed phone, online payment, courier companies' systems. A forgotten password is handled by staff on WhatsApp.
+
+**Shop and orders**
+- A return gives the money back; swapping for another item is not built. The app cannot attach photos to a return (the website can).
+- Courier steps and the parcel coming back are written by hand; courier cash is checked per company, not per parcel.
+- Referral, loyalty, sponsored products, product videos and franchise are not built; their switches refuse to turn on.
+- Settings for one shop or one category work at checkout and in admin, not in every product list.
+- Search forgives small mistakes and common Roman Urdu words; it does not know every spelling.
+- A monthly shop fee is charged by a click, not by itself.
+
+**Admin**
+- Choosing many rows at once exists only for banners (and the product file). The homepage "layout" value has no effect.
+- Shop and admin screens are Roman Urdu with English; customer pages and the app are in English and Urdu.
+
+**Running it**
+- The daily backup to the owner's PC runs only while the Windows app is open. It copies table by table, so an order placed during the copy may be half in it.
+  After restoring on a PC, staff set up the authenticator again and shops' bank details cannot be read there.
+- Photos are kept in the database (300 MB in total) until R2 is switched on.
+- Nobody is alerted from outside when the site is down.
+- The free plan allows 10 ms of computing per request; new passwords use 10,000 rounds there instead of 100,000.
+- Policy texts were not read by a lawyer; tax starts at 0%.

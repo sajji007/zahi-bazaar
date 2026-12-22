@@ -24,6 +24,8 @@ DATABASE_URL=... ADMIN_URL=postgres://.../postgres BACKUP_FILE=... BACKUP_KEY_FI
 Decrypts, checks SHA-256, restores into a brand-new scratch database, checks table count, ledger balance and migrations, records the
 result, then drops the scratch database. **It never touches the live database.**
 
+Newest results: BACKUP_AND_RECOVERY_REPORT.md.
+
 ## Results from the development sandbox (2026-12-14)
 | Test | Result |
 |---|---|

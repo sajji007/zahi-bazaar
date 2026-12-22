@@ -1,3 +1,5 @@
+> Older record. The current results are in [TEST_RESULTS.md](TEST_RESULTS.md).
+
 # Test Report
 
 Run date: 2026-12-14 (sandbox) and 2026-12-15 (GitHub Actions CI), development sandbox, Postgres 16 (local), Node 22. Each test file uses its own fresh database with all

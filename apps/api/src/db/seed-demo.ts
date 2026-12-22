@@ -212,6 +212,8 @@ export async function seedDemo(o: SeedDemoOptions) {
       const t = (await login(DEMO_PHONES.offlineAdmin, password)).accessToken as string;
       const s = must(await call('POST', '/v1/auth/mfa/setup', { token: t }), 200, 'demo admin mfa setup').json;
       must(await call('POST', '/v1/auth/mfa/verify', { token: t, body: { code: await totpAt(s.secret, Date.now()) } }), 200, 'demo admin mfa verify');
+      // a code counts once; forget this one, so the code on the demo's login screen works at once
+      await sql`UPDATE users SET mfa_last_step = NULL WHERE phone = ${DEMO_PHONES.offlineAdmin}`;
       offlineAdminMfaSecret = s.secret as string;
       log(`Demo Super Admin (offline demo only): ${DEMO_PHONES.offlineAdmin}`);
     }
