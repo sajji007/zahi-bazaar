@@ -3,6 +3,8 @@ import { Hono } from 'hono';
 import type { AppVars, Env, Sql } from './env';
 import { configurePasswordHashing } from './lib/crypto';
 import { authenticate, cors, maintenanceGuard, onError, rateLimit, requestContext, securityHeaders } from './middleware';
+import { AppError } from './lib/errors';
+import { requireUser } from './services/core';
 import { publicRoutes } from './modules/public';
 import { authRoutes } from './modules/auth';
 import { customerRoutes } from './modules/customer';
@@ -29,6 +31,12 @@ export function createApp(deps: { env: Env; sql: () => Sql }) {
   app.route('/v1', sellerRoutes);
   app.route('/v1', mediaRoutes);
   app.route('/v1/rider', riderRoutes);
+  // one door for everything under /admin: signed in, and staff; each route then checks its own permission
+  app.use('/v1/admin/*', async (c, next) => {
+    const p = requireUser(c.get('principal'));
+    if (!p.grants.some((g) => !g.sellerId && !['customer', 'rider'].includes(g.role))) throw new AppError('forbidden', 'Staff only');
+    await next();
+  });
   app.route('/v1/admin/official', officialRoutes);
   app.route('/v1/admin', deskRoutes);
   app.route('/v1/admin', adminControlRoutes);

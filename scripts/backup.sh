@@ -11,12 +11,14 @@ set -euo pipefail
 : "${BACKUP_DIR:?BACKUP_DIR is required}"
 : "${BACKUP_KEY_FILE:?BACKUP_KEY_FILE is required}"
 KIND="${KIND:-database_daily}"
-RETENTION_DAYS="${RETENTION_DAYS:-30}"
 PGBIN="${PGBIN:-/usr/lib/postgresql/16/bin}"
 mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FILE="$BACKUP_DIR/zahi-bazaar-$KIND-$STAMP.dump.enc"
 q() { psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qtAX -c "$1"; }
+# how long daily copies are kept: Settings Center → "Keep daily backups (days)", unless given here
+RETENTION_DAYS="${RETENTION_DAYS:-$(q "SELECT value FROM platform_settings WHERE key = 'backup.daily_retention_days'")}"
+[[ "$RETENTION_DAYS" =~ ^[0-9]+$ ]] || RETENTION_DAYS=30
 
 ID="$(q "INSERT INTO backup_records (kind, status, encrypted, retention_until) VALUES ('$KIND','running', true, now() + interval '$RETENTION_DAYS days') RETURNING id" | head -1)"
 fail() { q "UPDATE backup_records SET status='failed', error=\$\$$1\$\$, finished_at=now() WHERE id='$ID'" || true; echo "backup failed: $1" >&2; exit 1; }
