@@ -120,7 +120,7 @@ export async function deliveryOptions(db: Db, variantId: string, dest: Destinati
 /**
  * SQL predicate used by product listings, mirroring deliveryOptions() so a product is never shown as
  * deliverable when it is not. Expects aliases p (products), s (sellers), st (stores), oc (origin city).
- * Area-level seller coverage is checked when an area is given.
+ * Area-level seller coverage is checked when an area is given; without one, shops that deliver to some areas are listed.
  */
 export function deliverableSql(db: Db, dest: Destination, flags: Record<string, boolean>, destCity: Record<string, unknown>, mode: 'all' | 'local' | 'nationwide') {
   const areaId = dest.areaId ?? null;
@@ -128,6 +128,8 @@ export function deliverableSql(db: Db, dest: Destination, flags: Record<string, 
     ? db`(p.allow_seller_delivery AND oc.local_shopping AND oc.seller_self_delivery AND EXISTS (
             SELECT 1 FROM seller_delivery_settings ds WHERE ds.seller_id = s.id AND ds.self_delivery_enabled AND NOT ds.paused)
           AND (NOT EXISTS (SELECT 1 FROM seller_delivery_coverage cv WHERE cv.seller_id = s.id)
+               -- area not chosen yet: list the shop's items; the product page and the cart ask for the area and show the real options
+               OR ${areaId}::uuid IS NULL
                OR (${areaId}::uuid IS NOT NULL AND EXISTS (
                     SELECT 1 FROM seller_delivery_coverage cv
                      LEFT JOIN delivery_zone_areas dza ON dza.zone_id = cv.zone_id

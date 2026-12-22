@@ -7,8 +7,10 @@ import { getPublished, OFFICIAL_STORE_ID, storeDocKey } from '../services/config
 import { publicSettings } from '../services/settings';
 import { platformOf } from '../middleware';
 import { deliverableSql, deliveryOptions } from '../services/shipping';
-import { page, type C } from './util';
+import { body, page, uuid, type C } from './util';
 import { openState, type Hours } from '../services/hours';
+import { correctQuery } from '../lib/fuzzy';
+import { z } from 'zod';
 
 export const publicRoutes = new Hono<{ Variables: AppVars }>();
 
@@ -163,7 +165,7 @@ publicRoutes.get('/search', async (c) => {
   const onSale = c.req.query('onSale') === '1';
   const { limit, offset, page: pg } = page(c);
   const deliverable = deliverableSql(db, { cityId: city!.id as string, areaId }, flags, city!, mode);
-  const text = q
+  const textFor = (q: string) => q
     ? db`AND (p.search_vector @@ websearch_to_tsquery('simple', ${q}) OR p.title_en ILIKE ${'%' + q + '%'}
               OR p.title_ur ILIKE ${'%' + q + '%'} OR p.search_aliases ILIKE ${'%' + q + '%'})`
     : db``;
@@ -171,23 +173,32 @@ publicRoutes.get('/search', async (c) => {
     ? db`AND p.category_id IN (WITH RECURSIVE t AS (SELECT id FROM categories WHERE slug = ${category}
             UNION ALL SELECT ch.id FROM categories ch JOIN t ON ch.parent_id = t.id) SELECT id FROM t)`
     : db``;
-  const order = sort === 'price_asc' ? db`price ASC NULLS LAST` : sort === 'price_desc' ? db`price DESC NULLS LAST`
+  const orderFor = (q: string) => sort === 'price_asc' ? db`price ASC NULLS LAST` : sort === 'price_desc' ? db`price DESC NULLS LAST`
     : sort === 'newest' ? db`p.published_at DESC NULLS LAST` : sort === 'rating' ? db`p.rating_avg DESC, p.rating_count DESC`
     : sort === 'relevance' && q ? db`ts_rank(p.search_vector, websearch_to_tsquery('simple', ${q})) DESC, p.sold_count DESC`
     : db`p.is_local DESC, p.sold_count DESC`;
-  const rows = await db`
+  const find = (q: string) => db`
     SELECT * FROM (
       SELECT ${productCard(db)}, p.published_at, p.search_vector, (s.city_id = ${city!.id as string}) AS is_local
         FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id JOIN cities oc ON oc.id = s.city_id
-       WHERE ${deliverable} ${text} ${cat} AND p.deleted_at IS NULL AND st.is_active
+       WHERE ${deliverable} ${textFor(q)} ${cat} AND p.deleted_at IS NULL AND st.is_active
          AND EXISTS (SELECT 1 FROM product_variants v JOIN inventory i ON i.variant_id = v.id
                       WHERE v.product_id = p.id AND v.is_active AND i.on_hand - i.reserved > 0)
     ) p
      WHERE (${min}::bigint IS NULL OR p.price >= ${min}) AND (${max}::bigint IS NULL OR p.price <= ${max})
        AND (NOT ${onSale}::boolean OR p.price < p.list_price)
-     ORDER BY ${order} LIMIT ${limit + 1} OFFSET ${offset}`;
+     ORDER BY ${orderFor(q)} LIMIT ${limit + 1} OFFSET ${offset}`;
+  let rows = await find(q);
+  // Nothing found: try again with the nearest words that exist in this marketplace ("chini" → sugar, "chrger" → charger).
+  let correctedQuery: string | null = null;
+  if (q && rows.length === 0 && pg === 1) {
+    const texts = await db`SELECT p.title_en, p.title_ur, p.search_aliases FROM products p
+                            WHERE p.status = 'published' AND p.deleted_at IS NULL ORDER BY p.sold_count DESC LIMIT 1000`;
+    const better = correctQuery(q, texts.map((t) => `${t.title_en} ${t.title_ur ?? ''} ${t.search_aliases ?? ''}`));
+    if (better) { rows = await find(better); if (rows.length) correctedQuery = better; }
+  }
   const items = rows.slice(0, limit).map(({ search_vector: _sv, ...r }) => r);
-  return c.json({ items, page: pg, hasMore: rows.length > limit, mode, city: city!.slug });
+  return c.json({ items, page: pg, hasMore: rows.length > limit, mode, city: city!.slug, correctedQuery });
 });
 
 publicRoutes.get('/products/:slug', async (c) => {
@@ -233,6 +244,16 @@ publicRoutes.get('/delivery-options/:variantId', async (c) => {
   const v = c.req.param('variantId');
   if (!/^[0-9a-f-]{36}$/.test(v)) fail('not_found', 'Not found');
   return c.json({ options: await deliveryOptions(c.get('db'), v, { cityId: city!.id as string, areaId }) });
+});
+
+/** Delivery choices for a whole cart in one question (the cart asks again whenever the area changes). */
+publicRoutes.post('/delivery-options', async (c) => {
+  const city = await cityFrom(c, true);
+  const b = await body(c, z.object({ variantIds: z.array(uuid).min(1).max(50), areaId: uuid.nullable().optional() }));
+  const db = c.get('db');
+  const ids = [...new Set(b.variantIds)];
+  const all = await Promise.all(ids.map((v) => deliveryOptions(db, v, { cityId: city!.id as string, areaId: b.areaId ?? null })));
+  return c.json({ options: Object.fromEntries(ids.map((v, i) => [v, all[i]])) });
 });
 
 publicRoutes.get('/stores/:slug', async (c) => {

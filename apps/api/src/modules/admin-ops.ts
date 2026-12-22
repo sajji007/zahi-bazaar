@@ -9,6 +9,7 @@ import { transition, type SubStatus } from '../services/orders';
 import * as fin from '../services/finance';
 import { trialBalance } from '../services/ledger';
 import { bumpRevision } from '../services/config';
+import { normalizePhone, revokeAllSessions, staffResetCode } from '../services/auth';
 import { salesReport } from '../services/report';
 import { body, inTx, page, param, paisa, slug, uuid, codeSecret, type C } from './util';
 
@@ -469,15 +470,117 @@ adminOpsRoutes.post('/orders/:soId/override', async (c) => {
 
 // ---------------------------------------------------------------- riders + shipments
 adminOpsRoutes.post('/riders', async (c) => {
-  const b = await body(c, z.object({ userId: uuid, cityId: uuid, vehicle: z.string().max(60).optional() }));
+  const b = await body(c, z.object({ userId: uuid.optional(), phone: z.string().max(20).optional(), cityId: uuid, vehicle: z.string().max(60).optional() }));
   const p = requirePerm(c.get('principal'), 'riders.manage', b.cityId);
   return c.json(await inTx(c, async (tx) => {
-    const [r] = await tx`INSERT INTO riders (user_id, city_id, status, vehicle) VALUES (${b.userId}, ${b.cityId}, 'active', ${b.vehicle ?? null}) RETURNING *`;
-    await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${b.userId}, 'rider', ${b.cityId}, ${p.userId}) ON CONFLICT DO NOTHING`;
+    if (!b.userId && !b.phone) fail('validation_failed', 'Enter the mobile number of the rider');
+    const [u] = b.userId ? await tx`SELECT id FROM users WHERE id = ${b.userId} AND status = 'active'`
+      : await tx`SELECT id FROM users WHERE phone = ${normalizePhone(b.phone!)} AND status = 'active'`;
+    if (!u) fail('not_found', 'No account with this number. Ask the rider to create an account first.');
+    const userId = u.id as string;
+    const [was] = await tx`SELECT 1 FROM riders WHERE user_id = ${userId}`;
+    if (was) fail('conflict', 'This person is already a rider');
+    const [r] = await tx`INSERT INTO riders (user_id, city_id, status, vehicle) VALUES (${userId}, ${b.cityId}, 'active', ${b.vehicle ?? null}) RETURNING *`;
+    await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${userId}, 'rider', ${b.cityId}, ${p.userId}) ON CONFLICT DO NOTHING`;
     await audit(tx, p, 'rider.created', 'rider', r.id as string, { after: r, cityId: b.cityId });
     return r;
   }), 201);
 });
+adminOpsRoutes.get('/riders', async (c) => {
+  requireUser(c.get('principal'));
+  const manage = scopeList(c, 'riders.manage'), ship = scopeList(c, 'shipments.manage');
+  const cities = manage === null || ship === null ? null : [...new Set([...manage, ...ship])];
+  if (cities && cities.length === 0) fail('forbidden', 'You do not have permission for this action');
+  return c.json({ riders: await c.get('db')`SELECT r.id, r.status, r.is_available, r.vehicle, r.city_id, ci.name_en AS city_name, u.full_name, u.phone,
+        (SELECT count(*)::int FROM delivery_assignments da WHERE da.assignee_user_id = r.user_id AND da.status IN ('assigned','picked_up','out_for_delivery')) AS active_deliveries
+      FROM riders r JOIN users u ON u.id = r.user_id JOIN cities ci ON ci.id = r.city_id
+     WHERE (${cities}::uuid[] IS NULL OR r.city_id = ANY(${cities}::uuid[])) ORDER BY r.status, u.full_name LIMIT 200` });
+});
+adminOpsRoutes.patch('/riders/:id', async (c) => {
+  const id = param(c, 'id');
+  const b = await body(c, z.object({ status: z.enum(['active', 'suspended']) }));
+  return c.json(await inTx(c, async (tx) => {
+    const [r] = await tx`SELECT * FROM riders WHERE id = ${id} FOR UPDATE`;
+    if (!r) fail('not_found', 'Rider not found');
+    const p = requirePerm(c.get('principal'), 'riders.manage', r.city_id as string);
+    await tx`UPDATE riders SET status = ${b.status}, is_available = is_available AND ${b.status === 'active'} WHERE id = ${id}`;
+    await audit(tx, p, `rider.${b.status}`, 'rider', id, { before: { status: r.status }, after: b, cityId: r.city_id as string });
+    return { ok: true };
+  }));
+});
+
+// ---------------------------------------------------------------- people: forgotten passwords and account deletion (no paid SMS needed)
+const CUSTOMER_SIDE = ['customer', 'rider', 'seller_owner', 'seller_manager', 'seller_catalog', 'seller_delivery'];
+
+/** Finds one account by its full mobile number or email. There is no browsing of customers. */
+adminOpsRoutes.get('/people/find', async (c) => {
+  requirePerm(c.get('principal'), 'support.handle', null);
+  const q = (c.req.query('q') ?? '').trim();
+  if (q.length < 5) fail('validation_failed', 'Enter the full mobile number or email');
+  const who = q.includes('@') ? q.toLowerCase() : normalizePhone(q);
+  const [u] = await c.get('db')`SELECT u.id, u.full_name, u.phone, u.email, u.status, u.created_at, u.locked_until,
+        (SELECT count(*)::int FROM orders o WHERE o.customer_id = u.id) AS orders,
+        (SELECT coalesce(array_agg(DISTINCT r.role_code), '{}') FROM user_roles r WHERE r.user_id = u.id) AS roles
+      FROM users u WHERE u.phone = ${who} OR u.email = ${who}`;
+  if (!u) fail('not_found', 'No account with this number or email');
+  return c.json({ person: u });
+});
+
+adminOpsRoutes.post('/people/:id/reset-code', async (c) => {
+  const id = param(c, 'id');
+  const p = requirePerm(c.get('principal'), 'support.handle', null);
+  requireReauth(p);
+  return c.json(await inTx(c, async (tx) => {
+    const [u] = await tx`SELECT phone, email, status FROM users WHERE id = ${id}`;
+    if (!u || u.status !== 'active') fail('not_found', 'No active account');
+    const staff = await tx`SELECT 1 FROM user_roles WHERE user_id = ${id} AND role_code <> ALL(${CUSTOMER_SIDE}) LIMIT 1`;
+    if (staff.length) fail('forbidden', 'Staff passwords cannot be reset from here');
+    const destination = (u.phone ?? u.email) as string;
+    const code = await staffResetCode(tx, destination);
+    await audit(tx, p, 'user.reset_code_created', 'user', id);
+    return { code, sendTo: destination, validHours: 24 };
+  }));
+});
+
+adminOpsRoutes.get('/people/deletion-requests', async (c) => {
+  requirePerm(c.get('principal'), 'support.handle', null);
+  return c.json({ requests: await c.get('db')`SELECT d.id, d.reason, d.status, d.created_at, u.id AS user_id, u.full_name, u.phone, u.email,
+        EXISTS (SELECT 1 FROM sellers s WHERE s.owner_user_id = u.id) AS has_shop,
+        (SELECT count(*)::int FROM seller_orders so JOIN orders o ON o.id = so.order_id WHERE o.customer_id = u.id
+            AND so.status NOT IN ('delivered','completed','cancelled','refunded','returned')) AS open_orders
+      FROM account_deletion_requests d JOIN users u ON u.id = d.user_id WHERE d.status IN ('requested','processing') ORDER BY d.created_at` });
+});
+
+/** Carries out a customer's deletion request: personal details go, order and money records stay (they must be kept). Cannot be undone. */
+adminOpsRoutes.post('/people/deletion-requests/:id/complete', async (c) => {
+  const id = param(c, 'id');
+  const p = requirePerm(c.get('principal'), 'support.handle', null);
+  requireReauth(p);
+  return c.json(await inTx(c, async (tx) => {
+    const [d] = await tx`SELECT * FROM account_deletion_requests WHERE id = ${id} FOR UPDATE`;
+    if (!d || !['requested', 'processing'].includes(d.status as string)) fail('not_found', 'Request not found');
+    const uid = d.user_id as string;
+    const [staff] = await tx`SELECT 1 FROM user_roles WHERE user_id = ${uid} AND role_code <> ALL(${CUSTOMER_SIDE}) LIMIT 1`;
+    if (staff) fail('forbidden', 'Staff accounts cannot be deleted from here');
+    const [shop] = await tx`SELECT 1 FROM sellers WHERE owner_user_id = ${uid} LIMIT 1`;
+    if (shop) fail('conflict', 'This person owns a shop. Close the shop and settle its account first.');
+    const [open] = await tx`SELECT 1 FROM seller_orders so JOIN orders o ON o.id = so.order_id WHERE o.customer_id = ${uid}
+                              AND so.status NOT IN ('delivered','completed','cancelled','refunded','returned') LIMIT 1`;
+    if (open) fail('conflict', 'This person still has an open order. Finish or cancel it first.');
+    await revokeAllSessions(tx, uid);
+    await tx`DELETE FROM addresses WHERE user_id = ${uid}`;
+    await tx`DELETE FROM wishlists WHERE user_id = ${uid}`;
+    await tx`DELETE FROM carts WHERE user_id = ${uid}`;
+    await tx`DELETE FROM device_tokens WHERE user_id = ${uid}`;
+    await tx`DELETE FROM notifications WHERE user_id = ${uid}`;
+    await tx`UPDATE users SET full_name = 'Deleted account', phone = NULL, email = ${`deleted-${uid}@deleted.invalid`}, password_hash = NULL,
+               phone_verified_at = NULL, email_verified_at = NULL, status = 'deleted' WHERE id = ${uid}`;
+    await tx`UPDATE account_deletion_requests SET status = 'completed', reason = NULL WHERE id = ${id}`;
+    await audit(tx, p, 'account.deleted', 'user', uid);
+    return { ok: true };
+  }));
+});
+
 adminOpsRoutes.post('/shipments/:id/assign-rider', async (c) => {
   const id = param(c, 'id');
   const b = await body(c, z.object({ riderId: uuid }));

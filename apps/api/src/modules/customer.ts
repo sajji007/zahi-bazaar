@@ -9,7 +9,7 @@ import { normalizePhone } from '../services/auth';
 import { deliveryCode, transition, type SubStatus } from '../services/orders';
 import { requestReturn } from '../services/finance';
 import { flagGate, rateLimit } from '../middleware';
-import { body, codeSecret, inTx, page, param } from './util';
+import { body, codeSecret, inTx, page, param, type C } from './util';
 
 export const customerRoutes = new Hono<{ Variables: AppVars }>();
 customerRoutes.use('/reviews', flagGate('product_reviews'));
@@ -110,16 +110,20 @@ customerRoutes.get('/orders', async (c) => {
   const p = requireUser(c.get('principal'));
   const { limit, offset } = page(c);
   const rows = await c.get('db')`SELECT id, order_number, status, grand_total, payment_method, placed_at,
-      (SELECT count(*)::int FROM seller_orders so WHERE so.order_id = o.id) AS shipments
+      (SELECT count(*)::int FROM seller_orders so WHERE so.order_id = o.id) AS shipments,
+      (SELECT array_agg(so.status ORDER BY so.sub_number) FROM seller_orders so WHERE so.order_id = o.id) AS shipment_statuses,
+      (SELECT string_agg(DISTINCT st.name, ', ') FROM seller_orders so JOIN stores st ON st.id = so.store_id WHERE so.order_id = o.id) AS stores,
+      (SELECT array_agg(oi.title_snapshot ORDER BY oi.id) FROM order_items oi JOIN seller_orders so ON so.id = oi.seller_order_id WHERE so.order_id = o.id) AS item_titles,
+      (SELECT ma.storage_key FROM order_items oi JOIN seller_orders so ON so.id = oi.seller_order_id
+         JOIN product_media pm ON pm.product_id = oi.product_id JOIN media_assets ma ON ma.id = pm.media_id
+        WHERE so.order_id = o.id ORDER BY oi.id, pm.sort_order LIMIT 1) AS image_key
       FROM orders o WHERE customer_id = ${p.userId} ORDER BY placed_at DESC LIMIT ${limit} OFFSET ${offset}`;
   return c.json({ orders: rows });
 });
 
-customerRoutes.get('/orders/:id', async (c) => {
-  const p = requireUser(c.get('principal'));
+/** Everything one order's page needs. Callers must already have checked that the asker owns the order. */
+async function orderView(c: C, o: Record<string, unknown>) {
   const db = c.get('db');
-  const [o] = await db`SELECT * FROM orders WHERE id = ${param(c, 'id')} AND customer_id = ${p.userId}`;
-  if (!o) fail('not_found', 'Order not found');
   const subs = await db`SELECT so.id, so.sub_number, so.status, so.delivery_method, so.items_total, so.shipping_charge, so.seller_discount,
                                so.platform_discount, so.tax_amount, so.cod_amount, st.name AS store_name, st.slug AS store_slug, st.pickup_address,
                                sl.contact_phone AS store_phone,
@@ -139,7 +143,28 @@ customerRoutes.get('/orders/:id', async (c) => {
     confirmationCode: ['delivered', 'completed', 'cancelled', 'refunded', 'returned'].includes(s.status as string) || s.delivery_method === 'courier'
       ? null : await deliveryCode(codeSecret(c), s.id as string, s.delivery_method === 'pickup' ? 'pickup' : 'delivery'),
   })));
-  return c.json({ order: o, sellerOrders: withCodes, items, events });
+  return { order: o, sellerOrders: withCodes, items, events };
+}
+
+customerRoutes.get('/orders/:id', async (c) => {
+  const p = requireUser(c.get('principal'));
+  const [o] = await c.get('db')`SELECT * FROM orders WHERE id = ${param(c, 'id')} AND customer_id = ${p.userId}`;
+  if (!o) fail('not_found', 'Order not found');
+  return c.json(await orderView(c, o));
+});
+
+/** Order tracking without an account: the order number and the mobile number it was placed with, both together. */
+customerRoutes.post('/orders/track', rateLimit('track', 20, 900), async (c) => {
+  const b = await body(c, z.object({ orderNumber: z.string().trim().min(5).max(40), phone: z.string().max(20) }));
+  const phone = normalizePhone(b.phone);
+  const [o] = await c.get('db')`SELECT id, order_number, status, grand_total, items_total, shipping_total, discount_total, payment_method, placed_at,
+        guest_contact, address_snapshot FROM orders WHERE order_number = ${b.orderNumber.toUpperCase()}`;
+  const phones = [(o?.guest_contact as { phone?: string } | null)?.phone, (o?.address_snapshot as { phone?: string } | null)?.phone]
+    .filter((x): x is string => !!x).map((x) => { try { return normalizePhone(x); } catch { return ''; } });
+  // one answer for "no such order" and "wrong number", so order numbers cannot be tested one by one
+  if (!o || !phones.includes(phone)) fail('not_found', 'No order was found with this order number and mobile number');
+  const { guest_contact: _g, address_snapshot: _a, ...safe } = o;
+  return c.json(await orderView(c, safe));
 });
 
 customerRoutes.post('/orders/sub/:soId/cancel', async (c) => {

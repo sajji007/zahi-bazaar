@@ -166,6 +166,18 @@ export async function requestOtp(db: Db, env: Env, destination: string, purpose:
   return { sent: true, _devCode: env.APP_ENV === 'test' ? code : undefined };
 }
 
+/**
+ * Forgotten password without paid SMS: staff make a one-time code and send it to the account's OWN number (WhatsApp or a call).
+ * The code is returned once and only its hash is kept. Works for 24 hours, 5 tries, and replaces any earlier code.
+ */
+export async function staffResetCode(db: Db, destination: string): Promise<string> {
+  const code = randomDigits(6);
+  await db`UPDATE otp_challenges SET consumed_at = now() WHERE destination = ${destination} AND purpose = 'password_reset' AND consumed_at IS NULL`;
+  await db`INSERT INTO otp_challenges (destination, purpose, code_hash, expires_at)
+           VALUES (${destination}, 'password_reset', ${await sha256Hex(`${destination}:${code}`)}, now() + interval '24 hours')`;
+  return code;
+}
+
 export async function verifyOtp(db: Db, destination: string, purpose: string, code: string): Promise<boolean> {
   const [c] = await db`SELECT * FROM otp_challenges WHERE destination = ${destination} AND purpose = ${purpose} AND consumed_at IS NULL
                         AND expires_at > now() ORDER BY created_at DESC LIMIT 1 FOR UPDATE`;
