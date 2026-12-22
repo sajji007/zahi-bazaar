@@ -10,7 +10,7 @@ export default function Legal() {
   if (error) return <Msg error={error} />;
   if (!data) return null;
   return (
-    <article className="card">
+    <article className="card legal">
       <h1>{pick(locale, data.title_en, data.title_ur)}</h1>
       {data.is_draft_template && <div className="alert info">Draft template — to be reviewed by a qualified lawyer before launch.</div>}
       <div style={{ whiteSpace: 'pre-wrap' }}>{pick(locale, data.body_en, data.body_ur)}</div>

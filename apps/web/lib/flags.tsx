@@ -29,5 +29,8 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
 export function useFlag(key: string): boolean { return useContext(FlagsCtx)[key] !== false; }
 export function useFlags() { const f = useContext(FlagsCtx); return (key: string) => f[key] !== false; }
 
+/** True only when the server has said the switch is on (for things that must not be offered by accident). */
+export function useFlagOn(key: string): boolean { return useContext(FlagsCtx)[key] === true; }
+
 /** Renders its children only while the switch is on. */
 export function Show({ flag, children }: { flag: string; children: ReactNode }) { return useFlag(flag) ? <>{children}</> : null; }

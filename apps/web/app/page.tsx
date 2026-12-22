@@ -5,13 +5,15 @@ import { api, getCity, mediaUrl, setCity } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';
 import { Grid, useApi, type Card } from '@/components/ui';
 import { CAT_ICON } from '@/components/Shell';
+import { Icon } from '@/components/icons';
+import { useFlags } from '@/lib/flags';
 
 type Home = {
   city: { slug: string; name_en: string; name_ur: string; launch_state: string } | null; comingSoon: boolean;
   sections: { id: string; template: string; titleEn?: string; titleUr?: string; textEn?: string; textUr?: string; source?: string; limit?: number }[];
   banners: { id: string; image_key: string; link_url: string | null; alt_en: string | null }[];
-  localStores: { slug: string; name: string; is_verified: boolean }[];
-  officialStore: { slug: string; name: string; nameUr: string | null; description: string | null; colors: { primary: string; accent: string };
+  localStores: { slug: string; name: string; name_ur: string | null; logo_key: string | null; rating_avg: number; is_verified: boolean }[];
+  officialStore: { slug: string; name: string; nameUr: string | null; description: string | null; descriptionUr?: string | null; colors: { primary: string; accent: string };
     badge: { visible: boolean; labelEn: string; labelUr: string } } | null;
 };
 
@@ -41,20 +43,30 @@ function CityPicker() {
   );
 }
 
+/** The bazaar awning: striped cloth with a scalloped edge, the sign of this shop front. */
+function Awning({ colors }: { colors?: [string, string] }) {
+  return <span className="awning" aria-hidden style={colors ? { ['--a1' as string]: colors[0], ['--a2' as string]: colors[1] } : undefined} />;
+}
+
 function Hero({ cityName, ur }: { cityName: string; ur: boolean }) {
   return (
-    <section className="hero">
-      <div>
-        <span className="pill">📍 {cityName}</span>
-        <h1>{ur ? `${cityName} کی دکانیں، اب آپ کے فون پر` : `The shops of ${cityName}, now on your phone`}</h1>
-        <p>{ur ? 'قریبی دکانوں سے آرڈر کریں، گھر پر ڈیلیوری لیں اور پیسے سامان ملنے پر دیں۔' : 'Order from nearby shops, get it delivered to your door and pay when it arrives.'}</p>
-        <div className="row">
-          <Link className="btn big" href="/search">{ur ? 'خریداری شروع کریں' : 'Start shopping'}</Link>
-          <Link className="btn big light" href="/seller">{ur ? 'اپنی دکان لگائیں' : 'Open your shop'}</Link>
+    <section className="front">
+      <Awning />
+      <div className="front-in">
+        <div>
+          <h1>{ur ? `${cityName} کا بازار، آپ کے گھر تک` : `${cityName}'s bazaar, at your door`}</h1>
+          <p>{ur ? 'اپنے شہر کی دکانوں سے منگوائیں۔ سامان دیکھ کر پیسے دیں۔' : 'Order from the shops you know. Pay when it reaches you.'}</p>
+          <div className="row">
+            <Link className="btn big" href="/categories">{ur ? 'خریداری شروع کریں' : 'Start shopping'}</Link>
+            <Link className="front-sell" href="/seller">{ur ? 'اپنی دکان کھولیں' : 'Open your shop'}</Link>
+          </div>
         </div>
+        <ul className="front-facts">
+          <li><Icon name="cash" /><span>{ur ? 'کیش آن ڈیلیوری' : 'Cash on delivery'}</span></li>
+          <li><Icon name="lock" /><span>{ur ? 'سامان صرف آپ کے کوڈ پر' : 'Handed over only with your code'}</span></li>
+          <li><Icon name="shop" /><span>{ur ? 'آپ کے شہر کی دکانیں' : 'Shops from your own city'}</span></li>
+        </ul>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="heroart" src="/brand/zahi-bazaar-logo-transparent.png" alt="" />
     </section>
   );
 }
@@ -65,12 +77,11 @@ function Categories({ ur }: { ur: boolean }) {
   if (!top.length) return null;
   return (
     <section className="section">
-      <h2>{ur ? 'کیٹیگریز' : 'Shop by category'}</h2>
-      <div className="cats rail">
-        {top.map((c) => (
-          <Link key={c.id} href={`/search?category=${c.slug}`} className="cat">
-            <span className="ico">{CAT_ICON[c.slug] ?? '🏷️'}</span>
-            <span>{ur ? c.name_ur ?? c.name_en : c.name_en}</span>
+      <div className="shead"><h2>{ur ? 'کیٹیگریز' : 'Categories'}</h2><Link href="/categories">{ur ? 'سب دیکھیں' : 'See all'}</Link></div>
+      <div className="tiles-cat rail2">
+        {top.map((c, i) => (
+          <Link key={c.id} href={`/search?category=${c.slug}`} className={`tcat t${i % 6}`}>
+            <span aria-hidden>{CAT_ICON[c.slug] ?? '🏷️'}</span>{ur ? c.name_ur ?? c.name_en : c.name_en}
           </Link>
         ))}
       </div>
@@ -78,20 +89,16 @@ function Categories({ ur }: { ur: boolean }) {
   );
 }
 
-function Trust({ ur }: { ur: boolean }) {
-  const items = ur
-    ? [['💵', 'کیش آن ڈیلیوری', 'سامان ملنے پر ادائیگی'], ['🏪', 'مقامی دکانیں', 'آپ کے شہر کے تصدیق شدہ دکاندار'], ['🔐', 'ڈیلیوری کوڈ', 'صرف صحیح شخص کو سامان'], ['↩️', 'آسان واپسی', 'پالیسی کے مطابق']]
-    : [['💵', 'Cash on Delivery', 'Pay when your order arrives'], ['🏪', 'Local shops', 'Verified sellers in your city'], ['🔐', 'Delivery code', 'Handed over to the right person'], ['↩️', 'Easy returns', 'As per the shop policy']];
-  return <section className="trust">{items.map(([i, h, d]) => <div key={h}><span>{i}</span><b>{h}</b><small>{d}</small></div>)}</section>;
-}
+const SHOP_COLORS: [string, string][] = [['#E87918', '#FCE7D2'], ['#1649A5', '#DCE8FB'], ['#12734F', '#DDF0E6'], ['#A8325E', '#F8E0E6']];
 
 /** A homepage product row. Hidden when it has nothing to show, so the page never shows empty sections. */
 function Showcase({ title, source, limit, onSale }: { title: string; source?: string; limit?: number; onSale?: boolean }) {
+  const ur = useI18n().locale === 'ur';
   const mode = source === 'local' ? 'local' : source === 'nationwide' ? 'nationwide' : 'all';
   const sort = source === 'new_arrivals' ? 'newest' : 'popular';
   const { data } = useApi<{ items: Card[] }>(`/search?mode=${mode}&sort=${sort}&limit=${limit ?? 12}${onSale ? '&onSale=1' : ''}`);
   if (!data?.items?.length) return null;
-  return <section className="section"><h2>{title}</h2><Grid items={data.items} rail /></section>;
+  return <section className="section"><div className="shead"><h2>{title}</h2><Link href={onSale ? '/search?sale=1' : `/search?sort=${sort}`}>{ur ? 'سب دیکھیں' : 'See all'}</Link></div><Grid items={data.items} rail /></section>;
 }
 
 export default function HomePage() {
@@ -99,6 +106,7 @@ export default function HomePage() {
   const [city, set] = useState<string | null>(null);
   const [home, setHome] = useState<Home | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const on = useFlags();
   useEffect(() => { const c = getCity(); set(c); if (c) api<Home>('/home').then(setHome).catch((e: Error) => setErr(e.message)); }, []);
   if (!city) return <CityPicker />;
   if (err) return <div className="alert err">{locale === 'ur' ? 'سرور سے رابطہ نہیں ہو سکا۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔' : 'Could not connect to the server. Please try again in a moment.'} <button className="btn ghost" onClick={() => window.location.reload()}>{locale === 'ur' ? 'دوبارہ کوشش' : 'Try again'}</button></div>;
@@ -108,8 +116,7 @@ export default function HomePage() {
   return (
     <div>
       {!home.comingSoon && <Hero cityName={cityName} ur={ur} />}
-      {!home.comingSoon && <Trust ur={ur} />}
-      <Categories ur={ur} />
+      {on('show_category_menu') && <Categories ur={ur} />}
       {home.comingSoon && (
         <div className="coming section">
           <h1 style={{ marginTop: 0 }}>Zahi Bazaar · {cityName}</h1>
@@ -132,24 +139,28 @@ export default function HomePage() {
         if (s.template === 'official_store' && home.officialStore) {
           const o = home.officialStore;
           return (
-            <section key={s.id} className="section card official" style={{ borderInlineStart: `6px solid ${o.colors.primary}` }}>
-              <div className="row between">
-                <h2>{pick(locale, o.name, o.nameUr)} {o.badge.visible && <span className="badge orange">{pick(locale, o.badge.labelEn, o.badge.labelUr)}</span>}</h2>
-                <Link href={`/store/${o.slug}`}>{locale === 'ur' ? 'اسٹور دیکھیں' : 'Visit store'} →</Link>
-              </div>
-              {o.description && <p className="muted">{o.description}</p>}
-            </section>
+            <Link key={s.id} href={`/store/${o.slug}`} className="section officialbar" style={{ borderInlineStartColor: o.colors.primary }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/zahi-bazaar-logo-transparent.png" alt="" width={44} height={44} />
+              <span><b>{pick(locale, o.name, o.nameUr)}</b> {o.badge.visible && <span className="badge orange">{pick(locale, o.badge.labelEn, o.badge.labelUr)}</span>}
+                {o.description && <small>{pick(locale, o.description, o.descriptionUr)}</small>}</span>
+              <Icon name="right" />
+            </Link>
           );
         }
         if (s.template === 'local_stores') {
           if (!home.localStores.length) return null;
           return (
             <section key={s.id} className="section">
-              <h2>{title || t('localStores')}</h2>
-              <div className="stores">{home.localStores.map((st) => (
-                <Link key={st.slug} className="storecard" href={`/store/${st.slug}`}>
-                  <span className="avatar">{st.name.replace(/^Demo\s+/i, '').slice(0, 1).toUpperCase()}</span>
-                  <span><b>{st.name}</b><small>{st.is_verified ? (ur ? '✓ تصدیق شدہ' : '✓ Verified shop') : (ur ? 'مقامی دکان' : 'Local shop')}</small></span>
+              <div className="shead"><h2>{title || t('localStores')}</h2></div>
+              <div className="shops rail2">{home.localStores.map((st, i) => (
+                <Link key={st.slug} className="shopcard" href={`/store/${st.slug}`}>
+                  <Awning colors={SHOP_COLORS[i % SHOP_COLORS.length]} />
+                  <span className="shoplogo">{st.logo_key
+                    // eslint-disable-next-line @next/next/no-img-element
+                    ? <img src={mediaUrl(st.logo_key)} alt="" loading="lazy" /> : st.name.replace(/^Demo\s+/i, '').slice(0, 1).toUpperCase()}</span>
+                  <b>{pick(locale, st.name, st.name_ur)}</b>
+                  <small>{st.is_verified ? (ur ? 'تصدیق شدہ دکان' : 'Verified shop') : (ur ? 'مقامی دکان' : 'Local shop')}{Number(st.rating_avg) > 0 ? ` · ★ ${Number(st.rating_avg).toFixed(1)}` : ''}</small>
                 </Link>))}</div>
             </section>
           );

@@ -1,7 +1,7 @@
 'use client';
 // The cart lives in the browser so guests can shop too; prices and stock are always re-checked by the server quote.
 export type CartLine = { variantId: string; qty: number; method: 'seller_delivery' | 'zahi_rider' | 'courier' | 'pickup';
-  title: string; slug: string; unitPrice: number; storeName: string; options?: Record<string, string> };
+  title: string; slug: string; unitPrice: number; storeName: string; storeSlug?: string; image?: string | null; titleUr?: string | null; options?: Record<string, string> };
 
 export function getCart(): CartLine[] {
   if (typeof window === 'undefined') return [];

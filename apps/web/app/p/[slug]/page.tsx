@@ -1,103 +1,110 @@
 'use client';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { mediaUrl, rs } from '@/lib/api';
 import { addToCart, type CartLine } from '@/lib/cart';
 import { pick, useI18n } from '@/lib/i18n';
 import { Msg, useApi } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import { useFlag } from '@/lib/flags';
+import { useArea } from '@/lib/place';
+import { etaText, methodText } from '@/lib/labels';
 
-type Opt = { method: CartLine['method']; charge: number; codAllowed: boolean; etaMinutes?: number; etaDays?: [number, number] };
+type Opt = { method: CartLine['method']; charge: number; codAllowed: boolean; etaMinutes?: number; etaDays?: [number, number]; freeAbove?: number | null };
 type P = { product: Record<string, any>; variants: { id: string; sku: string; options: Record<string, string>; price: number; sale_price: number | null; available: number }[];
   media: { storage_key: string }[]; deliveryOptions: Opt[] | null; returnPolicy: { returnable: boolean; windowDays: number } };
-
-const METHOD = { seller_delivery: 'Seller delivery', zahi_rider: 'Zahi rider', courier: 'Courier (nationwide)', pickup: 'Store pickup' } as const;
 
 export default function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
   const { t, locale } = useI18n();
-  const { data, error } = useApi<P>(`/products/${slug}`);
+  const ur = locale === 'ur';
+  const { area, areas, choose, ready } = useArea();
+  const { data, error } = useApi<P>(ready ? `/products/${slug}${area ? `?area=${area.id}` : ''}` : null);
   const reviews = useApi<{ reviews: { id: string; product_rating: number; body: string | null; reviewer: string; is_verified_purchase: boolean; image_keys: string[] }[] }>(`/products/${slug}/reviews`);
   const showReviews = useFlag('product_reviews');
   const canBuy = useFlag('show_cart_button');
   const [vi, setVi] = useState(0);
   const [qty, setQty] = useState(1);
+  const [pic, setPic] = useState(0);
   const [method, setMethod] = useState<Opt['method'] | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
+  const [added, setAdded] = useState(false);
+  useEffect(() => { setMethod(null); }, [area?.id]);
   if (error) return <Msg error={error} />;
   if (!data) return <p className="muted">{t('loading')}</p>;
   const p = data.product, v = data.variants[vi];
   const opts = data.deliveryOptions ?? [];
-  const chosen = method ?? opts[0]?.method ?? null;
-  const price = v ? (v.sale_price ?? v.price) : 0;
+  const chosen = opts.some((o) => o.method === method) ? method : opts[0]?.method ?? null;
+  const price = v ? Number(v.sale_price ?? v.price) : 0;
+  const closed = p.storeOpen && !p.storeOpen.open;
+  const max = Math.max(1, Math.min(100, Number(v?.available ?? 1)));
+  const home = opts.some((o) => o.method !== 'pickup');
   return (
-    <div className="two">
-      <div>
+    <div className="pdp">
+      <div className="pdp-pics">
         {data.media.length
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={mediaUrl(data.media[0]?.storage_key)} alt={p.title_en} style={{ borderRadius: 12, background: '#fff', width: '100%' }} />
+          ? <img className="pdp-main" src={mediaUrl(data.media[pic]?.storage_key)} alt={p.title_en} />
           : <div className="noimgbig">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/zahi-bazaar-logo-transparent.png" alt="" />
-              <span>{locale === 'ur' ? 'تصویر جلد آ رہی ہے' : 'Photo coming soon'}</span>
+              <span>{ur ? 'تصویر جلد آ رہی ہے' : 'Photo coming soon'}</span>
             </div>}
-        <div className="row" style={{ marginTop: 8 }}>
-          {data.media.slice(1, 6).map((m) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={m.storage_key} src={mediaUrl(m.storage_key)} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
-          ))}
-        </div>
+        {data.media.length > 1 && <div className="pdp-thumbs">{data.media.slice(0, 6).map((m, i) => (
+          <button key={m.storage_key} type="button" className={i === pic ? 'on' : ''} onClick={() => setPic(i)} aria-label={`Photo ${i + 1}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={mediaUrl(m.storage_key)} alt="" /></button>))}</div>}
       </div>
       <div className="stack">
-        <h1 style={{ margin: 0 }}>{pick(locale, p.title_en, p.title_ur)}</h1>
-        <div className="muted">{t('soldBy')} <Link href={`/store/${p.store_slug}`}>{p.store_name}</Link> {p.store_verified && <span className="badge green">✓</span>} · {p.origin_city_name}</div>
-        {p.storeOpen && !p.storeOpen.open && <div className="alert err">🔴 {p.store_name} abhi band hai{p.storeOpen.opensText ? ` · khulegi: ${p.storeOpen.opensText}` : ''}. Tab order karein.</div>}
-        <div className="price" style={{ fontSize: 24 }}>{rs(price)} {v?.sale_price != null && <span className="strike">{rs(v.price)}</span>}</div>
-        {data.variants.length > 1 && (
-          <div><label>Option</label>
-            <select value={vi} onChange={(e) => setVi(Number(e.target.value))}>
-              {data.variants.map((x, i) => <option key={x.id} value={i}>{Object.values(x.options ?? {}).join(' / ') || x.sku}</option>)}
-            </select></div>
-        )}
         <div>
-          <b>{t('delivery')}</b>
-          {opts.length === 0 && <p className="alert info">{locale === 'ur' ? 'یہ چیز آپ کے منتخب شہر میں ڈیلیور نہیں ہو سکتی۔' : 'This item cannot be delivered to your selected city.'}</p>}
+          <div className="pdp-price">{rs(price)} {v?.sale_price != null && <span className="strike">{rs(v.price)}</span>}</div>
+          <h1>{pick(locale, p.title_en, p.title_ur)}</h1>
+          <Link href={`/store/${p.store_slug}`} className="pdp-shop"><Icon name="shop" size={18} /> {p.store_name}{p.store_verified ? (ur ? ' · تصدیق شدہ' : ' · Verified') : ''}</Link>
+        </div>
+        {closed && <div className="alert err">{ur ? `${p.store_name} ابھی بند ہے` : `${p.store_name} is closed right now`}{p.storeOpen.opensText ? ` · ${ur ? 'کھلنے کا وقت' : 'opens'}: ${p.storeOpen.opensText}` : ''}</div>}
+        {data.variants.length > 1 && (
+          <div className="chips" role="group" aria-label={ur ? 'قسم' : 'Option'}>{data.variants.map((x, i) => (
+            <button type="button" key={x.id} className={`chip${i === vi ? ' on' : ''}`} onClick={() => { setVi(i); setQty(1); }}>{Object.values(x.options ?? {}).join(' / ') || x.sku}</button>))}</div>
+        )}
+        <div className="card dl">
+          <h2>{ur ? 'سامان کیسے ملے گا؟' : 'How you get it'}</h2>
+          {areas.length > 0 && <label className="dl-area">{ur ? 'آپ کا علاقہ' : 'Your area'}
+            <select value={area?.id ?? ''} onChange={(e) => choose(e.target.value)}>
+              <option value="">{ur ? 'علاقہ چنیں' : 'Choose your area'}</option>
+              {areas.map((a) => <option key={a.id} value={a.id}>{pick(locale, a.name_en, a.name_ur)}</option>)}
+            </select></label>}
+          {!area && areas.length > 0 && !home && <p className="muted">{ur ? 'گھر پر ڈیلیوری دیکھنے کے لیے اپنا علاقہ چنیں۔' : 'Choose your area to see home delivery and its charge.'}</p>}
+          {area && !home && <p className="muted">{ur ? 'یہ دکان ابھی اس علاقے میں گھر پر ڈیلیوری نہیں کرتی۔' : 'This shop does not deliver to this area yet.'}</p>}
           {opts.map((o) => (
-            <label key={o.method} style={{ fontWeight: 400, display: 'flex', gap: 8, alignItems: 'center' }}>
+            <label key={o.method} className={`dl-opt${chosen === o.method ? ' on' : ''}`}>
               <input type="radio" name="m" checked={chosen === o.method} onChange={() => setMethod(o.method)} />
-              {METHOD[o.method]} · {o.charge ? rs(o.charge) : 'Free'}
-              {o.etaMinutes ? ` · about ${o.etaMinutes < 60 ? `${o.etaMinutes} min` : o.etaMinutes < 1440 ? `${Math.round(o.etaMinutes / 30) / 2} hours` : `${Math.round(o.etaMinutes / 1440)} days`}` : o.etaDays ? ` · ${o.etaDays[0]}–${o.etaDays[1]} days` : ''}
-              {!o.codAllowed && <span className="badge gray">No COD</span>}
+              <Icon name={o.method === 'pickup' ? 'shop' : 'truck'} />
+              <span><b>{methodText(o.method, ur)}</b><small>{[etaText(o, ur), o.method === 'pickup' ? (p.pickup_address ?? '') : o.freeAbove ? (ur ? `${rs(o.freeAbove)} سے اوپر مفت` : `free above ${rs(o.freeAbove)}`) : ''].filter(Boolean).join(' · ')}</small></span>
+              <b>{o.charge ? rs(o.charge) : (ur ? 'مفت' : 'Free')}</b>
             </label>
           ))}
-          {opts.length > 0 && !opts.some((o) => o.method !== 'pickup') && (
-            <p className="muted" style={{ margin: '6px 0 0' }}>{locale === 'ur'
-              ? 'گھر پر ڈیلیوری کے اختیارات آپ کے پتے کے علاقے سے طے ہوتے ہیں۔ چیک آؤٹ پر پتہ دینے کے بعد نظر آئیں گے۔'
-              : 'Home delivery depends on your area. You will see it at checkout after you add your address.'}</p>
-          )}
+          {opts.length === 0 && (area || !areas.length) && <p className="alert info">{ur ? 'یہ چیز آپ کے شہر میں ابھی نہیں مل سکتی۔' : 'This item is not available in your city yet.'}</p>}
         </div>
-        {canBuy && <div className="row">
-          <input type="number" min={1} max={Math.max(1, v?.available ?? 1)} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value)))} style={{ width: 80 }} />
-          <button className="btn" disabled={!v || v.available < 1 || !chosen}
-            onClick={() => { addToCart({ variantId: v.id, qty, method: chosen!, title: p.title_en, slug: p.slug, unitPrice: price, storeName: p.store_name, options: v.options });
-              setOk(locale === 'ur' ? 'کارٹ میں شامل ہو گیا' : 'Added to cart'); }}>
-            {v && v.available > 0 ? t('addToCart') : t('outOfStock')}
-          </button>
-          <Link href="/cart">{t('cart')} →</Link>
-        </div>}
-        <Msg ok={ok} />
-        <p className="muted">{data.returnPolicy.returnable ? `Returns accepted within ${data.returnPolicy.windowDays} days of delivery (see policy).` : 'This item is not returnable.'}</p>
-        {p.description_en && <div className="card"><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{pick(locale, p.description_en, p.description_ur)}</p></div>}
+        {p.description_en && <div className="card"><h2>{ur ? 'تفصیل' : 'About this item'}</h2><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{pick(locale, p.description_en, p.description_ur)}</p></div>}
+        <p className="muted">{data.returnPolicy.returnable ? (ur ? `ڈیلیوری کے ${data.returnPolicy.windowDays} دن کے اندر واپسی ہو سکتی ہے۔` : `Can be returned within ${data.returnPolicy.windowDays} days of delivery.`) : (ur ? 'یہ چیز واپس نہیں ہوتی۔' : 'This item cannot be returned.')}</p>
         {showReviews && <div>
-          <h3>Reviews</h3>
+          <h2>{ur ? 'خریداروں کی رائے' : 'Reviews'}</h2>
           {reviews.data?.reviews.length ? reviews.data.reviews.map((r) => (
-            <div key={r.id} className="card" style={{ marginBottom: 8 }}>{'★'.repeat(r.product_rating)} <b>{r.reviewer}</b> {r.is_verified_purchase && <span className="badge green">Verified purchase</span>}<div>{r.body}</div>
+            <div key={r.id} className="card" style={{ marginBottom: 8 }}><span className="stars" aria-label={`${r.product_rating} / 5`}>{'★'.repeat(r.product_rating)}</span> <b>{r.reviewer}</b> {r.is_verified_purchase && <span className="badge green">{ur ? 'خرید چکے ہیں' : 'Bought this'}</span>}<div>{r.body}</div>
               {r.image_keys?.length > 0 && <div className="row" style={{ gap: 6, marginTop: 6 }}>{r.image_keys.map((k) => <a key={k} href={mediaUrl(k)} target="_blank" rel="noopener noreferrer">
                 {/* eslint-disable-next-line @next/next/no-img-element */}<img src={mediaUrl(k)} alt="Customer photo" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} /></a>)}</div>}</div>
-          )) : <p className="muted">No reviews yet.</p>}
+          )) : <p className="muted">{ur ? 'ابھی کسی نے رائے نہیں دی۔' : 'No reviews yet.'}</p>}
         </div>}
       </div>
+      {canBuy && <div className="buybar"><div className="container">
+        {added ? <><span role="status" className="added"><Icon name="check" /> {ur ? 'کارٹ میں شامل ہو گیا' : 'Added to cart'}</span><Link className="btn big" href="/cart">{ur ? 'کارٹ دیکھیں' : 'Go to cart'}</Link></> : <>
+          <div className="stepper" role="group" aria-label={ur ? 'تعداد' : 'Quantity'}>
+            <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label={ur ? 'ایک کم' : 'One less'}>−</button><span>{qty}</span>
+            <button type="button" onClick={() => setQty((q) => Math.min(max, q + 1))} aria-label={ur ? 'ایک اور' : 'One more'}>+</button></div>
+          <button className="btn big" disabled={!v || v.available < 1 || closed || (!chosen && (!!area || !areas.length))}
+            onClick={() => { addToCart({ variantId: v.id, qty, method: chosen ?? 'seller_delivery', title: p.title_en, titleUr: p.title_ur, slug: p.slug, unitPrice: price, storeName: p.store_name, storeSlug: p.store_slug, image: data.media[0]?.storage_key ?? null, options: v.options }); setAdded(true); setTimeout(() => setAdded(false), 4000); }}>
+            {v && v.available > 0 ? <>{t('addToCart')} · {rs(price * qty)}</> : t('outOfStock')}</button></>}
+      </div></div>}
     </div>
   );
 }

@@ -27,9 +27,9 @@ export function NotificationBell() {
   const href = (n: N) => n.data?.orderId ? `/orders/${n.data.orderId}` : n.data?.sellerOrderId && n.event === 'order.new' ? '/seller' : n.data?.sellerId ? '/seller' : n.data?.sellerOrderId ? '/orders' : null;
   return (
     <span style={{ position: 'relative' }}>
-      <a href="#" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} onClick={(e) => { e.preventDefault(); toggle(); }} className="cartlink">
-        🔔{unread > 0 && <b className="count">{unread}</b>}</a>
-      {open && <div className="card" style={{ position: 'absolute', right: 0, top: '120%', width: 320, zIndex: 50, color: 'var(--zb-ink, #10254C)', maxHeight: 420, overflow: 'auto' }}>
+      <a href="#" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} onClick={(e) => { e.preventDefault(); toggle(); }} className="zh-bell">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 6.500H4C4 16 6 15 6 10M10 20h4" /></svg>{unread > 0 && <b>{unread}</b>}</a>
+      {open && <div className="card zh-notes">
         <b>Notifications</b>
         {!items && <p className="muted">Loading…</p>}
         {items && !items.length && <p className="muted">Nothing yet.</p>}

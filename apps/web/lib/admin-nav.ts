@@ -6,6 +6,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     { href: '/admin/orders', label: 'Orders', icon: '🧾', key: 'pending' },
     { href: '/admin/sellers', label: 'Sellers', icon: '🏪', key: 'sellers_waiting' },
     { href: '/admin/products', label: 'Product check', icon: '🏷️', key: 'products_waiting' },
+    { href: '/admin/people', label: 'Log aur riders', icon: '🧑' },
   ] },
   { title: 'Paisa', items: [
     { href: '/admin/commission', label: 'Commission & earnings', icon: '💰' },

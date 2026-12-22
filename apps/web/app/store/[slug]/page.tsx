@@ -6,7 +6,7 @@ import { Grid, Msg, useApi, type Card } from '@/components/ui';
 
 type S = { store: { name: string; name_ur: string | null; description: string | null; description_ur: string | null; logo_key: string | null;
   banner_key: string | null; is_verified: boolean; is_official: boolean; show_badge: boolean; theme: { primary?: string } | null; city_name: string;
-  pickup_enabled: boolean; pickup_address: string | null; rating_avg: number }; products: Card[] };
+  pickup_enabled: boolean; pickup_address: string | null; rating_avg: number; open?: { open: boolean; opensText?: string | null } }; products: Card[] };
 
 export default function StorePage() {
   const { slug } = useParams<{ slug: string }>();
@@ -18,11 +18,13 @@ export default function StorePage() {
   return (
     <div className="stack">
       {s.banner_key && /* eslint-disable-next-line @next/next/no-img-element */ <img src={mediaUrl(s.banner_key)} alt="" style={{ borderRadius: 12, maxHeight: 240, objectFit: 'cover', width: '100%' }} />}
-      <div className="card row" style={{ borderTop: `4px solid ${s.theme?.primary ?? '#1649A5'}` }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={mediaUrl(s.logo_key)} alt="" style={{ width: 64, height: 64, borderRadius: 12 }} />
+      <div className="card storehead"><span className="awning" aria-hidden style={{ ['--a1' as string]: s.theme?.primary ?? '#1649A5' }} />
+        <span className="shoplogo">{s.logo_key && !s.logo_key.startsWith('/')
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={mediaUrl(s.logo_key)} alt="" /> : s.name.replace(/^Demo\s+/i, '').slice(0, 1).toUpperCase()}</span>
         <div>
-          <h1 style={{ margin: 0 }}>{pick(locale, s.name, s.name_ur)} {s.is_official && s.show_badge && <span className="badge orange">{t('officialStore')}</span>} {s.is_verified && <span className="badge green">✓ Verified</span>}</h1>
+          <h1 style={{ margin: 0 }}>{pick(locale, s.name, s.name_ur)} {s.is_official && s.show_badge && <span className="badge orange">{t('officialStore')}</span>} {s.is_verified && <span className="badge green">{locale === 'ur' ? 'تصدیق شدہ' : 'Verified'}</span>}</h1>
+          {s.open && <div><span className={`badge ${s.open.open ? 'green' : 'red'}`}>{s.open.open ? (locale === 'ur' ? 'کھلی ہے' : 'Open now') : (locale === 'ur' ? 'ابھی بند ہے' : 'Closed now')}</span> {!s.open.open && s.open.opensText && <small className="muted">{s.open.opensText}</small>}</div>}
           <div className="muted">{s.city_name}{s.pickup_enabled && s.pickup_address ? ` · Pickup: ${s.pickup_address}` : ''}</div>
           {s.description && <p>{pick(locale, s.description, s.description_ur)}</p>}
         </div>

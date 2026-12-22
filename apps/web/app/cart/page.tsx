@@ -2,58 +2,92 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { api, getCity, isLoggedIn, newIdempotencyKey, rs } from '@/lib/api';
+import { api, getCity, isLoggedIn, mediaUrl, newIdempotencyKey, rs } from '@/lib/api';
 import { getCart, saveCart, type CartLine } from '@/lib/cart';
-import { useI18n } from '@/lib/i18n';
-import { Msg, useAction } from '@/components/ui';
+import { pick, useI18n } from '@/lib/i18n';
+import { useFlagOn } from '@/lib/flags';
+import { rememberGuestOrder, useArea } from '@/lib/place';
+import { etaText, methodText } from '@/lib/labels';
+import { Empty, Msg, useAction } from '@/components/ui';
+import { Icon } from '@/components/icons';
 
-type Address = { id: string; label: string; recipient_name: string; line1: string; city_name: string; area_name: string | null; city_id: string };
-type Quote = { shipments: { sellerId: string; method: string; itemsTotal: number; shipping: number; discount: number; payable: number;
-  items: { title: string; qty: number; unitPrice: number }[] }[]; itemsTotal: number; shippingTotal: number; discountTotal: number; taxTotal: number; grandTotal: number };
+type Method = CartLine['method'];
+type Opt = { method: Method; charge: number; etaMinutes?: number; etaDays?: [number, number]; freeAbove?: number | null; minimumOrder?: number };
+type Address = { id: string; label: string; recipient_name: string; line1: string; city_name: string; area_name: string | null; area_id: string | null; city_id: string };
+type Quote = { itemsTotal: number; shippingTotal: number; discountTotal: number; taxTotal: number; grandTotal: number };
 
 export default function CartPage() {
   const { t, locale } = useI18n();
+  const ur = locale === 'ur';
   const router = useRouter();
+  const { area, areas, choose } = useArea();
+  const guestAllowed = useFlagOn('guest_checkout');
   const [lines, setLines] = useState<CartLine[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [authed, setAuthed] = useState(false);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [addressId, setAddressId] = useState('');
-  const [guest, setGuest] = useState({ name: '', phone: '', line1: '', landmark: '', cityId: '', areaId: '' });
-  const [areas, setAreas] = useState<{ id: string; name_en: string }[]>([]);
+  const [f, setF] = useState({ name: '', phone: '', line1: '', landmark: '' });
   const [cityId, setCityId] = useState('');
   const [coupon, setCoupon] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [options, setOptions] = useState<Record<string, Opt[]> | null>(null);
+  const [want, setWant] = useState<Record<string, Method>>({}); // what the customer pressed, per shop
   // one key per checkout attempt: a double click or network retry can never create two orders
   const [idemKey] = useState(() => newIdempotencyKey());
   const act = useAction();
 
   useEffect(() => {
-    setLines(getCart()); setAuthed(isLoggedIn());
+    const cart = getCart();
+    setLines(cart); setWant(Object.fromEntries(cart.map((l) => [l.storeName, l.method]))); setAuthed(isLoggedIn()); setLoaded(true);
     const slug = getCity();
-    api<{ cities: { id: string; slug: string }[] }>('/cities').then((r) => {
-      const c = r.cities.find((x) => x.slug === slug); if (c) { setCityId(c.id); setGuest((g) => ({ ...g, cityId: c.id })); }
-    }).catch(() => {});
-    if (slug) api<{ areas: { id: string; name_en: string }[] }>(`/cities/${slug}/areas`).then((r) => setAreas(r.areas)).catch(() => {});
-    if (isLoggedIn()) api<{ addresses: Address[] }>('/me/addresses').then((r) => { setAddresses(r.addresses); if (r.addresses[0]) setAddressId(r.addresses[0].id); }).catch(() => {});
+    api<{ cities: { id: string; slug: string }[] }>('/cities').then((r) => setCityId(r.cities.find((x) => x.slug === slug)?.id ?? '')).catch(() => {});
+    if (isLoggedIn()) {
+      api<{ addresses: Address[] }>('/me/addresses').then((r) => { setAddresses(r.addresses); if (r.addresses[0]) setAddressId(r.addresses[0].id); }).catch(() => {});
+      api<{ user: { full_name?: string; phone?: string } }>('/auth/me').then((r) => setF((x) => ({ ...x, name: x.name || r.user.full_name || '', phone: x.phone || (r.user.phone ?? '').replace(/^\+92/, '0') }))).catch(() => {});
+    }
   }, []);
 
+  const saved = authed && addressId && addressId !== 'new' ? addresses.find((a) => a.id === addressId) : undefined;
+  const destCity = saved?.city_id ?? cityId, destArea = saved ? saved.area_id : area?.id ?? null;
+
+  // What each shop can do for this address. Asked again when the area, the address or the items change.
+  const ids = [...new Set(lines.map((l) => l.variantId))].sort().join(',');
+  useEffect(() => {
+    if (!ids || !destCity) return;
+    let live = true;
+    api<{ options: Record<string, Opt[]> }>(`/delivery-options?city=${destCity}`, { method: 'POST', body: { variantIds: ids.split(','), areaId: destArea } })
+      .then((r) => { if (live) setOptions(r.options); }).catch(() => { if (live) setOptions(null); });
+    return () => { live = false; };
+  }, [ids, destCity, destArea]);
+
+  const shops = useMemo(() => [...new Set(lines.map((l) => l.storeName))].map((name) => {
+    const own = lines.filter((l) => l.storeName === name);
+    const lists = own.map((l) => options?.[l.variantId] ?? []);
+    const common = (lists[0] ?? []).filter((o) => lists.every((x) => x.some((y) => y.method === o.method)));
+    const method = common.find((o) => o.method === want[name])?.method ?? common[0]?.method ?? null;
+    return { name, own, common, method, sum: own.reduce((n, l) => n + l.unitPrice * l.qty, 0) };
+  }), [lines, options, want]);
+  const allOk = shops.length > 0 && shops.every((s) => s.method);
+  const anyHome = shops.some((s) => s.method && s.method !== 'pickup');
+
   const body = useMemo(() => ({
-    items: lines.map((l) => ({ variantId: l.variantId, qty: l.qty, method: l.method })),
-    paymentMethod: lines.every((l) => l.method === 'pickup') ? 'pay_at_pickup' : 'cod',
+    items: shops.flatMap((s) => s.own.map((l) => ({ variantId: l.variantId, qty: l.qty, method: s.method ?? l.method }))),
+    paymentMethod: anyHome ? 'cod' : 'pay_at_pickup',
     couponCode: coupon || null,
-    ...(authed && addressId && addressId !== 'new' ? { addressId } : { guest: { ...guest, areaId: guest.areaId || null, cityId: guest.cityId || cityId } }),
-  }), [lines, coupon, authed, addressId, guest, cityId]);
+    ...(saved ? { addressId: saved.id } : { guest: { ...f, landmark: f.landmark || undefined, areaId: area?.id ?? null, cityId } }),
+  }), [shops, anyHome, coupon, saved, f, area, cityId]);
 
-  const update = (i: number, qty: number) => { const n = [...lines]; if (qty <= 0) n.splice(i, 1); else n[i] = { ...n[i], qty: Math.min(100, qty) }; setLines(n); saveCart(n); setQuote(null); };
-
-  // The total is worked out by itself as soon as the address is complete (no separate "Check total" press).
-  const typed = !(authed && addressId && addressId !== 'new');
-  const ready = lines.length > 0 && (!typed || (guest.name.trim().length >= 2 && guest.phone.trim().length >= 10 && guest.line1.trim().length >= 3));
+  const update = (id: string, qty: number) => { const n = lines.flatMap((l) => l.variantId !== id ? [l] : qty <= 0 ? [] : [{ ...l, qty: Math.min(100, qty) }]); setLines(n); saveCart(n); setQuote(null); };
+  const mayOrder = authed || guestAllowed;
+  const digits = f.phone.replace(/\D/g, '').length;
+  const filled = !!saved || (f.name.trim().length >= 2 && digits >= 10 && f.line1.trim().length >= 3 && !!cityId);
+  const ready = mayOrder && allOk && filled;
   const [quoteErr, setQuoteErr] = useState<string | null>(null);
   const [quoting, setQuoting] = useState(false);
   const bodyKey = JSON.stringify(body);
   useEffect(() => {
-    if (!ready) { setQuote(null); setQuoteErr(null); return; }
+    if (!ready) { setQuote(null); setQuoteErr(null); setQuoting(false); return; }
     let live = true; setQuoting(true);
     const tm = setTimeout(() => {
       api<{ quote: Quote }>('/checkout/quote', { method: 'POST', body })
@@ -64,69 +98,87 @@ export default function CartPage() {
     return () => { live = false; clearTimeout(tm); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bodyKey, ready]);
-  const ur = locale === 'ur';
-  const chosen = addresses.find((a) => a.id === addressId);
+
   const place = () => act.run(async () => {
     const r = await api<{ orderId: string; orderNumber: string }>('/checkout/place', { method: 'POST', body, headers: { 'idempotency-key': idemKey } });
+    if (!authed) rememberGuestOrder(r.orderNumber, f.phone);
     saveCart([]);
-    router.push(authed ? `/orders/${r.orderId}` : `/orders/placed?n=${encodeURIComponent(r.orderNumber)}`);
+    router.push(authed ? `/orders/${r.orderId}?new=1` : `/orders/placed?n=${encodeURIComponent(r.orderNumber)}`);
   });
 
-  if (!lines.length) return <div className="card"><h1>{t('cart')}</h1><p className="muted">{t('empty')}</p><Link href="/">← Zahi Bazaar</Link></div>;
+  if (!loaded) return null;
+  if (!lines.length) return <Empty icon="cart" text={ur ? 'آپ کی کارٹ خالی ہے۔' : 'Your cart is empty.'} href="/categories" action={ur ? 'خریداری شروع کریں' : 'Start shopping'} />;
+  const itemsSum = lines.reduce((n, l) => n + l.unitPrice * l.qty, 0);
+  const areaPicker = areas.length > 0 && !saved && (
+    <label>{ur ? 'علاقہ / محلہ' : 'Area'}
+      <select value={area?.id ?? ''} onChange={(e) => choose(e.target.value)}><option value="">{ur ? 'اپنا علاقہ چنیں' : 'Choose your area'}</option>
+        {areas.map((a) => <option key={a.id} value={a.id}>{pick(locale, a.name_en, a.name_ur)}</option>)}</select></label>);
   return (
     <div className="cart3">
       <div className="stack">
         <h1 style={{ margin: 0 }}>{t('cart')}</h1>
-        {lines.map((l, i) => (
-          <div key={l.variantId} className="card cline">
-            <div className="cinfo"><Link href={`/p/${l.slug}`} className="b">{l.title}</Link>
-              <div className="muted">{l.storeName} · {({ seller_delivery: ur ? 'دکان ڈیلیور کرے گی' : 'Shop delivers', zahi_rider: 'Zahi rider', courier: 'Courier', pickup: ur ? 'دکان سے لیں' : 'Pick up' } as Record<string, string>)[l.method]}</div></div>
-            <div className="cright"><span className="price">{rs(l.unitPrice * l.qty)}</span>
-              <div className="stepper" role="group" aria-label="Quantity">
-                <button type="button" onClick={() => update(i, l.qty - 1)} aria-label="One less">{l.qty === 1 ? '🗑' : '−'}</button>
-                <span>{l.qty}</span>
-                <button type="button" onClick={() => update(i, l.qty + 1)} aria-label="One more">+</button></div></div>
-          </div>
+        {shops.map((s) => (
+          <section key={s.name} className="card cshop">
+            <h2><Icon name="shop" size={19} /> {s.own[0].storeSlug ? <Link href={`/store/${s.own[0].storeSlug}`}>{s.name}</Link> : s.name}</h2>
+            {s.own.map((l) => (
+              <div key={l.variantId} className="cline">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={l.image ? mediaUrl(l.image) : '/brand/zahi-bazaar-logo-transparent.png'} alt="" className={l.image ? '' : 'noimg'} />
+                <div className="cinfo"><Link href={`/p/${l.slug}`}>{pick(locale, l.title, l.titleUr)}</Link>
+                  {l.options && Object.keys(l.options).length > 0 && <small>{Object.values(l.options).join(' / ')}</small>}
+                  <span className="price">{rs(l.unitPrice * l.qty)}</span></div>
+                <div className="stepper" role="group" aria-label={ur ? 'تعداد' : 'Quantity'}>
+                  <button type="button" onClick={() => update(l.variantId, l.qty - 1)} aria-label={l.qty === 1 ? (ur ? 'نکالیں' : 'Remove') : (ur ? 'ایک کم' : 'One less')}>{l.qty === 1 ? <Icon name="trash" size={17} /> : '−'}</button>
+                  <span>{l.qty}</span>
+                  <button type="button" onClick={() => update(l.variantId, l.qty + 1)} aria-label={ur ? 'ایک اور' : 'One more'}>+</button></div>
+              </div>
+            ))}
+            {s.common.length > 0 && <div className="ways" role="radiogroup" aria-label={ur ? 'ڈیلیوری' : 'Delivery'}>{s.common.map((o) => (
+              <button type="button" role="radio" aria-checked={s.method === o.method} key={o.method} className={s.method === o.method ? 'on' : ''} onClick={() => setWant({ ...want, [s.name]: o.method })}>
+                <Icon name={o.method === 'pickup' ? 'shop' : 'truck'} /><span><b>{methodText(o.method, ur)}</b><small>{[o.charge && !(o.freeAbove && s.sum >= o.freeAbove) ? rs(o.charge) : (ur ? 'مفت' : 'Free'), etaText(o, ur)].filter(Boolean).join(' · ')}</small></span></button>))}</div>}
+            {options && !s.common.some((o) => o.method !== 'pickup') && (destArea || !areas.length
+              ? <p className="muted">{ur ? 'یہ دکان آپ کے علاقے میں گھر پر ڈیلیوری نہیں کرتی۔' : 'This shop does not deliver to your area.'}{s.common.length ? '' : ur ? ' یہ چیزیں نکال دیں یا علاقہ بدلیں۔' : ' Remove these items or change the area.'}</p>
+              : <div className="alert info">{ur ? 'گھر پر ڈیلیوری کے لیے اپنا علاقہ چنیں۔' : 'Choose your area to get home delivery.'}{areaPicker}{saved && <> <button className="linkbtn" onClick={() => setAddressId('new')}><u>{ur ? 'نیا پتہ لکھیں' : 'Enter a new address with your area'}</u></button></>}</div>)}
+          </section>
         ))}
       </div>
       <div className="stack">
-        <div className="card stack">
-          <b>📍 {ur ? 'کہاں بھیجیں؟' : 'Deliver to'}</b>
+        {mayOrder ? <div className="card stack">
+          <h2>{anyHome || !allOk ? (ur ? 'کہاں بھیجیں؟' : 'Deliver to') : (ur ? 'آپ کی تفصیل' : 'Your details')}</h2>
           {authed && addresses.length > 0 && (
-            <select value={addressId} onChange={(e) => setAddressId(e.target.value)} aria-label="Delivery address">
-              {addresses.map((a) => <option key={a.id} value={a.id}>{a.label === 'home' ? 'Ghar' : a.label === 'office' ? 'Daftar' : 'Pata'} · {a.line1}{a.area_name ? `, ${a.area_name}` : ''}</option>)}
-              <option value="new">+ {ur ? 'نیا پتہ' : 'New address'}</option>
+            <select value={addressId} onChange={(e) => setAddressId(e.target.value)} aria-label={ur ? 'پتہ' : 'Delivery address'}>
+              {addresses.map((a) => <option key={a.id} value={a.id}>{a.recipient_name} · {a.line1}{a.area_name ? `, ${a.area_name}` : ''}</option>)}
+              <option value="new">{ur ? 'نیا پتہ' : 'New address'}</option>
             </select>
           )}
-          {chosen && addressId !== 'new' && <div className="muted">{chosen.recipient_name} · {chosen.city_name}</div>}
-          {typed && (
-            <>
-              {!authed && <p className="muted" style={{ margin: 0 }}><Link href="/login?next=/cart">{t('login')}</Link> · {ur ? 'یا بغیر اکاؤنٹ' : 'or continue as a guest'}</p>}
-              {authed && <p className="muted" style={{ margin: 0 }}>{ur ? 'یہ پتہ آرڈر کے ساتھ آپ کے اکاؤنٹ میں محفوظ ہو جائے گا۔' : 'This address is saved to your account when you place the order.'}</p>}
-              <label>Name</label><input value={guest.name} autoComplete="name" onChange={(e) => setGuest({ ...guest, name: e.target.value })} />
-              <label>Mobile number</label><input value={guest.phone} inputMode="tel" autoComplete="tel" placeholder="03XX XXXXXXX" onChange={(e) => setGuest({ ...guest, phone: e.target.value })} />
-              {areas.length > 0 && (
-                <><label>Area (optional)</label>
-                  <select value={guest.areaId} onChange={(e) => setGuest({ ...guest, areaId: e.target.value })}><option value="">Not listed / choose later</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name_en}</option>)}</select></>
-              )}
-              <label>House / street / mohalla</label><input value={guest.line1} autoComplete="street-address" onChange={(e) => setGuest({ ...guest, line1: e.target.value })} />
-              <label>Landmark</label><input value={guest.landmark} onChange={(e) => setGuest({ ...guest, landmark: e.target.value })} />
-            </>
-          )}
-        </div>
-        <div className="card stack">
-          <div className="row between"><span>{ur ? 'سامان' : 'Items'}</span><span>{rs(quote?.itemsTotal ?? lines.reduce((n, l) => n + l.unitPrice * l.qty, 0))}</span></div>
-          <div className="row between"><span>{ur ? 'ڈیلیوری' : 'Delivery'}</span><span>{quote ? rs(quote.shippingTotal) : quoting ? '…' : '—'}</span></div>
-          {quote && quote.discountTotal > 0 && <div className="row between"><span>{ur ? 'رعایت' : 'Discount'}</span><span>− {rs(quote.discountTotal)}</span></div>}
-          <div className="row between"><b>{t('total')}</b><b style={{ fontSize: 24 }}>{quote ? rs(quote.grandTotal) : quoting ? '…' : '—'}</b></div>
-          <div className="muted">💵 {body.paymentMethod === 'pay_at_pickup' ? (ur ? 'دکان پر ادائیگی' : 'Pay at the shop') : (ur ? 'کیش آن ڈیلیوری' : 'Cash on delivery')}</div>
-          <details><summary className="muted" style={{ cursor: 'pointer' }}>🎟️ {ur ? 'کوپن ہے؟' : 'Have a coupon?'}</summary>
-            <input value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} placeholder="KPT10" style={{ marginTop: 6 }} /></details>
+          {!saved && <>
+            {!authed && <p className="muted" style={{ margin: 0 }}>{ur ? 'بغیر اکاؤنٹ آرڈر کریں، یا ' : 'Order without an account, or '}<Link href="/login?next=/cart">{ur ? 'لاگ ان کریں' : 'log in'}</Link></p>}
+            <label>{ur ? 'نام' : 'Name'}<input value={f.name} autoComplete="name" onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+            <label>{ur ? 'موبائل نمبر' : 'Mobile number'}<input value={f.phone} inputMode="tel" autoComplete="tel" dir="ltr" placeholder="03XX XXXXXXX" onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
+            {areaPicker}
+            <label>{ur ? 'گھر، گلی' : 'House and street'}<input value={f.line1} autoComplete="street-address" onChange={(e) => setF({ ...f, line1: e.target.value })} /></label>
+            <label>{ur ? 'قریب کی مشہور جگہ (اگر چاہیں)' : 'Nearby landmark (optional)'}<input value={f.landmark} placeholder={ur ? 'مثلاً جامع مسجد کے ساتھ' : 'e.g. next to Jamia Masjid'} onChange={(e) => setF({ ...f, landmark: e.target.value })} /></label>
+          </>}
+        </div> : <div className="card stack joinbox">
+          <h2>{ur ? 'آرڈر کے لیے اکاؤنٹ بنائیں' : 'Create an account to order'}</h2>
+          <p>{ur ? 'صرف نام، موبائل نمبر اور پاس ورڈ۔ آپ کی کارٹ محفوظ رہے گی۔' : 'Just your name, mobile number and a password. Your cart stays as it is.'}</p>
+          <Link className="btn big" href="/register?next=/cart">{t('register')}</Link>
+          <Link className="btn big ghost" href="/login?next=/cart">{t('login')}</Link>
+        </div>}
+        <div className="card stack bill">
+          <div><span>{ur ? 'سامان' : 'Items'}</span><span>{rs(quote?.itemsTotal ?? itemsSum)}</span></div>
+          <div><span>{ur ? 'ڈیلیوری' : 'Delivery'}</span><span>{quote ? (quote.shippingTotal ? rs(quote.shippingTotal) : (ur ? 'مفت' : 'Free')) : quoting ? '…' : '—'}</span></div>
+          {quote && quote.discountTotal > 0 && <div><span>{ur ? 'رعایت' : 'Discount'}</span><span>− {rs(quote.discountTotal)}</span></div>}
+          {quote && quote.taxTotal > 0 && <div><span>{ur ? 'ٹیکس' : 'Tax'}</span><span>{rs(quote.taxTotal)}</span></div>}
+          <div className="sum"><b>{t('total')}</b><b>{quote ? rs(quote.grandTotal) : quoting ? '…' : '—'}</b></div>
+          <p className="muted"><Icon name="cash" size={18} /> {anyHome ? (ur ? 'سامان ملنے پر نقد ادائیگی' : 'Pay cash when it arrives') : (ur ? 'دکان پر ادائیگی' : 'Pay at the shop')}</p>
+          {authed && <details><summary className="muted">{ur ? 'کوپن ہے؟' : 'Have a coupon?'}</summary>
+            <input value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase().trim())} aria-label={ur ? 'کوپن' : 'Coupon'} style={{ marginTop: 6 }} /></details>}
         </div>
         <Msg error={act.error ?? quoteErr} />
-        {!ready && <p className="muted" style={{ margin: 0 }}>{ur ? 'نام، موبائل اور پتہ لکھیں، کل رقم خود آ جائے گی۔' : 'Fill in name, mobile and address; the total appears by itself.'}</p>}
-        <div className="ordbar"><button className="btn big" style={{ width: '100%' }} disabled={!quote || quoting || act.busy} onClick={place}>
-          {ur ? 'آرڈر کریں' : 'Order karein'}{quote ? ` · ${rs(quote.grandTotal)}` : ''}</button></div>
+        {mayOrder && <div className="ordbar">
+          {!ready && <p className="muted">{!filled ? (ur ? 'نام، موبائل اور پتہ لکھیں تو کل رقم آ جائے گی۔' : 'Fill in your name, mobile and address to see the total.') : (ur ? 'اپنا علاقہ چنیں۔' : 'Choose your area to continue.')}</p>}
+          <button className="btn big" disabled={!quote || quoting || act.busy} onClick={place}>{ur ? 'آرڈر کریں' : 'Place order'}{quote ? ` · ${rs(quote.grandTotal)}` : ''}</button></div>}
       </div>
     </div>
   );

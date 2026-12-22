@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, mediaUrl, rs } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';
+import { Icon } from './icons';
 
 export function useApi<T>(path: string | null, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -55,12 +56,12 @@ export function ProductCard({ p }: { p: Card }) {
           ? <img src={mediaUrl(p.image_key)} alt={p.title_en} loading="lazy" />
           // eslint-disable-next-line @next/next/no-img-element
           : <img className="noimg" src="/brand/zahi-bazaar-logo-transparent.png" alt="" loading="lazy" />}
-        {off > 0 && <span className="off">-{off}%</span>}
+        {off > 0 && <span className="off">{locale === 'ur' ? `${off}٪ رعایت` : `${off}% off`}</span>}
       </div>
       <div className="b">
-        <div className="title">{pick(locale, p.title_en, p.title_ur)}</div>
         <div className="price">{rs(p.price)} {off > 0 && <span className="strike">{rs(p.list_price)}</span>}</div>
-        <div className="muted">{p.store_name}{p.is_local ? (locale === 'ur' ? ' · مقامی' : ' · Local') : ''}</div>
+        <div className="title">{pick(locale, p.title_en, p.title_ur)}</div>
+        <div className="muted">{p.store_name}</div>
       </div>
     </Link>
   );
@@ -68,8 +69,13 @@ export function ProductCard({ p }: { p: Card }) {
 
 export function Grid({ items, rail }: { items: Card[]; rail?: boolean }) {
   const { t } = useI18n();
-  if (!items.length) return <p className="muted">{t('empty')}</p>;
+  if (!items.length) return <Empty text={t('empty')} />;
   return <div className={rail ? 'grid rail' : 'grid'}>{items.map((p) => <ProductCard key={p.id} p={p} />)}</div>;
 }
 
 export function Json({ v }: { v: unknown }) { return <pre className="json">{JSON.stringify(v, null, 2)}</pre>; }
+
+/** An empty page says what to do next. */
+export function Empty({ text, href, action, icon = 'box' }: { text: string; href?: string; action?: string; icon?: string }) {
+  return <div className="emptybox"><Icon name={icon} size={40} /><p>{text}</p>{href && action && <Link className="btn" href={href}>{action}</Link>}</div>;
+}

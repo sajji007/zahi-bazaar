@@ -2,10 +2,12 @@
 import Link from 'next/link';
 import { NotificationBell } from './Notifications';
 import { BusyBar } from './Busy';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { Icon } from './icons';
+import { useArea } from '@/lib/place';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LocaleProvider, useI18n } from '@/lib/i18n';
-import { api, getCity, isLoggedIn, setCity, setSession } from '@/lib/api';
+import { api, getCity, isLoggedIn, setCity } from '@/lib/api';
 import { DEMO_PASSWORD, useLocalMode } from '@/lib/demo';
 import { FlagsProvider, useFlags } from '@/lib/flags';
 
@@ -16,7 +18,6 @@ export const CAT_ICON: Record<string, string> = {
   'health-beauty': '🧴', 'baby-kids': '🧸', 'books-stationery': '📚', clothes: '👗', kapre: '👗', shoes: '👟', jewelry: '💍', jewellery: '💍',
   bakery: '🍞', meat: '🥩', vegetables: '🥬', fruits: '🍎', pharmacy: '💊', medicine: '💊', cosmetics: '💄', toys: '🧸', sports: '🏏',
 };
-type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null };
 
 function Header() {
   const { t, locale, setLocale } = useI18n();
@@ -24,7 +25,6 @@ function Header() {
   const router = useRouter();
   const [q, setQ] = useState('');
   const [cities, setCities] = useState<City[]>([]);
-  const [cats, setCats] = useState<Cat[]>([]);
   const [city, setCityState] = useState<string | null>(null);
   const [authed, setAuthed] = useState(false);
   const [cartCount, setCartCount] = useState(0);
@@ -35,61 +35,53 @@ function Header() {
     const on = () => setAuthed(isLoggedIn());
     window.addEventListener('zb-auth', on); window.addEventListener('zb-cart', readCart); window.addEventListener('storage', readCart);
     api<{ cities: City[] }>('/cities').then((r) => setCities(r.cities)).catch(() => {});
-    // categories follow the chosen city (a city can switch categories off in Admin → Cities)
-    const loadCats = () => api<{ categories: Cat[] }>('/categories').then((r) => setCats(r.categories.filter((c) => !c.parent_id))).catch(() => {});
-    loadCats();
-    window.addEventListener('zb-city', loadCats);
-    return () => { window.removeEventListener('zb-auth', on); window.removeEventListener('zb-cart', readCart); window.removeEventListener('storage', readCart); window.removeEventListener('zb-city', loadCats); };
+    return () => { window.removeEventListener('zb-auth', on); window.removeEventListener('zb-cart', readCart); window.removeEventListener('storage', readCart); };
   }, []);
+  const path = usePathname();
+  const { area, areas, choose } = useArea();
   const ur = locale === 'ur';
+  const work = isWork(path);
+  const cityNow = cities.find((c) => c.slug === city);
   return (
-    <header className="header">
-      <div className="topbar">
-        <div className="container row between">
-          <span>{on('show_topbar_message') && (ur ? 'مقامی خریدیں، پاکستانی خریدیں · کیش آن ڈیلیوری' : 'Shop Local. Shop Pakistan. · Cash on Delivery')}</span>
-          <span className="nav">
-            {on('show_sell_link') && <Link href="/seller">{ur ? 'دکان کھولیں' : 'Sell on Zahi Bazaar'}</Link>}
-            {on('show_rider_link') && <Link href="/rider">{t('rider')}</Link>}
-          </span>
-        </div>
-      </div>
-      <div className="container row mainbar">
-        <Link href="/" className="brand" aria-label="Zahi Bazaar home">
+    <header className={`zh${work ? ' zh-work' : ''}`}>
+      <div className="container zh-top">
+        <Link href="/" className="zh-brand" aria-label="Zahi Bazaar home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo-header.png" alt="Zahi Bazaar logo" />
-          <span>ZAHI BAZAAR<small>{ur ? 'زاہی بازار' : 'A Product of Zahi Tech'}</small></span>
+          <img src="/brand/logo-header.png" alt="" width={40} height={40} />
+          <span><b>Zahi Bazaar</b><small lang="ur">زاہی بازار</small></span>
         </Link>
-        {on('show_search') ? <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); router.push(`/search?q=${encodeURIComponent(q)}`); }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} aria-label={t('search')} />
-          <button className="btn" type="submit" aria-label={t('search')}>{ur ? 'تلاش' : 'Search'}</button>
-        </form> : <div style={{ flex: 1 }} />}
-        <nav className="nav icons">
+        {!work && on('show_search') && <form className="zh-search" role="search" onSubmit={(e) => { e.preventDefault(); router.push(`/search?q=${encodeURIComponent(q.trim())}`); }}>
+          <Icon name="search" size={19} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={ur ? 'چیز یا دکان تلاش کریں' : 'Search items or shops'} aria-label={t('search')} type="search" enterKeyHint="search" />
+          <button type="submit">{ur ? 'تلاش' : 'Search'}</button>
+        </form>}
+        <nav className="zh-nav" aria-label="Main">
           {on('show_language_switch') && (
             <span className="langpill" role="group" aria-label="Language">
               <button type="button" className={ur ? '' : 'on'} onClick={() => setLocale('en')} aria-pressed={!ur}>EN</button>
               <button type="button" className={ur ? 'on' : ''} onClick={() => setLocale('ur')} aria-pressed={ur} lang="ur">اردو</button>
             </span>
           )}
-          {on('show_city_picker') && <label className="citysel">
-            <span aria-hidden>📍</span>
-            <select aria-label={t('chooseCity')} value={city ?? ''}
-              onChange={(e) => { setCity(e.target.value, cities.find((c) => c.slug === e.target.value)?.id); setCityState(e.target.value); window.location.reload(); }}>
-              <option value="" disabled>{t('chooseCity')}</option>
-              {cities.map((c) => <option key={c.id} value={c.slug}>{ur ? (c.name_ur ?? c.name_en) : c.name_en}{c.launch_state === 'coming_soon' ? ` (${t('comingSoon')})` : ''}</option>)}
-            </select>
-          </label>}
-          {authed ? <>
-            <NotificationBell />
-            <Link href="/orders">📦 <span>{t('orders')}</span></Link>
-            <a href="#" onClick={(e) => { e.preventDefault(); api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/'); }); }}>{t('logout')}</a>
-          </> : on('show_login_button') && <Link href="/login">👤 <span>{t('login')}</span></Link>}
-          {on('show_cart_button') && <Link href="/cart" className="cartlink">🛍️ <span>{t('cart')}</span>{cartCount > 0 && <b className="count">{cartCount}</b>}</Link>}
+          {authed && <NotificationBell />}
+          <Link href="/orders" className="zh-link wide">{ur ? 'آرڈر' : 'Orders'}</Link>
+          {(authed || on('show_login_button')) && <Link href={authed ? '/account' : '/login'} className="zh-link wide">{authed ? (ur ? 'اکاؤنٹ' : 'Account') : t('login')}</Link>}
+          {!work && on('show_cart_button') && <Link href="/cart" className="zh-cart wide"><Icon name="cart" /> {t('cart')}{cartCount > 0 && <b>{cartCount}</b>}</Link>}
         </nav>
       </div>
-      {cats.length > 0 && on('show_category_menu') && (
-        <div className="catbar">
+      {!work && on('show_city_picker') && (
+        <div className="zh-place">
           <div className="container">
-            {cats.map((c) => <Link key={c.id} href={`/search?category=${c.slug}`}><i aria-hidden>{CAT_ICON[c.slug] ?? '🏷️'}</i><span>{ur ? c.name_ur ?? c.name_en : c.name_en}</span></Link>)}
+            <Icon name="pin" size={17} />
+            <select aria-label={t('chooseCity')} value={city ?? ''} onChange={(e) => { const c = cities.find((x) => x.slug === e.target.value); setCity(e.target.value, c?.id); window.location.reload(); }}>
+              {!city && <option value="">{t('chooseCity')}</option>}
+              {cities.map((c) => <option key={c.id} value={c.slug}>{ur ? c.name_ur : c.name_en}{c.launch_state === 'coming_soon' ? ` · ${t('comingSoon')}` : ''}</option>)}
+            </select>
+            {cityNow && areas.length > 0 && <><span aria-hidden>/</span>
+              <select aria-label={ur ? 'اپنا علاقہ' : 'Your area'} value={area?.id ?? ''} onChange={(e) => choose(e.target.value)}>
+                <option value="">{ur ? 'اپنا علاقہ چنیں' : 'Choose your area'}</option>
+                {areas.map((a) => <option key={a.id} value={a.id}>{ur ? a.name_ur ?? a.name_en : a.name_en}</option>)}
+              </select></>}
+            {on('show_topbar_message') && <span className="zh-msg">{ur ? 'سامان ملنے پر ادائیگی' : 'Pay when your order arrives'}</span>}
           </div>
         </div>
       )}
@@ -97,11 +89,39 @@ function Header() {
   );
 }
 
+/** Seller, admin and rider pages: a workplace, not a shop window. */
+const isWork = (path: string) => /^\/(admin|seller|rider)(\/|$)/.test(path);
+
+/** Phones: five places, always one tap away. Hidden where another button owns the bottom of the screen (cart, product). */
+function BottomNav() {
+  const { t, locale } = useI18n();
+  const on = useFlags();
+  const path = usePathname();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const read = () => { try { setCount((JSON.parse(localStorage.getItem('zb_cart') ?? '[]') as { qty: number }[]).reduce((n, i) => n + (i.qty || 0), 0)); } catch { setCount(0); } };
+    read(); window.addEventListener('zb-cart', read); window.addEventListener('storage', read);
+    return () => { window.removeEventListener('zb-cart', read); window.removeEventListener('storage', read); };
+  }, []);
+  if (isWork(path) || path === '/cart' || path.startsWith('/p/')) return null;
+  const ur = locale === 'ur';
+  const items: [string, string, string, boolean][] = [
+    ['/', 'home', ur ? 'ہوم' : 'Home', path === '/'],
+    ['/categories', 'grid', ur ? 'کیٹیگریز' : 'Categories', path.startsWith('/categories') || path.startsWith('/search')],
+    ...(on('show_cart_button') ? [['/cart', 'cart', t('cart'), false] as [string, string, string, boolean]] : []),
+    ['/orders', 'box', ur ? 'آرڈر' : 'Orders', path.startsWith('/orders') || path === '/track'],
+    ['/account', 'user', ur ? 'اکاؤنٹ' : 'Account', ['/account', '/login', '/register', '/forgot'].includes(path)],
+  ];
+  return <nav className="bnav" aria-label={ur ? 'مینو' : 'Menu'}>{items.map(([h, i, l, a]) => (
+    <Link key={h} href={h} className={a ? 'on' : ''} aria-current={a ? 'page' : undefined}><span><Icon name={i} />{i === 'cart' && count > 0 && <b>{count}</b>}</span>{l}</Link>))}</nav>;
+}
+
 function Footer() {
   const { t, locale } = useI18n();
   const on = useFlags();
+  const path = usePathname();
   const ur = locale === 'ur';
-  if (!on('show_footer')) return null;
+  if (!on('show_footer') || isWork(path) || path === '/cart') return null;
   return (
     <footer className="footer">
       <div className="container fgrid">
@@ -119,6 +139,7 @@ function Footer() {
           <Link href="/search">{ur ? 'تمام مصنوعات' : 'All products'}</Link>
           {on('official_store') && <Link href="/store/official">{t('officialStore')}</Link>}
           <Link href="/orders">{t('orders')}</Link>
+          <Link href="/track">{ur ? 'آرڈر ٹریک کریں' : 'Track an order'}</Link>
           <Link href="/cart">{t('cart')}</Link>
         </div>
         <div>
@@ -132,6 +153,7 @@ function Footer() {
           <Link href="/legal/terms">{ur ? 'شرائط' : 'Terms'}</Link>
           <Link href="/legal/privacy">{ur ? 'رازداری' : 'Privacy'}</Link>
           <Link href="/legal/returns">{ur ? 'واپسی کی پالیسی' : 'Returns'}</Link>
+          <Link href="/delete-account">{ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account'}</Link>
         </div>}
       </div>
       <div className="container fbottom">© {new Date().getFullYear()} Zahi Bazaar · {t('product')}</div>
@@ -165,6 +187,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Header />
         <main><div className="container">{children}</div></main>
         <Footer />
+        <BottomNav />
       </FlagsProvider>
     </LocaleProvider>
   );
