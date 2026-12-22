@@ -117,6 +117,11 @@ describe('selling', () => {
     expect(now.refunds - mid.refunds).toBe(100_000); expect(mid.cogs - now.cogs).toBe(Number(it.cost_total));
     await booksAgree();
   });
+  it('stock that was never written in a warehouse (old or demo data) can still be delivered', async () => {
+    await h.sql`UPDATE inventory SET on_hand = on_hand + 5 WHERE variant_id = ${variantId}`;
+    await sell(1);
+    await booksAgree();
+  });
   it('expenses lower the profit and can be taken back, never deleted', async () => {
     const key = k(), e = await api('POST', '/expenses', { category: 'rent', amount: 30_000, key });
     expect((await api('POST', '/expenses', { category: 'rent', amount: 30_000, key })).json.repeated).toBe(true);

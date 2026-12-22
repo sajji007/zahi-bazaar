@@ -59,9 +59,23 @@ async function shelfOut(db: Db, variantId: string, qty: number, warehouseId?: st
   if (left > 0) fail('validation_failed', warehouseId ? 'This warehouse does not have that many' : 'The warehouses do not have that many');
 }
 
+/** Stock that came in by another road (demo data, a restored backup from before warehouses) is put in the main warehouse at zero cost,
+ *  so a delivery can never get stuck on it. `expected` = units on hand before the change that is about to be made. */
+async function align(db: Db, variantId: string, expected: number) {
+  const c = await lockCost(db, variantId);
+  const [w] = await db`SELECT coalesce(sum(qty), 0)::int AS n FROM warehouse_stock WHERE variant_id = ${variantId}`;
+  if (w.n < expected) await shelfIn(db, await defaultWarehouse(db), variantId, expected - (w.n as number));
+  if (c.qty < expected) await db`UPDATE variant_costs SET qty = ${expected}, updated_at = now() WHERE variant_id = ${variantId}`;
+}
+async function onHand(db: Db, variantId: string): Promise<number> {
+  const [i] = await db`SELECT on_hand FROM inventory WHERE variant_id = ${variantId} FOR UPDATE`;
+  return (i?.on_hand as number) ?? 0;
+}
+
 // ---------------------------------------------------------------- hooks called by orders, returns and stock changes
 /** Delivered units leave the shelves; remembers their cost on the order line. Returns the cost. */
 export async function soldFromStock(db: Db, variantId: string, qty: number, orderItemId: string): Promise<number> {
+  await align(db, variantId, (await onHand(db, variantId)) + qty);
   await shelfOut(db, variantId, qty);
   const value = await costOut(db, variantId, qty);
   await db`UPDATE order_items SET cost_total = ${value} WHERE id = ${orderItemId}`;
@@ -71,6 +85,7 @@ export async function soldFromStock(db: Db, variantId: string, qty: number, orde
 /** A counted or corrected stock change from the product screens. Found stock enters at the known average cost (or zero until a cost is set). */
 export async function countedStock(db: Db, variantId: string, delta: number, actorId: string, why: string, damaged = false) {
   if (delta === 0) return;
+  await align(db, variantId, (await onHand(db, variantId)) - delta);
   if (delta > 0) {
     const c = await lockCost(db, variantId);
     const unit = c.qty > 0 ? c.value / c.qty : c.last ?? 0;
@@ -134,6 +149,7 @@ export async function payOfficialRefund(db: Db, r: { id: string; amount: number;
 async function addOnHand(db: Db, variantId: string, qty: number, kind: 'stock_in' | 'adjustment' | 'damage', why: string, refId: string, actorId: string) {
   const [inv] = await db`SELECT on_hand, reserved FROM inventory WHERE variant_id = ${variantId} FOR UPDATE`;
   if (!inv) fail('not_found', 'Product not found');
+  await align(db, variantId, inv.on_hand as number);
   if (qty < 0 && (inv.on_hand as number) + qty < (inv.reserved as number)) fail('validation_failed', `${inv.reserved} units are promised to open orders and cannot be taken away`);
   await db`UPDATE inventory SET on_hand = on_hand + ${qty}, damaged = damaged + ${kind === 'damage' ? -qty : 0}, updated_at = now() WHERE variant_id = ${variantId}`;
   await db`INSERT INTO inventory_movements (variant_id, kind, qty_delta, reason, ref_type, ref_id, actor_id)
@@ -206,7 +222,7 @@ export async function transferStock(db: Db, t: { variantId: string; from: string
   if (t.from === t.to) fail('validation_failed', 'Choose two different warehouses');
   const [w] = await db`SELECT 1 FROM warehouses WHERE id = ${t.to} AND is_active`;
   if (!w) fail('not_found', 'Warehouse not found');
-  await db`SELECT 1 FROM inventory WHERE variant_id = ${t.variantId} FOR UPDATE`;
+  await align(db, t.variantId, await onHand(db, t.variantId));
   await shelfOut(db, t.variantId, t.qty, t.from);
   await shelfIn(db, t.to, t.variantId, t.qty);
   await db`INSERT INTO official_stock_events (kind, variant_id, warehouse_id, to_warehouse_id, qty, reason, request_key, created_by)
@@ -224,7 +240,7 @@ export async function writeOffStock(db: Db, d: { variantId: string; warehouseId:
 
 /** Tells the books what the stock on hand really cost (for goods that were there before purchase orders were used). */
 export async function setUnitCost(db: Db, variantId: string, unitCost: number, actorId: string) {
-  await db`SELECT 1 FROM inventory WHERE variant_id = ${variantId} FOR UPDATE`;
+  await align(db, variantId, await onHand(db, variantId));
   const c = await lockCost(db, variantId);
   const value = unitCost * c.qty, diff = value - c.value;
   await db`UPDATE variant_costs SET total_value = ${value}, last_unit_cost = ${unitCost}, updated_at = now() WHERE variant_id = ${variantId}`;
