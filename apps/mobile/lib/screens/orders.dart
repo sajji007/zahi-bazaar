@@ -6,6 +6,7 @@ import '../place.dart';
 import '../root.dart';
 import '../widgets.dart';
 import 'auth.dart';
+import 'more.dart';
 
 Color statusColor(String s) => const ['delivered', 'completed'].contains(s) ? zbGreen : isStopped(s) ? zbRed : s == 'pending' ? zbOrangeDeep : zbBlue;
 
@@ -103,7 +104,7 @@ class OrderDetailScreen extends StatelessWidget {
             Text('${o['order_number']}', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
             Text('${dayText(o['placed_at'] as String?, ur, time: true)} · ${ur ? 'کل' : 'Total'} ${rs(o['grand_total'] as num)}', style: const TextStyle(color: zbSoft)),
             const SizedBox(height: 12),
-            for (final s in subs) _SubOrder(s, (d['items'] as List).where((i) => i['seller_order_id'] == s['id']).toList(), own: id != null, reload: reload),
+            for (final s in subs) _SubOrder(s, (d['items'] as List).where((i) => i['seller_order_id'] == s['id']).toList(), own: id != null, reload: reload, back: ((d['returns'] as List?) ?? []).where((r) => r['seller_order_id'] == s['id']).firstOrNull as Map?),
           ]);
         },
       ),
@@ -112,7 +113,8 @@ class OrderDetailScreen extends StatelessWidget {
 }
 
 class _SubOrder extends StatelessWidget {
-  const _SubOrder(this.s, this.items, {required this.own, required this.reload});
+  const _SubOrder(this.s, this.items, {required this.own, required this.reload, this.back});
+  final Map? back;
   final Map<String, dynamic> s;
   final List<dynamic> items;
   final bool own;
@@ -167,8 +169,15 @@ class _SubOrder extends StatelessWidget {
           Expanded(child: Text(ur ? 'نقد دینے ہیں' : 'Cash to pay', style: const TextStyle(fontWeight: FontWeight.w800))), Text(rs(s['cod_amount'] as num), style: const TextStyle(fontWeight: FontWeight.w800))])),
         if (method == 'pickup' && s['pickup_address'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${s['pickup_address']}', style: const TextStyle(color: zbSoft))),
         if (s['tracking_number'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${s['courier_name'] ?? 'Courier'}: ${s['tracking_number']}')),
+        if (back != null) Padding(padding: const EdgeInsets.only(top: 10), child: Note(returnText('${back!['status']}', ur), good: back!['status'] == 'refunded')),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
+          if (own && const ['delivered', 'completed'].contains(status) && returnable(items).isNotEmpty) OutlinedButton.icon(
+            onPressed: () async {
+              final sent = await Navigator.push<bool>(context, MaterialPageRoute<bool>(builder: (_) => ReturnScreen(sellerOrderId: '${s['id']}', items: returnable(items))));
+              if (sent == true) await reload();
+            },
+            icon: const Icon(Icons.assignment_return_outlined, size: 20), label: Text(ur ? 'واپس کرنا ہے' : 'Return something')),
           if (phone != null) ...[
             OutlinedButton.icon(onPressed: () => openLink(context, 'tel:$phone'), icon: const Icon(Icons.call_outlined, size: 20), label: Text(ur ? 'دکان کو کال' : 'Call the shop')),
             OutlinedButton.icon(onPressed: () => openLink(context, whatsappLink(phone, 'Assalam o Alaikum, Zahi Bazaar order ${s['sub_number']} ke baare mein baat karni hai.')), icon: const Icon(Icons.chat_outlined, size: 20), label: const Text('WhatsApp')),

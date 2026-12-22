@@ -7,6 +7,7 @@ import 'demo.dart';
 import 'flags.dart';
 import 'place.dart';
 import 'root.dart';
+import 'widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 
@@ -74,7 +75,7 @@ class ZahiBazaarApp extends StatelessWidget {
               labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: st.contains(WidgetState.selected) ? zbNavy : const Color(0xFF5A6882)))),
           useMaterial3: true,
         ),
-        home: const RootScreen(),
+        home: ValueListenableBuilder<String?>(valueListenable: Flags.instance.mustUpdate, builder: (context, msg, _) => msg == null ? const RootScreen() : UpdateScreen(msg)),
         builder: (context, child) => ValueListenableBuilder<bool>(
           valueListenable: Demo.instance.on,
           builder: (context, demo, _) => demo ? DemoFrame(child: child!) : ValueListenableBuilder<String?>(
@@ -84,6 +85,18 @@ class ZahiBazaarApp extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Shown instead of the shop when this app is older than the server still supports.
+class UpdateScreen extends StatelessWidget {
+  const UpdateScreen(this.message, {super.key});
+  final String message;
+  @override
+  Widget build(BuildContext context) {
+    final ur = Localizations.localeOf(context).languageCode == 'ur';
+    return Scaffold(body: SafeArea(child: EmptyBox(ur ? 'زاہی بازار کی نئی ایپ آ گئی ہے۔ آگے جانے کے لیے اپڈیٹ کریں۔' : message, icon: Icons.system_update,
+        action: ur ? 'اپڈیٹ کریں' : 'Update', onAction: () => openLink(context, 'https://play.google.com/store/apps/details?id=pk.zahi.bazaar'))));
   }
 }
 

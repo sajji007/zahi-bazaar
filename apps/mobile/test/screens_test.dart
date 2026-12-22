@@ -8,9 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zahi_bazaar/api.dart';
 import 'package:zahi_bazaar/cart.dart';
 import 'package:zahi_bazaar/demo.dart';
+import 'package:zahi_bazaar/flags.dart';
 import 'package:zahi_bazaar/labels.dart';
 import 'package:zahi_bazaar/main.dart';
 import 'package:zahi_bazaar/root.dart';
+import 'package:zahi_bazaar/screens/more.dart';
 import 'package:zahi_bazaar/widgets.dart';
 
 void main() {
@@ -80,6 +82,35 @@ void main() {
       expect(o.any((x) => x['method'] == 'pickup'), isFalse);
       expect(o, isNotEmpty, reason: '${p['title_en']} cannot be ordered');
     }
+  });
+
+  test('an app older than the server supports is asked to update', () {
+    expect(Flags.older('1.0.9', '1.1.0'), isTrue);
+    expect(Flags.older('1.1.0', '1.1.0'), isFalse);
+    expect(Flags.older('1.10.0', '1.9.5'), isFalse);
+    expect(Flags.older('1.1', '2'), isTrue);
+  });
+
+  test('only items that may go back and are left are offered for return', () {
+    final r = returnable([
+      {'id': 'a', 'qty': 2, 'returned_qty': 1, 'cancelled_qty': 0, 'returnable': true},
+      {'id': 'b', 'qty': 1, 'returned_qty': 1, 'returnable': true},
+      {'id': 'c', 'qty': 1, 'returnable': false},
+    ].map((e) => e.cast<String, dynamic>()).toList());
+    expect(r.map((i) => i['id']), ['a']);
+  });
+
+  testWidgets('return, help and update screens open on a small phone', (t) async {
+    t.view.physicalSize = const Size(360, 660);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: ReturnScreen(sellerOrderId: 'x', items: [{'id': 'a', 'title_snapshot': 'A very long product name that needs two lines', 'qty': 3, 'returnable': true}])));
+    expect(find.text('Send request'), findsOneWidget);
+    await t.tap(find.byTooltip('One less'));
+    await t.pump();
+    expect(find.text('2'), findsOneWidget);
+    await t.pumpWidget(const MaterialApp(home: UpdateScreen('Please update')));
+    expect(find.text('Update'), findsOneWidget);
   });
 
   test('order steps', () {

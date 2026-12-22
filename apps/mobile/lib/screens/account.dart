@@ -6,6 +6,7 @@ import '../main.dart';
 import '../root.dart';
 import '../widgets.dart';
 import 'auth.dart';
+import 'more.dart';
 import 'orders.dart';
 import 'shop_server.dart';
 
@@ -59,6 +60,11 @@ class AccountScreen extends StatelessWidget {
               ])),
             Panel(padding: EdgeInsets.zero, child: Column(children: [
               row(Icons.inventory_2_outlined, ur ? 'میرے آرڈر' : 'My orders', () => RootScreen.tab.value = RootScreen.orders),
+              if (user != null && !Demo.instance.on.value) ...[
+                row(Icons.notifications_none, ur ? 'پیغامات' : 'Messages', () => go(context, const MessagesScreen())),
+                if (Flags.instance.surelyOn('wishlist')) row(Icons.favorite_border, ur ? 'محفوظ چیزیں' : 'Saved items', () => go(context, const SavedScreen())),
+                if (Flags.instance.surelyOn('customer_support')) row(Icons.support_agent, ur ? 'مدد اور شکایت' : 'Help and complaints', () => go(context, const HelpScreen())),
+              ],
               if (user == null) row(Icons.search, ur ? 'آرڈر ٹریک کریں' : 'Track an order', () => go(context, const TrackScreen())),
               if (on('show_sell_link')) row(Icons.storefront_outlined, seller ? (ur ? 'میری دکان' : 'My shop') : (ur ? 'اپنی دکان کھولیں' : 'Open your shop'), () => web('/seller')),
               if (d['help'] != null) row(Icons.chat_outlined, ur ? 'واٹس ایپ پر مدد' : 'Help on WhatsApp', () => openLink(context, d['help'] as String)),

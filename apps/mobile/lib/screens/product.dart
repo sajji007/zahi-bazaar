@@ -7,6 +7,7 @@ import '../main.dart';
 import '../place.dart';
 import '../root.dart';
 import '../widgets.dart';
+import 'more.dart';
 import 'store.dart';
 
 class ProductScreen extends StatefulWidget {
@@ -70,6 +71,7 @@ class _ProductScreenState extends State<ProductScreen> {
     final canAdd = v != null && stock > 0 && !closed && (chosen != null || (area == null && areas.isNotEmpty));
     return Scaffold(
       appBar: AppBar(title: Text(title, overflow: TextOverflow.ellipsis), actions: [
+        SaveButton(productId: '${p['id']}'),
         ListenableBuilder(listenable: Cart.instance, builder: (_, __) => IconButton(tooltip: ur ? 'کارٹ' : 'Cart',
             icon: Badge(isLabelVisible: Cart.instance.count > 0, label: Text('${Cart.instance.count}'), child: const Icon(Icons.shopping_cart_outlined)),
             onPressed: () => RootScreen.open(context, RootScreen.cart))),

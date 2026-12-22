@@ -11,6 +11,19 @@ class Flags with WidgetsBindingObserver {
   Flags._();
   static final Flags instance = Flags._();
   final ValueNotifier<Map<String, bool>> values = ValueNotifier<Map<String, bool>>({});
+  /// Set when Settings Center → "Minimum Android app version" is newer than this app: the message to show.
+  final ValueNotifier<String?> mustUpdate = ValueNotifier<String?>(null);
+  static const appVersion = '1.1.0';
+  static bool older(String a, String b) {
+    List<int> n(String s) => [for (final p in s.split('+').first.split('.')) int.tryParse(p) ?? 0];
+    final x = n(a), y = n(b);
+    for (var i = 0; i < 3; i++) {
+      final p = i < x.length ? x[i] : 0, q = i < y.length ? y[i] : 0;
+      if (p != q) return p < q;
+    }
+    return false;
+  }
+
   Timer? _timer;
 
   /// True unless the switch is off. Unknown switches count as on, so nothing disappears by accident.
@@ -31,11 +44,14 @@ class Flags with WidgetsBindingObserver {
   }
 
   Future<void> refresh() async {
-    if (Demo.instance.on.value) { values.value = {'guest_checkout': true, 'store_pickup': false}; return; }
+    if (Demo.instance.on.value) { values.value = {'guest_checkout': true, 'store_pickup': false}; mustUpdate.value = null; return; }
     try {
-      final r = await Api.instance.call('GET', '/flags');
+      final r = await Api.instance.call('GET', '/config?city=${Api.instance.city ?? ''}');
       final m = ((r as Map)['flags'] as Map).map((k, v) => MapEntry('$k', v == true));
       values.value = m;
+      final set = (r['settings'] as Map?) ?? {};
+      final min = '${set['mobile.min_supported_version'] ?? ''}';
+      mustUpdate.value = min.isNotEmpty && older(appVersion, min) ? '${set['mobile.force_update_message_en'] ?? 'Please update the app.'}' : null;
       (await SharedPreferences.getInstance()).setString('flags', jsonEncode(m));
     } catch (_) { /* keep the last known switches */ }
   }

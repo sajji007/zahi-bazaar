@@ -57,7 +57,7 @@ export async function runJobs(sql: Sql, limit = 20): Promise<{ done: number; fai
 }
 
 /** Periodic housekeeping (every few minutes). Each part stands alone: one failing part never stops the others. */
-export async function housekeeping(sql: Sql) {
+export async function housekeeping(sql: Sql, slowParts = true) {
   const out: Record<string, number> = {};
   const part = async (name: string, fn: () => Promise<number>) => {
     try { out[name] = await fn(); } catch (e) { out[name] = -1; console.error(JSON.stringify({ level: 'error', job: name, message: String((e as Error).message).slice(0, 300) })); }
@@ -68,6 +68,7 @@ export async function housekeeping(sql: Sql) {
   await part('pickupsExpired', () => expirePickups(sql));
   await part('scheduled', () => runProductSchedule(sql));
   await part('lowStock', () => lowStockAlerts(sql));
+  if (!slowParts) return out;      // the parts below look at every shop; once an hour is enough
   await part('commissionLimit', () => commissionLimits(sql));
   await part('settlements', () => prepareSettlements(sql));
   await part('cleaned', () => cleanUp(sql));

@@ -24,4 +24,5 @@ const app = createApp({ env, sql: () => sql });
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port });
 console.log(`Zahi Bazaar API listening on http://localhost:${port}`);
-setInterval(() => { runJobs(sql).then(() => housekeeping(sql)).catch((e) => console.error('jobs', e)); }, 30_000);
+let ticks = 0;
+setInterval(() => { runJobs(sql).then(() => housekeeping(sql, ticks++ % 120 === 0)).catch((e) => console.error('jobs', e)); }, 30_000);
