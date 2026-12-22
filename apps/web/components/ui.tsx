@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, mediaUrl, rs } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';
 import { Icon } from './icons';
@@ -43,7 +43,7 @@ export function useAction() {
 }
 
 export type Card = { id: string; slug: string; title_en: string; title_ur?: string | null; price: number; list_price: number;
-  image_key?: string | null; store_name: string; rating_avg?: number; is_local?: boolean };
+  image_key?: string | null; store_name: string; rating_avg?: number | string; rating_count?: number; sold_count?: number; is_local?: boolean };
 
 export function ProductCard({ p }: { p: Card }) {
   const { locale } = useI18n();
@@ -59,9 +59,11 @@ export function ProductCard({ p }: { p: Card }) {
         {off > 0 && <span className="off">{locale === 'ur' ? `${off}٪ رعایت` : `${off}% off`}</span>}
       </div>
       <div className="b">
-        <div className="price">{rs(p.price)} {off > 0 && <span className="strike">{rs(p.list_price)}</span>}</div>
         <div className="title">{pick(locale, p.title_en, p.title_ur)}</div>
-        <div className="muted">{p.store_name}</div>
+        <div className="price">{rs(p.price)} {off > 0 && <span className="strike">{rs(p.list_price)}</span>}</div>
+        {(Number(p.rating_count) > 0 || Number(p.sold_count) > 0) && <div className="pmeta">{Number(p.rating_count) > 0 && <span><i className="stars">★</i> {Number(p.rating_avg).toFixed(1)} ({p.rating_count})</span>}
+          {Number(p.sold_count) > 0 && <span>{locale === 'ur' ? `${p.sold_count} فروخت` : `${p.sold_count} sold`}</span>}</div>}
+        <div className="muted pstore">{p.store_name}</div>
       </div>
     </Link>
   );
@@ -71,6 +73,20 @@ export function Grid({ items, rail }: { items: Card[]; rail?: boolean }) {
   const { t } = useI18n();
   if (!items.length) return <Empty text={t('empty')} />;
   return <div className={rail ? 'grid rail' : 'grid'}>{items.map((p) => <ProductCard key={p.id} p={p} />)}</div>;
+}
+
+/** Products without an end: the next page loads when the reader gets near it (a button does the same without scrolling). */
+export function Feed({ query, title }: { query: string; title: string }) {
+  const ur = useI18n().locale === 'ur';
+  const [items, setItems] = useState<Card[]>([]), [page, setPage] = useState(1), [more, setMore] = useState(false), [busy, setBusy] = useState(true), end = useRef<HTMLDivElement>(null);
+  useEffect(() => { let on = true; setBusy(true);
+    api<{ items: Card[]; hasMore: boolean }>(`/search?${query}&limit=24&page=${page}`).then((r) => { if (!on) return; setItems((o) => [...(page === 1 ? [] : o), ...r.items.filter((n) => page === 1 || !o.some((x) => x.id === n.id))]); setMore(r.hasMore); }).catch(() => { if (on) setMore(false); }).finally(() => { if (on) setBusy(false); });
+    return () => { on = false; }; }, [query, page]);
+  useEffect(() => { if (!more || busy || !end.current || typeof IntersectionObserver === 'undefined') return;
+    const o = new IntersectionObserver((e) => { if (e[0].isIntersecting) setPage((n) => n + 1); }, { rootMargin: '500px' }); o.observe(end.current); return () => o.disconnect(); }, [more, busy]);
+  if (!items.length && !busy) return null;
+  return <section className="section"><div className="shead"><h2>{title}</h2></div>{items.length ? <Grid items={items} /> : <div className="grid" aria-hidden>{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="pcard ghostcard" />)}</div>}
+    <div ref={end}>{more && <button className="btn ghost big wide" style={{ marginTop: 14 }} disabled={busy} onClick={() => setPage(page + 1)}>{ur ? 'مزید دیکھیں' : 'Show more'}</button>}</div></section>;
 }
 
 export function Json({ v }: { v: unknown }) { return <pre className="json">{JSON.stringify(v, null, 2)}</pre>; }

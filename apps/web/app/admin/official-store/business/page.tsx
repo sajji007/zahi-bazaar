@@ -21,7 +21,7 @@ export default function Business() {
   const d = ov.data;
   return (
     <div className="stack">
-      <div className="row between"><h1 style={{ margin: 0 }}>Official Store ka karobar</h1><span className="row"><Link className="btn secondary" href="/seller">Products aur orders</Link><Link className="btn ghost" href="/admin/official-store">Naam, logo aur rang</Link></span></div>
+      <div className="row between"><h1 style={{ margin: 0 }}>Official Store ka karobar</h1><span className="row"><Link className="btn secondary" href="/admin/store">Products aur orders</Link><Link className="btn ghost" href="/admin/official-store">Naam, logo aur rang</Link></span></div>
       <p className="muted" style={{ margin: 0 }}>Yahan khareedari, stock ki asal qeemat, supplier ka hisab, kharche aur munafa hai. Marketplace ke commission ka hisab is se alag hai.</p>
       <Tabs on={tab} pick={setTab} items={[['stock', 'Stock'], ['orders', 'Khareedari', d?.orders.filter((o) => ['ordered', 'partially_received'].includes(o.status)).length], ['suppliers', 'Suppliers'],
         ['warehouses', 'Godaam'], ...(d?.canSeeMoney ? [['expenses', 'Kharche'], ['profit', 'Munafa']] as [string, string][] : [])]} />

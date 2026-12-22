@@ -108,7 +108,9 @@ class Demo {
     }
 
     if (method == 'POST' && path == '/auth/login') {
-      final phone = normalizePhone('${b['identifier'] ?? ''}');
+      var phone = normalizePhone('${b['identifier'] ?? ''}');
+      final mail = '${b['identifier'] ?? ''}'.trim().toLowerCase();
+      if (mail.contains('@')) phone = '${((_state['registered'] as Map?) ?? {}).entries.where((e) => (e.value as Map)['email'] == mail).firstOrNull?.key ?? ''}';
       final known = (d['customers'] as Map).containsKey(phone) || ((_state['registered'] as Map?) ?? {}).containsKey(phone);
       if (!known) throw _err(401, 'invalid_credentials', 'Demo: log in with 03000000001 or 03000000002 (any password), or create a new demo account.');
       _state['user'] = phone;
@@ -121,7 +123,7 @@ class Demo {
       if (phone.length != 13 || name.isEmpty) throw _err(400, 'bad_request', 'Enter your name and a mobile number like 03XX XXXXXXX.');
       if ('${b['password'] ?? ''}'.length < 8) throw _err(400, 'bad_request', 'Password must be at least 8 characters.');
       final reg = ((_state['registered'] as Map?) ?? {}).cast<String, dynamic>();
-      reg[phone] = {'full_name': name};
+      reg[phone] = {'full_name': name, 'email': '${b['email'] ?? ''}'.trim().toLowerCase()};
       _state['registered'] = reg;
       _state['user'] = phone;
       await _save();
@@ -138,7 +140,7 @@ class Demo {
     final mine = ((((_state['orders'] as Map?) ?? {})[user]) as List?) ?? [];
     if (method == 'GET' && path == '/auth/me') {
       if (user == null) throw _err(401, 'unauthenticated', 'Please log in');
-      return {'user': {'full_name': (cust?['user'] as Map?)?['full_name'] ?? (_state['registered'] as Map?)?[user]?['full_name'] ?? 'Demo', 'phone': user}, 'roles': []};
+      return {'user': {'full_name': (cust?['user'] as Map?)?['full_name'] ?? (_state['registered'] as Map?)?[user]?['full_name'] ?? 'Demo', 'phone': user, 'email': (_state['registered'] as Map?)?[user]?['email']}, 'roles': []};
     }
     if (method == 'POST' && path == '/orders/track') {
       final g = ((_state['guest'] as List?) ?? []).where((o) => (o['summary'] as Map)['order_number'] == b['orderNumber']).firstOrNull;

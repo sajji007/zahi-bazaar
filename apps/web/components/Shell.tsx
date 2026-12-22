@@ -7,7 +7,7 @@ import { Icon } from './icons';
 import { useArea } from '@/lib/place';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LocaleProvider, useI18n } from '@/lib/i18n';
-import { api, getCity, isLoggedIn, setCity } from '@/lib/api';
+import { api, getCity, isLoggedIn, rs, setCity } from '@/lib/api';
 import { DEMO_PASSWORD, useLocalMode } from '@/lib/demo';
 import { FlagsProvider, useConfig, useFlags, useSetting } from '@/lib/flags';
 
@@ -19,11 +19,26 @@ export const CAT_ICON: Record<string, string> = {
   bakery: '🍞', meat: '🥩', vegetables: '🥬', fruits: '🍎', pharmacy: '💊', medicine: '💊', cosmetics: '💄', toys: '🧸', sports: '🏏',
 };
 
+const pastSearches = (): string[] => { try { return (JSON.parse(localStorage.getItem('zb_searches') ?? '[]') as string[]).slice(0, 6); } catch { return []; } };
+const rememberSearch = (q: string) => { const w = q.trim(); if (w) try { localStorage.setItem('zb_searches', JSON.stringify([w, ...pastSearches().filter((x) => x.toLowerCase() !== w.toLowerCase())].slice(0, 6))); } catch { /* private window */ } };
+
+/** While typing: matching items. Before typing: what was searched on this phone last. */
+function Suggest({ q, ur, onPick }: { q: string; ur: boolean; onPick: (to: string) => void }) {
+  const [items, setItems] = useState<{ slug: string; title_en: string; title_ur: string | null; price: number }[]>([]), w = q.trim();
+  useEffect(() => { if (w.length < 2) { setItems([]); return; } let on = true;
+    const t = setTimeout(() => { api<{ items: typeof items }>(`/search?q=${encodeURIComponent(w)}&limit=6`).then((r) => { if (on) setItems(r.items); }).catch(() => {}); }, 250); return () => { on = false; clearTimeout(t); }; }, [w]);
+  const past = w.length < 2 ? pastSearches() : [];
+  if (!items.length && !past.length) return null;
+  return <div className="suggest">{past.length > 0 && <small>{ur ? 'پچھلی تلاش' : 'Searched before'}</small>}
+    {past.map((x) => <button key={x} type="button" onClick={() => onPick(`/search?q=${encodeURIComponent(x)}`)}><Icon name="search" size={17} />{x}</button>)}
+    {items.map((x) => <button key={x.slug} type="button" onClick={() => onPick(`/p/${x.slug}`)}><Icon name="search" size={17} /><span>{ur ? x.title_ur ?? x.title_en : x.title_en}</span><b>{rs(x.price)}</b></button>)}</div>;
+}
+
 function Header() {
   const { t, locale, setLocale } = useI18n();
   const on = useFlags();
   const router = useRouter();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(''), [open, setOpen] = useState(false);
   const [cities, setCities] = useState<City[]>([]);
   const [city, setCityState] = useState<string | null>(null);
   const [authed, setAuthed] = useState(false);
@@ -51,10 +66,11 @@ function Header() {
           <img src="/brand/logo-header.png" alt="" width={40} height={40} />
           <span><b>Zahi Bazaar</b><small lang="ur">زاہی بازار</small></span>
         </Link>
-        {!work && on('show_search') && <form className="zh-search" role="search" onSubmit={(e) => { e.preventDefault(); router.push(`/search?q=${encodeURIComponent(q.trim())}`); }}>
+        {!work && on('show_search') && <form className="zh-search" role="search" onSubmit={(e) => { e.preventDefault(); setOpen(false); rememberSearch(q); (document.activeElement as HTMLElement | null)?.blur(); router.push(`/search?q=${encodeURIComponent(q.trim())}`); }}>
           <Icon name="search" size={19} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={ur ? 'چیز یا دکان تلاش کریں' : 'Search items or shops'} aria-label={t('search')} type="search" enterKeyHint="search" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 180)} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }} autoComplete="off" placeholder={ur ? 'چیز یا دکان تلاش کریں' : 'Search items or shops'} aria-label={t('search')} type="search" enterKeyHint="search" />
           <button type="submit">{ur ? 'تلاش' : 'Search'}</button>
+          {open && city && <Suggest q={q} ur={ur} onPick={(to) => { setOpen(false); router.push(to); }} />}
         </form>}
         <nav className="zh-nav" aria-label="Main">
           {on('show_language_switch') && (

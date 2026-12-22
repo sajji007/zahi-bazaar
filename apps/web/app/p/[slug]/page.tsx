@@ -1,11 +1,11 @@
 'use client';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { mediaUrl, rs } from '@/lib/api';
 import { addToCart, type CartLine } from '@/lib/cart';
 import { pick, useI18n } from '@/lib/i18n';
-import { Msg, useApi } from '@/components/ui';
+import { Grid, Msg, useApi, type Card } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { Heart } from '@/components/Heart';
 import { rememberViewed } from '@/lib/recent';
@@ -28,7 +28,7 @@ export default function ProductPage() {
   const canBuy = useFlag('show_cart_button');
   const [vi, setVi] = useState(0);
   const [qty, setQty] = useState(1);
-  const [pic, setPic] = useState(0);
+  const [pic, setPic] = useState(0), gal = useRef<HTMLDivElement>(null), router = useRouter();
   const [method, setMethod] = useState<Opt['method'] | null>(null);
   const [added, setAdded] = useState(false);
   useEffect(() => { setMethod(null); }, [area?.id]);
@@ -42,28 +42,32 @@ export default function ProductPage() {
   const closed = p.storeOpen && !p.storeOpen.open;
   const max = Math.max(1, Math.min(100, Number(v?.available ?? 1)));
   const home = opts.some((o) => o.method !== 'pickup');
+  const canAdd = !!v && v.available > 0 && !closed && (!!chosen || (!area && areas.length > 0));
+  const line = (): CartLine => ({ variantId: v.id, qty, method: chosen ?? 'seller_delivery', title: p.title_en, titleUr: p.title_ur, slug: p.slug, unitPrice: price, storeName: p.store_name, storeSlug: p.store_slug, image: data.media[0]?.storage_key ?? null, options: v.options });
   return (
-    <div className="pdp">
+    <><div className="pdp">
       <div className="pdp-pics">
         {data.media.length
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img className="pdp-main" src={mediaUrl(data.media[pic]?.storage_key)} alt={p.title_en} />
+          ? <div className="gal" ref={gal} onScroll={(e) => { const b = e.currentTarget; setPic(Math.round(Math.abs(b.scrollLeft) / b.clientWidth)); }}>{data.media.map((m, i) => <img key={m.storage_key} className="pdp-main" src={mediaUrl(m.storage_key)} alt={i ? '' : p.title_en} loading={i ? 'lazy' : undefined} />)}</div>
           : <div className="noimgbig">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/zahi-bazaar-logo-transparent.png" alt="" />
               <span>{ur ? 'تصویر جلد آ رہی ہے' : 'Photo coming soon'}</span>
             </div>}
+        {data.media.length > 1 && <span className="galn" dir="ltr">{pic + 1}/{data.media.length}</span>}
         {data.media.length > 1 && <div className="pdp-thumbs">{data.media.slice(0, 6).map((m, i) => (
-          <button key={m.storage_key} type="button" className={i === pic ? 'on' : ''} onClick={() => setPic(i)} aria-label={`Photo ${i + 1}`}>
+          <button key={m.storage_key} type="button" className={i === pic ? 'on' : ''} onClick={() => { const el = gal.current?.children[i] as HTMLElement | undefined; if (gal.current && el) gal.current.scrollTo({ left: el.offsetLeft - gal.current.offsetLeft, behavior: 'smooth' }); }} aria-label={`Photo ${i + 1}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={mediaUrl(m.storage_key)} alt="" /></button>))}</div>}
       </div>
       <div className="stack">
         <div>
-          <div className="pdp-price">{rs(price)} {v?.sale_price != null && <span className="strike">{rs(v.price)}</span>}</div>
+          <div className="pdp-price">{rs(price)} {v?.sale_price != null && Number(v.sale_price) < Number(v.price) && <><span className="strike">{rs(v.price)}</span> <span className="offtag">−{Math.round((1 - price / Number(v.price)) * 100)}%</span></>}</div>
           <h1>{pick(locale, p.title_en, p.title_ur)}</h1>
-          <Link href={`/store/${p.store_slug}`} className="pdp-shop"><Icon name="shop" size={18} /> {p.store_name}{p.store_verified ? (ur ? ' · تصدیق شدہ' : ' · Verified') : ''}</Link> <Heart productId={p.id} back={`/p/${slug}`} />
+          <div className="row between pmeta big"><span>{Number(p.rating_count) > 0 ? <><i className="stars">★</i> {Number(p.rating_avg).toFixed(1)} · {p.rating_count} {ur ? 'رائے' : 'reviews'}</> : (ur ? 'ابھی کوئی رائے نہیں' : 'No reviews yet')}{Number(p.sold_count) > 0 && <> · {p.sold_count} {ur ? 'فروخت' : 'sold'}</>}</span><Heart productId={p.id} back={`/p/${slug}`} /></div>
         </div>
+        <Link href={`/store/${p.store_slug}`} className="card shopline"><span className="shoplogo">{String(p.store_name).replace(/^Demo\s+/i, '').slice(0, 1).toUpperCase()}</span><span><b>{p.store_name}</b><small>{p.store_verified ? (ur ? 'تصدیق شدہ دکان' : 'Verified shop') : p.origin_city_name}</small></span><span className="btn ghost sm">{ur ? 'دکان دیکھیں' : 'Visit shop'}</span></Link>
         {data.flashEndsAt && <div className="alert info">{ur ? 'فلیش سیل: یہ قیمت' : 'Flash sale: this price until'} {new Date(data.flashEndsAt).toLocaleString(ur ? 'ur-PK' : 'en-PK', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{ur ? ' تک' : ''}</div>}
         {closed && <div className="alert err">{ur ? `${p.store_name} ابھی بند ہے` : `${p.store_name} is closed right now`}{p.storeOpen.opensText ? ` · ${ur ? 'کھلنے کا وقت' : 'opens'}: ${p.storeOpen.opensText}` : ''}</div>}
         {data.variants.length > 1 && (
@@ -105,10 +109,16 @@ export default function ProductPage() {
           <div className="stepper" role="group" aria-label={ur ? 'تعداد' : 'Quantity'}>
             <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label={ur ? 'ایک کم' : 'One less'}>−</button><span>{qty}</span>
             <button type="button" onClick={() => setQty((q) => Math.min(max, q + 1))} aria-label={ur ? 'ایک اور' : 'One more'}>+</button></div>
-          <button className="btn big" disabled={!v || v.available < 1 || closed || (!chosen && (!!area || !areas.length))}
-            onClick={() => { addToCart({ variantId: v.id, qty, method: chosen ?? 'seller_delivery', title: p.title_en, titleUr: p.title_ur, slug: p.slug, unitPrice: price, storeName: p.store_name, storeSlug: p.store_slug, image: data.media[0]?.storage_key ?? null, options: v.options }); setAdded(true); setTimeout(() => setAdded(false), 4000); }}>
-            {v && v.available > 0 ? <>{t('addToCart')} · {rs(price * qty)}</> : t('outOfStock')}</button></>}
+          <button className="btn big buynow" disabled={!canAdd} onClick={() => { addToCart(line()); router.push('/cart'); }}>{ur ? 'ابھی خریدیں' : 'Buy now'}</button>
+          <button className="btn big" disabled={!canAdd}
+            onClick={() => { addToCart(line()); setAdded(true); setTimeout(() => setAdded(false), 4000); }}>
+            {v && v.available > 0 ? <>{t('addToCart')}{qty > 1 && ` · ${rs(price * qty)}`}</> : t('outOfStock')}</button></>}
       </div></div>}
     </div>
+    {p.category_slug && <More slug={slug} category={p.category_slug} title={ur ? 'اس جیسی اور چیزیں' : 'More like this'} />}</>
   );
+}
+function More({ slug, category, title }: { slug: string; category: string; title: string }) {
+  const items = (useApi<{ items: Card[] }>(`/search?category=${category}&limit=13`).data?.items ?? []).filter((x) => x.slug !== slug).slice(0, 12);
+  return items.length ? <section className="section pdpmore"><h2>{title}</h2><Grid items={items} rail /></section> : null;
 }

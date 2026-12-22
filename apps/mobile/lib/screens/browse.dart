@@ -62,9 +62,28 @@ class CategoryTile extends StatelessWidget {
       );
 }
 
+/// A round category picture for the front page.
+class CategoryDot extends StatelessWidget {
+  const CategoryDot(this.c, this.index, {super.key});
+  final Map<String, dynamic> c;
+  final int index;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => go(context, BrowseScreen(category: c['slug'] as String)),
+        child: Column(children: [
+          Container(width: 54, height: 54, decoration: BoxDecoration(shape: BoxShape.circle, color: tileColors[index % tileColors.length]), child: Icon(catIcon[c['slug']] ?? Icons.sell_outlined, size: 27, color: zbNavy)),
+          const SizedBox(height: 4),
+          Flexible(child: Text(pickText(context, c['name_en'], c['name_ur']), maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, height: isUrdu(context) ? 1.5 : 1.2, fontWeight: FontWeight.w600))),
+        ]),
+      );
+}
+
 /// Categories (as one of the five places), or the items of a category or search.
 class BrowseScreen extends StatefulWidget {
-  const BrowseScreen({super.key, this.query = '', this.category});
+  const BrowseScreen({super.key, this.query = '', this.category, this.onSale = false, this.newest = false});
+  final bool onSale, newest;
   final String query;
   final String? category;
   @override
@@ -74,15 +93,15 @@ class BrowseScreen extends StatefulWidget {
 class _BrowseScreenState extends State<BrowseScreen> {
   late String q = widget.query;
   late String? cat = widget.category;
-  late String sort = q.isEmpty ? 'popular' : 'relevance';
+  late String sort = widget.newest ? 'newest' : q.isEmpty ? 'popular' : 'relevance';
   List<Map<String, dynamic>> cats = [];
 
-  bool get listing => q.isNotEmpty || cat != null;
+  bool get listing => q.isNotEmpty || cat != null || widget.onSale || widget.newest;
 
   Future<Map<String, dynamic>> _load() async {
     cats = ((await Api.instance.call('GET', '/categories'))['categories'] as List).cast<Map<String, dynamic>>();
     if (!listing) return {'items': []};
-    final r = await Api.instance.call('GET', '/search?q=${Uri.encodeQueryComponent(q)}&limit=60&sort=$sort${cat == null ? '' : '&category=${Uri.encodeQueryComponent(cat!)}'}');
+    final r = await Api.instance.call('GET', '/search?q=${Uri.encodeQueryComponent(q)}&limit=60&sort=$sort${widget.onSale && q.isEmpty ? '&onSale=1' : ''}${cat == null ? '' : '&category=${Uri.encodeQueryComponent(cat!)}'}');
     return r as Map<String, dynamic>;
   }
 
@@ -94,7 +113,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: listing ? Text(q.isEmpty ? (ur ? 'سامان' : 'Items') : q, overflow: TextOverflow.ellipsis) : Text(ur ? 'کیٹیگریز' : 'Categories'),
+        title: listing ? Text(q.isEmpty ? widget.onSale ? (ur ? 'رعایت والی چیزیں' : 'On sale') : widget.newest ? (ur ? 'نیا سامان' : 'New items') : (ur ? 'سامان' : 'Items') : q, overflow: TextOverflow.ellipsis) : Text(ur ? 'کیٹیگریز' : 'Categories'),
         flexibleSpace: null,
         bottom: Flags.instance.on('show_search') ? PreferredSize(
             preferredSize: const Size.fromHeight(60),
@@ -139,7 +158,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
               child: SizedBox(
                 height: 60,
                 child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), children: [
-                  if (q.isNotEmpty) Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ChoiceChip(showCheckmark: false, label: Text(ur ? 'سب' : 'All'), selected: cat == null, onSelected: (_) => setState(() => cat = null))),
+                  if (q.isNotEmpty || widget.onSale || widget.newest) Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ChoiceChip(showCheckmark: false, label: Text(ur ? 'سب' : 'All'), selected: cat == null, onSelected: (_) => setState(() => cat = null))),
                   for (final c in chips)
                     Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ChoiceChip(showCheckmark: false, label: Text(pickText(context, c['name_en'], c['name_ur'])), selected: cat == c['slug'],
                         onSelected: (_) => setState(() => cat = c['slug'] as String))),

@@ -1,12 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, getCity, mediaUrl, setCity } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';
-import { Grid, useApi, type Card } from '@/components/ui';
+import { Feed, Grid, useApi, type Card } from '@/components/ui';
 import { CAT_ICON } from '@/components/Shell';
 import { Icon } from '@/components/icons';
-import { useFlags } from '@/lib/flags';
+import { useFlag, useFlags } from '@/lib/flags';
 import { recentlyViewed } from '@/lib/recent';
 
 type Home = {
@@ -14,6 +14,7 @@ type Home = {
   sections: { id: string; template: string; titleEn?: string; titleUr?: string; textEn?: string; textUr?: string; source?: string; limit?: number; showOn?: string }[];
   banners: { id: string; image_key: string; link_url: string | null; alt_en: string | null; alt_ur?: string | null }[];
   localStores: { slug: string; name: string; name_ur: string | null; logo_key: string | null; rating_avg: number; is_verified: boolean }[];
+  flashEndsAt?: string | null;
   featuredStores?: { slug: string; name: string; name_ur: string | null; logo_key: string | null; city_name: string }[];
   officialStore: { slug: string; name: string; nameUr: string | null; description: string | null; descriptionUr?: string | null; colors: { primary: string; accent: string };
     badge: { visible: boolean; labelEn: string; labelUr: string } } | null;
@@ -59,56 +60,71 @@ function Awning({ colors }: { colors?: [string, string] }) {
   return <span className="awning" aria-hidden style={colors ? { ['--a1' as string]: colors[0], ['--a2' as string]: colors[1] } : undefined} />;
 }
 
-function Hero({ cityName, ur }: { cityName: string; ur: boolean }) {
+type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null };
+const catName = (c: Cat, ur: boolean) => (ur ? c.name_ur ?? c.name_en : c.name_en);
+
+/** The sliding front window: the owner's banners, or two of our own slides until he has added some. */
+function Slides({ banners, cityName, ur }: { banners: Home['banners']; cityName: string; ur: boolean }) {
+  const box = useRef<HTMLDivElement>(null), [at, setAt] = useState(0), hold = useRef(false), sell = useFlag('show_sell_link');
+  const n = banners.length || (sell ? 2 : 1);
+  const to = (i: number) => { const b = box.current, el = b?.children[i] as HTMLElement | undefined; if (b && el) b.scrollTo({ left: el.offsetLeft - b.offsetLeft, behavior: 'smooth' }); };
+  useEffect(() => { if (n < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setInterval(() => { if (!hold.current && !document.hidden) setAt((a) => { to((a + 1) % n); return a; }); }, 5000); return () => clearInterval(t); }, [n]);
+  return <section className="slides" aria-label={ur ? 'خاص چیزیں' : 'Highlights'} onPointerEnter={() => { hold.current = true; }} onPointerLeave={() => { hold.current = false; }} onFocus={() => { hold.current = true; }} onBlur={() => { hold.current = false; }}>
+    <div className="slides-in" ref={box} onScroll={(e) => { const b = e.currentTarget; setAt(Math.min(n - 1, Math.round(Math.abs(b.scrollLeft) / b.clientWidth))); }}>
+      {banners.length ? banners.map((b) => { const img = <img src={mediaUrl(b.image_key)} alt={pick(ur ? 'ur' : 'en', b.alt_en, b.alt_ur) || (ur ? 'پیشکش' : 'Offer')} />;   // eslint-disable-line @next/next/no-img-element
+        return b.link_url ? <a key={b.id} className="slide" href={b.link_url}>{img}</a> : <div key={b.id} className="slide">{img}</div>; }) : <>
+        <div className="slide own a"><Awning /><div><h1>{ur ? `${cityName} کا بازار، آپ کے گھر تک` : `${cityName}'s bazaar, at your door`}</h1><p>{ur ? 'سامان دیکھ کر پیسے دیں' : 'Pay when it reaches you'}</p>
+          <Link className="btn" href="/categories">{ur ? 'خریداری شروع کریں' : 'Start shopping'}</Link></div></div>
+        {sell && <div className="slide own b"><Awning colors={['#1649A5', '#DCE8FB']} /><div><h2>{ur ? 'اپنی دکان آن لائن لائیں' : 'Bring your shop online'}</h2><p>{ur ? 'اکاؤنٹ بنائیں، سامان ڈالیں، آرڈر لیں' : 'Open an account, add items, take orders'}</p>
+          <Link className="btn" href="/seller">{ur ? 'اپنی دکان کھولیں' : 'Open your shop'}</Link></div></div>}</>}
+    </div>
+    {n > 1 && <div className="dots">{Array.from({ length: n }, (_, i) => <button key={i} type="button" className={i === at ? 'on' : ''} aria-label={`${i + 1} / ${n}`} onClick={() => to(i)} />)}</div>}
+  </section>;
+}
+
+function Front({ home, cityName, ur, cats }: { home: Home; cityName: string; ur: boolean; cats: Cat[] }) {
+  const on = useFlags();
+  const quick: [string, string, string, boolean][] = [
+    ['/search?sale=1', 'bolt', ur ? 'رعایت' : 'Deals', true], ['/store/official', 'star', ur ? 'آفیشل اسٹور' : 'Official Store', !!home.officialStore],
+    ['/search?sort=newest', 'tag', ur ? 'نیا سامان' : 'New items', true], ['#shops', 'shop', ur ? 'دکانیں' : 'Shops', home.localStores.length > 0],
+    ['/track', 'truck', ur ? 'آرڈر ٹریک' : 'Track order', true], ['/support', 'help', ur ? 'مدد' : 'Help', on('customer_support')]];
+  return <div className="frontgrid">
+    {on('show_category_menu') && cats.length > 0 && <nav className="sidecats" aria-label={ur ? 'کیٹیگریز' : 'Categories'}>{cats.slice(0, 9).map((c) => <Link key={c.id} href={`/search?category=${c.slug}`}><span aria-hidden>{CAT_ICON[c.slug] ?? '🏷️'}</span>{catName(c, ur)}</Link>)}</nav>}
+    <div className="frontmain"><Slides banners={home.banners} cityName={cityName} ur={ur} />
+      <nav className="quick" aria-label={ur ? 'فوری راستے' : 'Shortcuts'}>{quick.filter((q) => q[3]).map(([h, i, l]) => <Link key={h} href={h}><span><Icon name={i} /></span>{l}</Link>)}</nav></div>
+  </div>;
+}
+
+function Categories({ ur, cats }: { ur: boolean; cats: Cat[] }) {
+  if (!cats.length) return null;
   return (
-    <section className="front">
-      <Awning />
-      <div className="front-in">
-        <div>
-          <h1>{ur ? `${cityName} کا بازار، آپ کے گھر تک` : `${cityName}'s bazaar, at your door`}</h1>
-          <p>{ur ? 'اپنے شہر کی دکانوں سے منگوائیں۔ سامان دیکھ کر پیسے دیں۔' : 'Order from the shops you know. Pay when it reaches you.'}</p>
-          <div className="row">
-            <Link className="btn big" href="/categories">{ur ? 'خریداری شروع کریں' : 'Start shopping'}</Link>
-            <Link className="front-sell" href="/seller">{ur ? 'اپنی دکان کھولیں' : 'Open your shop'}</Link>
-          </div>
-        </div>
-        <ul className="front-facts">
-          <li><Icon name="cash" /><span>{ur ? 'کیش آن ڈیلیوری' : 'Cash on delivery'}</span></li>
-          <li><Icon name="lock" /><span>{ur ? 'سامان صرف آپ کے کوڈ پر' : 'Handed over only with your code'}</span></li>
-          <li><Icon name="shop" /><span>{ur ? 'آپ کے شہر کی دکانیں' : 'Shops from your own city'}</span></li>
-        </ul>
-      </div>
+    <section className="section homecats">
+      <div className="shead"><h2>{ur ? 'کیٹیگریز' : 'Categories'}</h2><Link href="/categories">{ur ? 'سب دیکھیں' : 'See all'}</Link></div>
+      <div className="catdots rail2">{cats.map((c, i) => <Link key={c.id} href={`/search?category=${c.slug}`} className={`t${i % 6}`}><span aria-hidden>{CAT_ICON[c.slug] ?? '🏷️'}</span>{catName(c, ur)}</Link>)}</div>
     </section>
   );
 }
 
-function Categories({ ur }: { ur: boolean }) {
-  const { data } = useApi<{ categories: { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null }[] }>('/categories');
-  const top = (data?.categories ?? []).filter((c) => !c.parent_id);
-  if (!top.length) return null;
-  return (
-    <section className="section">
-      <div className="shead"><h2>{ur ? 'کیٹیگریز' : 'Categories'}</h2><Link href="/categories">{ur ? 'سب دیکھیں' : 'See all'}</Link></div>
-      <div className="tiles-cat rail2">
-        {top.map((c, i) => (
-          <Link key={c.id} href={`/search?category=${c.slug}`} className={`tcat t${i % 6}`}>
-            <span aria-hidden>{CAT_ICON[c.slug] ?? '🏷️'}</span>{ur ? c.name_ur ?? c.name_en : c.name_en}
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
+/** Time left, in three small boxes. Gone when the time is up. */
+function Countdown({ until, ur }: { until: string; ur: boolean }) {
+  const [left, setLeft] = useState(() => Date.parse(until) - Date.now());
+  useEffect(() => { const t = setInterval(() => setLeft(Date.parse(until) - Date.now()), 1000); return () => clearInterval(t); }, [until]);
+  if (!(left > 0)) return null;
+  const s = Math.floor(left / 1000), d = Math.floor(s / 86400), two = (x: number) => String(x).padStart(2, '0');
+  return <span className="clock" dir="ltr" role="timer" aria-label={ur ? 'باقی وقت' : 'Time left'}>{d > 0 && <b>{d}{ur ? ' دن' : 'd'}</b>}<b>{two(Math.floor(s / 3600) % 24)}</b>:<b>{two(Math.floor(s / 60) % 60)}</b>:<b>{two(s % 60)}</b></span>;
 }
 
 const SHOP_COLORS: [string, string][] = [['#E87918', '#FCE7D2'], ['#1649A5', '#DCE8FB'], ['#12734F', '#DDF0E6'], ['#A8325E', '#F8E0E6']];
 
 /** A homepage product row. Hidden when it has nothing to show, so the page never shows empty sections. */
-function Showcase({ title, source, limit, onSale }: { title: string; source?: string; limit?: number; onSale?: boolean }) {
+function Showcase({ title, source, limit, onSale, until }: { title: string; source?: string; limit?: number; onSale?: boolean; until?: string | null }) {
   const ur = useI18n().locale === 'ur';
   const mode = source === 'local' ? 'local' : source === 'nationwide' ? 'nationwide' : 'all';
   const sort = source === 'new_arrivals' ? 'newest' : 'popular';
   const { data } = useApi<{ items: Card[] }>(`/search?mode=${mode}&sort=${sort}&limit=${limit ?? 12}${onSale ? '&flash=1' : ''}`);
   if (!data?.items?.length) return null;
+  if (onSale) return <section className="section flash"><div className="shead"><h2><Icon name="bolt" /> {title}</h2>{until && <Countdown until={until} ur={ur} />}<Link href="/search?sale=1">{ur ? 'سب دیکھیں' : 'See all'}</Link></div><Grid items={data.items} rail /></section>;
   return <section className="section"><div className="shead"><h2>{title}</h2><Link href={onSale ? '/search?sale=1' : `/search?sort=${sort}`}>{ur ? 'سب دیکھیں' : 'See all'}</Link></div><Grid items={data.items} rail /></section>;
 }
 
@@ -117,32 +133,22 @@ export default function HomePage() {
   const [city, set] = useState<string | null>(null);
   const [home, setHome] = useState<Home | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const on = useFlags();
+  const on = useFlags(), allCats = useApi<{ categories: Cat[] }>('/categories').data?.categories ?? [], cats = allCats.filter((c) => !c.parent_id);
   useEffect(() => { const c = getCity(); set(c); if (c) api<Home>('/home').then(setHome).catch((e: Error) => setErr(e.message)); }, []);
   if (!city) return <CityPicker />;
   if (err) return <div className="alert err">{locale === 'ur' ? 'سرور سے رابطہ نہیں ہو سکا۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔' : 'Could not connect to the server. Please try again in a moment.'} <button className="btn ghost" onClick={() => window.location.reload()}>{locale === 'ur' ? 'دوبارہ کوشش' : 'Try again'}</button></div>;
-  if (!home) return <p className="muted">{t('loading')}</p>;
+  if (!home) return <div aria-busy="true" aria-label={t('loading')}><div className="slides ghostcard" /><div className="grid" style={{ marginTop: 20 }}>{[0, 1, 2, 3].map((i) => <div key={i} className="pcard ghostcard" />)}</div></div>;
   const cityName = home.city ? pick(locale, home.city.name_en, home.city.name_ur) : '';
   const ur = locale === 'ur';
   return (
     <div>
-      {!home.comingSoon && <Hero cityName={cityName} ur={ur} />}
-      {on('show_category_menu') && <Categories ur={ur} />}
+      {!home.comingSoon && <Front home={home} cityName={cityName} ur={ur} cats={cats} />}
+      {on('show_category_menu') && <Categories ur={ur} cats={cats} />}
       {home.comingSoon && (
         <div className="coming section">
           <h1 style={{ marginTop: 0 }}>Zahi Bazaar · {cityName}</h1>
           <p>{locale === 'ur' ? 'آپ کے شہر میں زاہی بازار جلد آ رہا ہے۔ تب تک ملک بھر سے ڈیلیور ہونے والی مصنوعات دیکھیں۔' : 'Zahi Bazaar is coming soon to your city. Meanwhile you can browse products that deliver nationwide.'}</p>
           <Link className="btn" href="/seller">{locale === 'ur' ? 'بطور سیلر رجسٹر ہوں' : 'Register as a seller'}</Link>
-        </div>
-      )}
-      {home.banners.length > 0 && (
-        <div className="row section" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
-          {home.banners.map((b) => (
-            <a key={b.id} href={b.link_url ?? '#'} style={{ minWidth: 300 }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mediaUrl(b.image_key)} alt={pick(locale, b.alt_en, b.alt_ur) || 'Offer'} style={{ borderRadius: 12 }} />
-            </a>
-          ))}
         </div>
       )}
       {home.sections.map((s) => {
@@ -164,7 +170,7 @@ export default function HomePage() {
         if (s.template === 'local_stores') {
           if (!home.localStores.length) return null;
           return (
-            <section key={s.id} className="section">
+            <section key={s.id} id="shops" className="section">
               <div className="shead"><h2>{title || t('localStores')}</h2></div>
               <div className="shops rail2">{home.localStores.map((st, i) => (
                 <Link key={st.slug} className="shopcard" href={`/store/${st.slug}`}>
@@ -179,7 +185,7 @@ export default function HomePage() {
           );
         }
         if (s.template === 'product_showcase' || s.template === 'flash_sale' || s.template === 'free_delivery') {
-          return <Showcase key={s.id} title={title} source={s.source} limit={s.limit} onSale={s.template === 'flash_sale'} />;
+          return <Showcase key={s.id} title={title} source={s.source} limit={s.limit} onSale={s.template === 'flash_sale'} until={home.flashEndsAt} />;
         }
         if (s.template === 'featured_stores' && home.featuredStores?.length) return (
           <section key={s.id} className="section"><div className="shead"><h2>{title}</h2></div><div className="shops rail2">{home.featuredStores.map((st, i) => (
@@ -192,9 +198,7 @@ export default function HomePage() {
         }
         return null;
       })}
-      {!home.sections.some((s) => s.template === 'product_showcase') && (
-        <Showcase title={locale === 'ur' ? 'مقبول مصنوعات' : 'Popular products'} />
-      )}
+      <Feed query="mode=all&sort=popular" title={ur ? 'آپ کے لیے' : 'Just for you'} />
     </div>
   );
 }

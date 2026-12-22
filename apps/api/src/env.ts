@@ -15,6 +15,9 @@ export interface Env {
   DATA_ENCRYPTION_KEY: string;            // 32 bytes base64url, encrypts settlement details + MFA secrets
   CORS_ORIGINS?: string;                  // comma separated
   OTP_PROVIDER?: string;                  // 'dev_console' (development only) | 'none' | future: 'sms_provider'
+  EMAIL_PROVIDER?: string;                // 'brevo' | 'resend' | 'dev_console' (development only) | unset = no emails
+  EMAIL_API_KEY?: string;                 // secret of that company
+  EMAIL_FROM?: string;                    // "Zahi Bazaar <no-reply@zahi.pk>"
   PUBLIC_MEDIA_BASE_URL?: string;
   MEDIA_PUBLIC?: ObjectBucket;            // R2 public product images
   MEDIA_PRIVATE?: ObjectBucket;           // R2 private documents (seller CNIC, receipts)

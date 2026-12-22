@@ -13,7 +13,9 @@ class Flags with WidgetsBindingObserver {
   final ValueNotifier<Map<String, bool>> values = ValueNotifier<Map<String, bool>>({});
   /// Set when Settings Center → "Minimum Android app version" is newer than this app: the message to show.
   final ValueNotifier<String?> mustUpdate = ValueNotifier<String?>(null);
-  static const appVersion = '1.1.0';
+  static const appVersion = '1.2.0';
+  /// Whether the server can send codes by email (forgotten password, confirming an address).
+  final ValueNotifier<bool> emailCodes = ValueNotifier<bool>(false);
   static bool older(String a, String b) {
     List<int> n(String s) => [for (final p in s.split('+').first.split('.')) int.tryParse(p) ?? 0];
     final x = n(a), y = n(b);
@@ -44,11 +46,12 @@ class Flags with WidgetsBindingObserver {
   }
 
   Future<void> refresh() async {
-    if (Demo.instance.on.value) { values.value = {'guest_checkout': true, 'store_pickup': false}; mustUpdate.value = null; return; }
+    if (Demo.instance.on.value) { values.value = {'guest_checkout': true, 'store_pickup': false}; mustUpdate.value = null; emailCodes.value = false; return; }
     try {
       final r = await Api.instance.call('GET', '/config?city=${Api.instance.city ?? ''}');
       final m = ((r as Map)['flags'] as Map).map((k, v) => MapEntry('$k', v == true));
       values.value = m;
+      emailCodes.value = r['emailCodes'] == true;
       final set = (r['settings'] as Map?) ?? {};
       final min = '${set['mobile.min_supported_version'] ?? ''}';
       mustUpdate.value = min.isNotEmpty && older(appVersion, min) ? '${set['mobile.force_update_message_en'] ?? 'Please update the app.'}' : null;

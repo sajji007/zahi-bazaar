@@ -14,7 +14,7 @@ def totp(s):
 l = api('POST', '/auth/login', {'identifier': os.environ['ADMIN_ID'], 'password': os.environ['ADMIN_PASSWORD']})
 sec = api('POST', '/auth/mfa/setup', {}, l['accessToken'])['secret']; adm = api('POST', '/auth/mfa/verify', {'code': totp(sec)}, l['accessToken'])['accessToken']
 pw = os.environ['DEMO_PASSWORD']; login = lambda n: api('POST', '/auth/login', {'identifier': n, 'password': pw})['accessToken']
-PAGES = ['', '/orders', '/sellers', '/products', '/catalogue', '/returns', '/support', '/people', '/commission', '/finance', '/coupons', '/fees', '/official-store', '/official-store/business', '/categories', '/banners', '/pages', '/couriers',
+PAGES = ['', '/store', '/work', '/orders', '/sellers', '/products', '/catalogue', '/returns', '/support', '/people', '/commission', '/finance', '/coupons', '/fees', '/official-store', '/official-store/business', '/categories', '/banners', '/pages', '/couriers',
          '/config', '/legal', '/cities', '/settings', '/features', '/roles', '/audit', '/trash', '/backups', '/reports']
 bad = []; tag = str(int(time.time()))[-5:]
 with sync_playwright() as p:

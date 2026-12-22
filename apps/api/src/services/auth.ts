@@ -4,6 +4,7 @@ import type { Db, Env, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
 import { base32Encode, decryptField, encryptField, hashPassword, randomBytes, randomDigits, randomToken, sha256Hex, totpStep, verifyPassword } from '../lib/crypto';
 import { signJwt } from '../lib/jwt';
+import { codeEmail, emailSender } from '../lib/email';
 import { flagEnabled, loadGrants, securityEvent } from './core';
 import { getSetting } from './settings';
 
@@ -54,7 +55,10 @@ export async function issueSession(db: Db, env: Env, userId: string, mfaVerified
   return { accessToken: access, refreshToken: `${s.id}.${refresh}`, expiresIn: ACCESS_TTL };
 }
 
-export async function login(db: Db, env: Env, identifier: string, password: string, ua?: string) {
+/** Staff = works for Zahi Bazaar itself. Shop owners, shop staff, riders and customers are not. */
+export const isStaffGrant = (g: { role: string; sellerId: string | null }) => !g.sellerId && !['customer', 'rider'].includes(g.role);
+
+export async function login(db: Db, env: Env, identifier: string, password: string, ua?: string, portal?: 'shop' | 'admin') {
   const id = identifier.trim();
   const isEmail = id.includes('@');
   const key = isEmail ? id.toLowerCase() : (() => { try { return normalizePhone(id); } catch { return id; } })();
@@ -77,8 +81,15 @@ export async function login(db: Db, env: Env, identifier: string, password: stri
     await securityEvent(db, u.id as string, 'login_inactive_account', { status: u.status });
     throw new AppError('forbidden', 'This account is not active. Please contact support.');
   }
-  await db`UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = now() WHERE id = ${u.id as string}`;
   const grants = await loadGrants(db, u.id as string);
+  // two separate doors: staff sign in on the admin page only, everyone else on the shop page only
+  const staff = grants.some(isStaffGrant);
+  if (portal && staff !== (portal === 'admin')) {
+    await securityEvent(db, u.id as string, 'login_wrong_door', { portal });
+    if (portal === 'admin') throw generic();   // the admin page tells an outsider nothing, not even that the password was right
+    throw new AppError('forbidden', 'This is a staff account. Please use the admin login page.', { portal: 'admin' });
+  }
+  await db`UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = now() WHERE id = ${u.id as string}`;
   const needsMfa = grants.some((g) => g.requiresMfa);
   const tokens = await issueSession(db, env, u.id as string, false, ua);
   await securityEvent(db, u.id as string, 'login_success');
@@ -162,7 +173,7 @@ export const devConsoleOtp: OtpSender = {
 };
 export function otpSender(env: Env): OtpSender | null {
   if (env.OTP_PROVIDER === 'dev_console' && env.APP_ENV !== 'production') return devConsoleOtp;
-  return null;   // real SMS/email provider is plugged in here once credentials exist
+  return null;   // a real SMS company is plugged in here once an account exists; emails go through lib/email.ts
 }
 
 export async function requestOtp(db: Db, env: Env, destination: string, purpose: 'register' | 'login' | 'password_reset', sender = otpSender(env)) {
@@ -174,6 +185,52 @@ export async function requestOtp(db: Db, env: Env, destination: string, purpose:
            VALUES (${destination}, ${purpose}, ${await sha256Hex(`${destination}:${code}`)}, now() + interval '10 minutes')`;
   await sender!.send(destination, `Zahi Bazaar code: ${code}. Do not share it with anyone.`);
   return { sent: true, _devCode: env.APP_ENV === 'test' ? code : undefined };
+}
+
+/** Sends a 6-digit code by email. The code is stored first and taken back when the email could not be sent. */
+export async function sendEmailCode(db: Db, env: Env, email: string, purpose: 'password_reset' | 'verify_email') {
+  const sender = emailSender(env);
+  if (!sender) fail('feature_disabled', 'Codes by email are not switched on yet');
+  const [recent] = await db`SELECT count(*)::int AS n FROM otp_challenges WHERE destination = ${email} AND created_at > now() - interval '15 minutes'`;
+  if (recent.n >= 3) fail('rate_limited', 'Too many codes requested. Please wait 15 minutes.');
+  const code = randomDigits(6);
+  const [c] = await db`INSERT INTO otp_challenges (destination, purpose, code_hash, expires_at)
+           VALUES (${email}, ${purpose}, ${await sha256Hex(`${email}:${code}`)}, now() + interval '10 minutes') RETURNING id`;
+  const m = codeEmail(code, purpose);
+  try { await sender!.send(email, m.subject, m.text, m.html); } catch (e) {
+    console.error(JSON.stringify({ at: 'email', provider: sender!.name, error: (e as Error).message }));
+    await db`DELETE FROM otp_challenges WHERE id = ${c.id as string}`;
+    fail('storage_unavailable', 'The email could not be sent. Please try again in a few minutes.');
+  }
+}
+
+/** Forgotten password by email. The answer is the same whether or not the account exists. */
+export async function forgotByEmail(db: Db, env: Env, email: string) {
+  if (!emailSender(env)) fail('feature_disabled', 'Codes by email are not switched on yet');
+  const [u] = await db`SELECT id FROM users WHERE email = ${email} AND status = 'active'`;
+  if (!u) return;
+  try { await sendEmailCode(db, env, email, 'password_reset'); } catch (e) { if (!(e instanceof AppError && e.code === 'rate_limited')) throw e; }
+  await securityEvent(db, u.id as string, 'password_reset_requested');
+}
+
+/** Adding or changing the email of an account: the password first, then a code from the new address. */
+export async function requestEmailChange(db: Db, env: Env, p: Principal, email: string, password?: string) {
+  const [u] = await db`SELECT email, password_hash FROM users WHERE id = ${p.userId}`;
+  if (u.email !== email) {
+    if (!password || !(await verifyPassword(password, u.password_hash as string))) { await securityEvent(db, p.userId, 'reauth_failed'); fail('forbidden', 'Password is not correct'); }
+    const [dupe] = await db`SELECT 1 FROM users WHERE email = ${email}`;
+    if (dupe) fail('conflict', 'An account already exists with this email');
+  }
+  await sendEmailCode(db, env, email, 'verify_email');
+}
+/** Returns false for a wrong code (not thrown, so the counted attempt is kept). */
+export async function confirmEmail(db: Db, p: Principal, email: string, code: string) {
+  if (!(await verifyOtp(db, email, 'verify_email', code))) return false;
+  const [dupe] = await db`SELECT 1 FROM users WHERE email = ${email} AND id <> ${p.userId}`;
+  if (dupe) fail('conflict', 'An account already exists with this email');
+  await db`UPDATE users SET email = ${email}, email_verified_at = now() WHERE id = ${p.userId}`;
+  await securityEvent(db, p.userId, 'email_confirmed');
+  return true;
 }
 
 /**
@@ -205,7 +262,8 @@ export async function resetPassword(db: Db, phoneOrEmail: string, code: string, 
   checkPasswordStrength(newPassword);
   const dest = phoneOrEmail.includes('@') ? phoneOrEmail.toLowerCase() : normalizePhone(phoneOrEmail);
   if (!(await verifyOtp(db, dest, 'password_reset', code))) return false;
-  const [u] = await db`UPDATE users SET password_hash = ${await hashPassword(newPassword)}, failed_login_count = 0, locked_until = NULL
+  const [u] = await db`UPDATE users SET password_hash = ${await hashPassword(newPassword)}, failed_login_count = 0, locked_until = NULL,
+                               email_verified_at = CASE WHEN email = ${dest} THEN now() ELSE email_verified_at END
                         WHERE phone = ${dest} OR email = ${dest} RETURNING id`;
   if (u) { await revokeAllSessions(db, u.id as string); await securityEvent(db, u.id as string, 'password_reset'); }
   return true;

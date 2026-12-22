@@ -36,3 +36,13 @@ export function etaText(o: { etaMinutes?: number; etaDays?: [number, number] }, 
   return o.etaDays ? (ur ? `${o.etaDays[0]} سے ${o.etaDays[1]} دن` : `${o.etaDays[0]}–${o.etaDays[1]} days`) : '';
 }
 export const waLink = (phone: string, text: string) => `https://wa.me/${phone.replace(/[^0-9]/g, '').replace(/^0/, '92')}?text=${encodeURIComponent(text)}`;
+
+/** The four groups on the account page and above the list of orders. */
+export type OrderGroup = 'wait' | 'way' | 'done' | 'back';
+export function orderGroup(o: { status: string; shipment_statuses: string[] | null }): OrderGroup {
+  const s = o.shipment_statuses?.length ? o.shipment_statuses : [o.status];
+  if (s.some((x) => ['pending', 'pending_confirmation', 'placed'].includes(x))) return 'wait';
+  if (s.every((x) => ['cancelled', 'returned'].includes(x))) return 'back';
+  if (s.every((x) => ['delivered', 'completed', 'cancelled', 'returned'].includes(x))) return 'done';
+  return 'way';
+}

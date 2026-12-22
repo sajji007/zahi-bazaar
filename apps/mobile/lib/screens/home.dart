@@ -7,6 +7,8 @@ import '../place.dart';
 import '../root.dart';
 import '../widgets.dart';
 import 'browse.dart';
+import 'orders.dart';
+import 'product.dart';
 import 'shop_server.dart';
 import 'store.dart';
 
@@ -17,7 +19,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  List<dynamic> cities = [], cats = [], popular = [], sale = [];
+  List<dynamic> cities = [], cats = [], popular = [], sale = [], flash = [];
+  int page = 1;
+  bool more = false, adding = false;
   Map<String, dynamic>? home;
   String? error;
   bool loading = true;
@@ -39,16 +43,33 @@ class _HomeScreenState extends State<HomeScreen> {
       if (api.city != null) {
         Place.instance.refresh();
         final r = await Future.wait<dynamic>([
-          api.call('GET', '/home'), api.call('GET', '/categories'), api.call('GET', '/search?sort=popular&limit=40'), api.call('GET', '/search?onSale=1&limit=12')]);
+          api.call('GET', '/home'), api.call('GET', '/categories'), api.call('GET', '/search?sort=popular&limit=24'), api.call('GET', '/search?onSale=1&limit=12')]);
         home = r[0] as Map<String, dynamic>;
         cats = (r[1]['categories'] as List).where((c) => c['parent_id'] == null).toList();
         popular = r[2]['items'] as List;
         sale = r[3]['items'] as List;
+        more = r[2]['hasMore'] == true;
+        page = 1;
+        flash = home!['flashEndsAt'] == null ? [] : (await api.call('GET', '/search?flash=1&limit=12'))['items'] as List;
       }
     } catch (e) {
       if (mounted) error = friendlyError(e, ur: ur);
     }
     if (mounted) setState(() => loading = false);
+  }
+
+  /// The next 24 items, asked for when the reader gets near the end.
+  Future<void> _next() async {
+    if (!more || adding) return;
+    adding = true;
+    try {
+      final r = await Api.instance.call('GET', '/search?sort=popular&limit=24&page=${page + 1}');
+      final have = {for (final p in popular) p['id']};
+      if (mounted) setState(() { page++; popular = [...popular, ...(r['items'] as List).where((p) => !have.contains(p['id']))]; more = r['hasMore'] == true; });
+    } catch (_) {
+      more = false; // pulling down loads everything again
+    }
+    adding = false;
   }
 
   Future<void> _startDemo() async {
@@ -95,33 +116,101 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ]);
 
-  Widget _front(String city) => Container(
-        margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: zbLine)),
-        clipBehavior: Clip.antiAlias,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Awning(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(ur ? '$city کا بازار، آپ کے گھر تک' : "$city's bazaar, at your door", style: TextStyle(fontSize: ur ? 21 : 24, height: ur ? 1.7 : 1.2, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              Text(ur ? 'اپنے شہر کی دکانوں سے منگوائیں۔ پیسے سامان ملنے پر دیں۔' : 'Order from the shops you know. Pay when it reaches you.', style: const TextStyle(color: zbSoft, fontSize: 15)),
-            ]),
-          ),
-        ]),
-      );
+  /// The owner's banners, or our own two slides until he has added some.
+  Widget _front(String city) {
+    final banners = ((home?['banners'] as List?) ?? []).cast<Map<String, dynamic>>();
+    final w = MediaQuery.sizeOf(context).width;
+    Widget own(Color back, (Color, Color) cloth, String title, String line, String button, VoidCallback f) => Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(16)),
+          clipBehavior: Clip.antiAlias,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Awning(color: cloth.$1, pale: cloth.$2),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Flexible(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: ur ? 19 : 22, height: ur ? 1.6 : 1.2, fontWeight: FontWeight.w800))),
+                  Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFE3EAF7), fontSize: 14, height: 1.5)),
+                  const SizedBox(height: 6),
+                  FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 16), textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)), onPressed: f, child: Text(button)),
+                ]),
+              ),
+            ),
+          ]),
+        );
+    final words = MediaQuery.textScalerOf(context).scale(ur ? 100 : 88);
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Slider2(
+        key: ValueKey('${banners.length}$ur'),
+        height: banners.isEmpty ? 122 + words : ((w - 32) * .4).clamp(120, 320).toDouble(),
+        children: banners.isNotEmpty ? [for (final b in banners) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Semantics(
+              label: pickText(context, b['alt_en'] ?? (ur ? 'پیشکش' : 'Offer'), b['alt_ur']), button: b['link_url'] != null,
+              child: Material(borderRadius: BorderRadius.circular(16), clipBehavior: Clip.antiAlias, color: Colors.white,
+                  child: InkWell(onTap: b['link_url'] == null ? null : () => _openBanner('${b['link_url']}'), child: SizedBox.expand(child: ProductImage(b['image_key'] as String?))))))]
+            : [
+                own(zbNavy, (zbOrange, const Color(0xFFFCE7D2)), ur ? '$city کا بازار، آپ کے گھر تک' : "$city's bazaar, at your door", ur ? 'پیسے سامان ملنے پر دیں' : 'Pay when it reaches you',
+                    ur ? 'خریداری شروع کریں' : 'Start shopping', () => RootScreen.tab.value = RootScreen.categories),
+                if (Flags.instance.on('show_sell_link')) own(const Color(0xFF8A3F06), (zbBlue, const Color(0xFFDCE8FB)), ur ? 'اپنی دکان آن لائن لائیں' : 'Bring your shop online', ur ? 'سامان ڈالیں، آرڈر لیں' : 'Add items, take orders',
+                    ur ? 'اپنی دکان کھولیں' : 'Open your shop', () => openLink(context, '$buildApiUrl/seller')),
+              ],
+      ),
+    );
+  }
 
-  Widget _cats() => SizedBox(
-        height: 186,
-        child: GridView.builder(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 104),
-          itemCount: cats.length,
-          itemBuilder: (_, i) => CategoryTile(cats[i] as Map<String, dynamic>, i),
-        ),
-      );
+  /// A banner that points to an item, shop, category or search opens inside the app; anything else in the browser.
+  void _openBanner(String link) {
+    final u = Uri.tryParse(link);
+    if (u == null) return;
+    final ours = !u.hasScheme || u.host == Uri.parse(buildApiUrl).host, s = u.pathSegments;
+    if (ours && s.length == 2 && s.first == 'p') { go(context, ProductScreen(slug: s[1])); return; }
+    if (ours && s.length == 2 && s.first == 'store') { go(context, StoreScreen(slug: s[1])); return; }
+    if (ours && s.length == 1 && s.first == 'search') { go(context, BrowseScreen(query: u.queryParameters['q'] ?? '', category: u.queryParameters['category'], onSale: u.queryParameters['sale'] == '1', newest: u.queryParameters['sort'] == 'newest')); return; }
+    openLink(context, u.hasScheme ? link : '$buildApiUrl$link');
+  }
+
+  Widget _quick() {
+    final official = home?['officialStore'] as Map?;
+    Widget one(IconData i, String t, VoidCallback f, {bool hot = false}) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: f,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+              child: Column(children: [
+                Container(width: 42, height: 42, decoration: BoxDecoration(color: hot ? const Color(0xFFFCE7D2) : const Color(0xFFEAF0FB), borderRadius: BorderRadius.circular(13)), child: Icon(i, size: 23, color: hot ? zbOrangeDeep : zbBlue)),
+                const SizedBox(height: 5),
+                Text(t, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, height: ur ? 1.5 : 1.2, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          ),
+        );
+    return Panel(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        one(Icons.bolt_outlined, ur ? 'رعایت' : 'Deals', () => go(context, const BrowseScreen(onSale: true)), hot: true),
+        if (official != null) one(Icons.star_outline_rounded, ur ? 'آفیشل اسٹور' : 'Official Store', () => go(context, StoreScreen(slug: '${official['slug'] ?? 'official'}'))),
+        one(Icons.sell_outlined, ur ? 'نیا سامان' : 'New items', () => go(context, const BrowseScreen(newest: true))),
+        one(Icons.local_shipping_outlined, ur ? 'آرڈر ٹریک' : 'Track order', () => go(context, const TrackScreen())),
+      ]),
+    );
+  }
+
+  Widget _cats() {
+    final cell = 60 + MediaQuery.textScalerOf(context).scale(ur ? 38 : 31), rows = cats.length > 5 ? 2 : 1;
+    return SizedBox(
+      height: rows * cell + (rows - 1) * 10,
+      child: GridView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: rows, mainAxisSpacing: 2, crossAxisSpacing: 10, mainAxisExtent: 82),
+        itemCount: cats.length,
+        itemBuilder: (_, i) => CategoryDot(cats[i] as Map<String, dynamic>, i),
+      ),
+    );
+  }
 
   Widget _shops() {
     final list = (home?['localStores'] as List?) ?? [];
@@ -160,13 +249,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _rail(List<dynamic> items) => SizedBox(
-        height: 160 + MediaQuery.textScalerOf(context).scale(ur ? 100 : 82),
+        height: 144 + tileWords(context),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           itemCount: items.length,
           separatorBuilder: (_, __) => const SizedBox(width: 10),
-          itemBuilder: (_, i) => SizedBox(width: 160, child: ProductTile(items[i] as Map<String, dynamic>)),
+          itemBuilder: (_, i) => SizedBox(width: 144, child: ProductTile(items[i] as Map<String, dynamic>)),
         ),
       );
 
@@ -247,19 +336,23 @@ class _HomeScreenState extends State<HomeScreen> {
               : EmptyBox(error ?? '', icon: Icons.wifi_off_rounded, action: ur ? 'دوبارہ کوشش کریں' : 'Try again', onAction: _load))
           : RefreshIndicator(
               onRefresh: _load,
-              child: CustomScrollView(slivers: [
+              child: NotificationListener<ScrollUpdateNotification>(
+                onNotification: (n) { if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 700) _next(); return false; },
+                child: CustomScrollView(slivers: [
                 SliverList.list(children: [
                   if (home!['comingSoon'] == true)
                     Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: Note(ur ? '$cityName میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to $cityName.'))
                   else
                     _front(cityName),
+                  _quick(),
+                  if (flash.isNotEmpty) ...[SectionHead(ur ? 'فلیش سیل' : 'Flash Sale', end: CountdownText(DateTime.parse('${home!['flashEndsAt']}').toLocal())), _rail(flash)],
                   if (cats.isNotEmpty && on('show_category_menu')) ...[
                     SectionHead(ur ? 'کیٹیگریز' : 'Categories', onAll: () => RootScreen.tab.value = RootScreen.categories),
                     _cats(),
                   ],
                   if (((home!['localStores'] as List?) ?? []).isNotEmpty) ...[SectionHead(ur ? 'آپ کے شہر کی دکانیں' : 'Shops in your city'), _shops()],
-                  if (sale.isNotEmpty) ...[SectionHead(ur ? 'رعایت والی چیزیں' : 'On sale'), _rail(sale)],
-                  if (popular.isNotEmpty) SectionHead(ur ? 'سب چیزیں' : 'All items'),
+                  if (sale.isNotEmpty && flash.isEmpty) ...[SectionHead(ur ? 'رعایت والی چیزیں' : 'On sale', onAll: () => go(context, const BrowseScreen(onSale: true))), _rail(sale)],
+                  if (popular.isNotEmpty) SectionHead(ur ? 'آپ کے لیے' : 'Just for you'),
                 ]),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
@@ -267,7 +360,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 if (popular.isEmpty) SliverToBoxAdapter(child: EmptyBox(ur ? 'ابھی یہاں کوئی سامان نہیں۔' : 'No items here yet.', icon: Icons.storefront_outlined)),
                 const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(bottom: 20), child: Text('A Product of Zahi Tech', textAlign: TextAlign.center, style: TextStyle(color: zbSoft, fontSize: 13)))),
-              ]),
+              ])),
             ),
     );
   }

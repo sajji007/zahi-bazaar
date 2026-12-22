@@ -83,6 +83,7 @@ void main() {
     await see(find.textContaining('DEMO-'));
     await tapOn(tab('Account'));
     await tapOn(find.text('Log in'));
+    await shot('08b-login');
     await tapOn(find.text('Demo Customer Ahmed'));
     await see(find.text('+923000000001'));
     await shot('09-account');

@@ -8,8 +8,12 @@ import { useFlag, useFlagOn } from '@/lib/flags';
 import { useSupport } from '@/lib/place';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import { orderGroup, type OrderGroup } from '@/lib/labels';
+import { PasswordInput } from '@/components/Auth';
+import { VerifyEmail } from '@/components/VerifyEmail';
+import { useConfig } from '@/lib/flags';
 
-type Me = { user: { full_name: string; phone: string | null; email: string | null }; roles: { role: string }[] };
+type Me = { user: { full_name: string; phone: string | null; email: string | null; email_verified_at?: string | null }; roles: { role: string }[] };
 type Address = { id: string; recipient_name: string; phone: string; line1: string; area_name: string | null; city_name: string };
 export default function Account() {
   const { t, locale, setLocale } = useI18n();
@@ -19,6 +23,8 @@ export default function Account() {
   useEffect(() => { const f = () => setAuthed(isLoggedIn()); f(); window.addEventListener('zb-auth', f); return () => window.removeEventListener('zb-auth', f); }, []);
   const me = useApi<Me>(authed ? '/auth/me' : null, [authed]);
   const ad = useApi<{ addresses: Address[] }>(authed ? '/me/addresses' : null, [authed]);
+  const orders = useApi<{ orders: { shipment_statuses: string[] | null; status: string }[] }>(authed ? '/orders?limit=50' : null, [authed]).data?.orders ?? [];
+  const count = (k: OrderGroup) => (k === 'wait' || k === 'way' ? orders.filter((o) => orderGroup(o) === k).length : 0);
   const act = useAction();
   const support = useSupport();
   const sell = useFlag('show_sell_link'), policy = useFlag('show_policy_links'), wish = useFlagOn('wishlist'), help = useFlag('customer_support');
@@ -31,9 +37,12 @@ export default function Account() {
     <div className="stack narrow">
       {authed ? <div className="card who"><span className="shoplogo">{(me.data?.user.full_name ?? ' ').slice(0, 1).toUpperCase()}</span><div><h1>{me.data?.user.full_name}</h1><p className="muted" dir="ltr">{me.data?.user.phone ?? me.data?.user.email}</p></div><button className="btn ghost sm" style={{ marginInlineStart: 'auto' }} onClick={() => { const n = prompt(ur ? 'آپ کا نام' : 'Your name', me.data?.user.full_name ?? ''); if (n && n.trim().length >= 2) act.run(() => api('/auth/me', { method: 'PATCH', body: { fullName: n.trim() } })).then(me.reload); }}>{ur ? 'نام بدلیں' : 'Change name'}</button></div>
         : <div className="card stack"><h1>{ur ? 'خوش آمدید' : 'Welcome'}</h1><p className="muted">{ur ? 'آرڈر کرنے اور ٹریک کرنے کے لیے اکاؤنٹ بنائیں۔' : 'Create an account to order and follow your orders.'}</p>
-          <Link className="btn big" href="/register?next=/account">{t('register')}</Link><Link className="btn big ghost" href="/login?next=/account">{t('login')}</Link></div>}
+          <Link className="btn big wide" href="/register?next=/account">{t('register')}</Link><Link className="btn big ghost wide" href="/login?next=/account">{t('login')}</Link></div>}
+      {authed && <div className="card ostat"><div className="shead"><h2>{t('orders')}</h2><Link href="/orders">{ur ? 'سب دیکھیں' : 'See all'}</Link></div>
+        <div>{([['wait', 'cash', ur ? 'منظوری' : 'To confirm'], ['way', 'truck', ur ? 'راستے میں' : 'On the way'], ['done', 'star', ur ? 'مل گئے' : 'Received'], ['back', 'box', ur ? 'واپس / منسوخ' : 'Returned']] as const).map(([k, i, l]) => <Link key={k} href={`/orders?show=${k}`}><span><Icon name={i} size={25} />{count(k) > 0 && <b>{count(k)}</b>}</span>{l}</Link>)}</div></div>}
+      {authed && me.data && <EmailCard email={me.data.user.email} ok={!!me.data.user.email_verified_at} onDone={me.reload} />}
       <div className="card menu">
-        <Row href="/orders" icon="box" text={t('orders')} />
+        {!authed && <Row href="/orders" icon="box" text={t('orders')} />}
         {authed && wish && <Row href="/wishlist" icon="heart" text={ur ? 'محفوظ چیزیں' : 'Saved items'} />}
         {help && <Row href="/support" icon="help" text={ur ? 'مدد اور شکایت' : 'Help and complaints'} />}
         {!authed && <Row href="/track" icon="search" text={ur ? 'آرڈر ٹریک کریں' : 'Track an order'} />}
@@ -52,4 +61,19 @@ export default function Account() {
         <Row href="/delete-account" icon="trash" text={ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account'} /></div>}
     </div>
   );
+}
+
+/** The login email: shows it, confirms it, or lets an older mobile-number account add one. Hidden while codes by email are off. */
+function EmailCard({ email, ok, onDone }: { email: string | null; ok: boolean; onDone: () => void }) {
+  const ur = useI18n().locale === 'ur', codes = useConfig()?.emailCodes === true, act = useAction();
+  const [open, setOpen] = useState(false), [to, setTo] = useState(email ?? ''), [pw, setPw] = useState(''), [sent, setSent] = useState(false);
+  if (!codes || (ok && !open)) return codes && email ? <div className="card row between emailrow"><span><small>{ur ? 'ای میل' : 'Email'}</small><b dir="ltr">{email}</b></span><button className="btn ghost sm" onClick={() => { setTo(''); setOpen(true); }}>{ur ? 'بدلیں' : 'Change'}</button></div> : null;
+  if (sent) return <div className="card"><VerifyEmail email={to.trim()} password={pw} onDone={() => { setSent(false); setOpen(false); onDone(); }} /></div>;
+  const same = !!email && to.trim().toLowerCase() === email.toLowerCase();
+  return <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await api('/auth/email/request', { method: 'POST', body: { email: to.trim(), password: pw || undefined } }); setSent(true); }); }}>
+    <h2>{email ? (ur ? 'ای میل کی تصدیق کریں' : 'Confirm your email') : (ur ? 'ای میل شامل کریں' : 'Add your email')}</h2>
+    <p className="muted">{ur ? 'اس سے لاگ اِن ہو گا اور پاس ورڈ بھولنے پر کوڈ ملے گا۔' : 'You log in with it, and get a code there if you forget your password.'}</p>
+    <label>{ur ? 'ای میل' : 'Email'}<input type="email" dir="ltr" required value={to} onChange={(e) => setTo(e.target.value)} autoComplete="email" /></label>
+    {!same && <label>{ur ? 'موجودہ پاس ورڈ' : 'Your current password'}<PasswordInput value={pw} onChange={setPw} /></label>}
+    <Msg error={act.error} /><button className="btn" disabled={act.busy}>{ur ? 'کوڈ بھیجیں' : 'Send code'}</button></form>;
 }

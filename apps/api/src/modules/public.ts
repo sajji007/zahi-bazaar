@@ -1,4 +1,5 @@
 // Public storefront endpoints: cities, branding, flags, categories, homepage, search, product, store, legal.
+import { emailSender } from '../lib/email';
 import { Hono } from 'hono';
 import type { AppVars, Db } from '../env';
 import { fail } from '../lib/errors';
@@ -62,6 +63,7 @@ publicRoutes.get('/config', async (c) => {
   c.header('Cache-Control', 'public, max-age=30');
   return c.json({
     revision: Number(rev?.value ?? 0),
+    emailCodes: !!emailSender(c.get('env')),   // whether the website can offer codes by email
     docs: Object.fromEntries(rows.map((r) => [r.doc_key as string, r.data])),
     // documents the owner has published himself (versions 1 and 2 are the factory text); the website keeps its own design for the others
     edited: rows.filter((r) => (r.version_no as number) > 2).map((r) => r.doc_key as string),
@@ -153,11 +155,14 @@ publicRoutes.get('/home', async (c) => {
            JOIN cities ci ON ci.id = s.city_id WHERE pr.kind = 'featured_store' AND pr.is_active AND pr.deleted_at IS NULL AND pr.starts_at <= now() AND pr.ends_at > now()
              AND (pr.city_id IS NULL OR pr.city_id = ${cityId}) AND s.status = 'approved' AND st.is_active LIMIT 12` : Promise.resolve([]);
   // the remaining lookups do not depend on each other, so they run together
-  const [banners, localStores, officialStore, featuredStores] = await Promise.all([bannersQ, localQ, officialQ, featuredQ]);
+  // the clock over the flash sale: when the first running sale ends
+  const flashQ = flags.flash_sales ? db`SELECT min(ends_at) AS at FROM promotions WHERE kind = 'flash_sale' AND is_active AND deleted_at IS NULL AND starts_at <= now() AND ends_at > now()
+      AND (city_id IS NULL OR city_id = ${cityId})` : Promise.resolve([]);
+  const [banners, localStores, officialStore, featuredStores, [flash]] = await Promise.all([bannersQ, localQ, officialQ, featuredQ, flashQ]);
   return c.json({
     city: city ? Object.fromEntries(PUBLIC_CITY_COLS.map((k) => [k, city[k]])) : null,
     comingSoon: city ? city.launch_state === 'coming_soon' : false,
-    sections, banners, localStores, officialStore, featuredStores, flags,
+    sections, banners, localStores, officialStore, featuredStores, flags, flashEndsAt: flash?.at ?? null,
   });
 });
 

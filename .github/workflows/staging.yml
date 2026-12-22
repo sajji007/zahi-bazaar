@@ -8,6 +8,10 @@
 #   CLOUDFLARE_API_TOKEN    Cloudflare API token: "Edit Cloudflare Workers" template + Account / Hyperdrive / Edit
 #   STAGING_ADMIN_PASSWORD  password for the first Super Admin login on the test site (12+ characters)
 #   STAGING_DEMO_PASSWORD   one password for all demo shop and demo customer accounts (10+ characters)
+# Emails with codes (login by email, forgotten password). Until both are there, nothing is sent and the site says so:
+#   EMAIL_API_KEY           API key of Brevo (free: 300 emails a day) or Resend
+#   variable EMAIL_FROM     sender, for example: Zahi Bazaar <no-reply@zahi.pk>  (the address must be verified there)
+#   variable EMAIL_PROVIDER brevo (default) or resend
 # Optional: CLOUDFLARE_ACCOUNT_ID (only needed if the token can see more than one Cloudflare account).
 #
 # The API's own secrets (JWT_SECRET, DATA_ENCRYPTION_KEY) are generated here on the first run and stored only as
@@ -178,6 +182,9 @@ jobs:
           HYPERDRIVE_ID: ${{ steps.hd.outputs.id }}
           WEB_URL: ${{ steps.cf.outputs.web_url }}
           WEB_DEV: ${{ steps.cf.outputs.web_dev }}
+          EMAIL_API_KEY: ${{ secrets.EMAIL_API_KEY }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
           USE_R2: ${{ inputs.use_r2 }}
         run: |
           sed -i "s/REPLACE_WITH_STAGING_HYPERDRIVE_ID/$HYPERDRIVE_ID/" wrangler.toml
@@ -195,7 +202,8 @@ jobs:
           fi
           origins="$WEB_DEV"; [ "$WEB_URL" = "$WEB_DEV" ] || origins="$WEB_URL,$WEB_DEV"
           # Own domain (if any) is attached later as a normal proxied DNS record + Worker route.
-          npx wrangler deploy --env staging --var "CORS_ORIGINS:$origins" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS"
+          npx wrangler deploy --env staging --var "CORS_ORIGINS:$origins" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS" --var "EMAIL_PROVIDER:${EMAIL_PROVIDER:-brevo}" --var "EMAIL_FROM:$EMAIL_FROM"
+          if [ -n "$EMAIL_API_KEY" ] && [ -n "$EMAIL_FROM" ]; then printf '%s' "$EMAIL_API_KEY" | npx wrangler secret put EMAIL_API_KEY --env staging; echo "Codes by email: on"; else echo "Codes by email: off (EMAIL_API_KEY or EMAIL_FROM is not set)"; fi
           have=$(npx wrangler secret list --env staging 2>/dev/null | jq -r '.[].name' || true)
           if ! echo "$have" | grep -qx JWT_SECRET; then openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put JWT_SECRET --env staging; fi
           if ! echo "$have" | grep -qx DATA_ENCRYPTION_KEY; then openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' | npx wrangler secret put DATA_ENCRYPTION_KEY --env staging; fi

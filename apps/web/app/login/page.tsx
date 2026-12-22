@@ -1,66 +1,41 @@
 'use client';
+// Customers and shop owners. Staff have their own page (/admin/login); the server keeps the two apart.
 import Link from 'next/link';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { api, setAccessToken, setSession } from '@/lib/api';
+import { api, ApiError, setSession } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Msg, useAction } from '@/components/ui';
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, demoCode, useIsDemo } from '@/lib/demo';
-import QRCode from 'qrcode';
+import { AuthFrame, PasswordInput, safePath } from '@/components/Auth';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, useIsDemo } from '@/lib/demo';
 import { useFlag } from '@/lib/flags';
 
 function Login() {
-  const { t, locale } = useI18n();
-  const ur = locale === 'ur';
-  const router = useRouter();
-  const next = useSearchParams().get('next') ?? '/';
-  const [id, setId] = useState(''); const [pw, setPw] = useState(''); const [code, setCode] = useState('');
-  const [stage, setStage] = useState<'login' | 'mfa' | 'enrol'>('login');
-  const [secret, setSecret] = useState<string | null>(null);
-  const [qr, setQr] = useState<string | null>(null);
-  const IS_DEMO = useIsDemo();
-  const canRegister = useFlag('customer_registration');
-  const act = useAction();
-  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
-  // Demo build: fill in the demo Super Admin's two-step code from the demo runtime on this computer.
-  useEffect(() => { if (IS_DEMO && stage !== 'login') demoCode().then((c) => { if (c) setCode(c); }); }, [stage, IS_DEMO]);
+  const { t, locale } = useI18n(), ur = locale === 'ur', router = useRouter();
+  const next = safePath(useSearchParams().get('next')), forAdmin = next === '/admin' || next.startsWith('/admin/');
+  const [id, setId] = useState(''), [pw, setPw] = useState(''), [staff, setStaff] = useState(false);
+  const demo = useIsDemo(), canRegister = useFlag('customer_registration'), act = useAction();
+  useEffect(() => { if (forAdmin) router.replace(`/admin/login?next=${encodeURIComponent(next)}`); }, [forAdmin, next, router]);
+  if (forAdmin) return null;
   return (
-    <div className="card stack narrow">
-      <h1>{t('login')}</h1>
-      {IS_DEMO && stage === 'login' && <div className="alert info stack">
-        <span>Demo accounts (password <code>{DEMO_PASSWORD}</code>). Click one to fill it in:</span>
-        <div className="demo-accounts">{DEMO_ACCOUNTS.map((a) => (
-          <button type="button" key={a.phone} className="btn secondary" onClick={() => { setId(a.phone); setPw(DEMO_PASSWORD); }}>{a.label}</button>
-        ))}</div>
-      </div>}
-      {stage === 'login' && <form onSubmit={(e) => { e.preventDefault(); act.run(async () => {
-        const r = await api<{ accessToken: string; refreshToken: string; mfaRequired: boolean; mfaEnrolled: boolean }>('/auth/login', { method: 'POST', body: { identifier: id, password: pw } });
-        setSession(r);
-        if (r.mfaRequired && !r.mfaEnrolled) { const s = await api<{ secret: string; otpauthUrl?: string }>('/auth/mfa/setup', { method: 'POST' }); setSecret(s.secret);
-          // QR code drawn in the browser from the key: nothing is sent anywhere
-          if (s.otpauthUrl) setQr(await QRCode.toDataURL(s.otpauthUrl, { margin: 1, width: 220 }).catch(() => null));
-          setStage('enrol'); }
-        else if (r.mfaRequired) setStage('mfa');
-        else router.push(safeNext);
+    <AuthFrame title={t('login')} sub={ur ? 'اپنے آرڈر، پتے اور محفوظ چیزیں دیکھیں۔' : 'See your orders, addresses and saved items.'}>
+      {demo && <div className="alert info stack"><span>Demo accounts (password <code>{DEMO_PASSWORD}</code>):</span>
+        <div className="demo-accounts">{DEMO_ACCOUNTS.filter((a) => !a.label.includes('Admin')).map((a) => <button type="button" key={a.phone} className="btn secondary" onClick={() => { setId(a.phone); setPw(DEMO_PASSWORD); }}>{a.label}</button>)}
+          <Link className="btn ghost" href="/admin/login">Super Admin</Link></div></div>}
+      <form onSubmit={(e) => { e.preventDefault(); setStaff(false); act.run(async () => {
+        try { setSession(await api('/auth/login', { method: 'POST', body: { identifier: id.trim(), password: pw, portal: 'shop' } })); router.push(next); }
+        catch (x) { if ((x as ApiError).code === 'forbidden' && (x as ApiError & { details?: { portal?: string } }).details?.portal === 'admin') setStaff(true); else throw x; }
       }); }}>
-        <label>{ur ? 'موبائل نمبر یا ای میل' : 'Mobile number or email'}</label><input value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" required />
-        <label>{ur ? 'پاس ورڈ' : 'Password'}</label><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required />
-        <p><button className="btn big" style={{ width: '100%' }} disabled={act.busy}>{t('login')}</button></p>
-        <p className="row between"><Link href="/forgot">{ur ? 'پاس ورڈ بھول گئے؟' : 'Forgot password?'}</Link>{canRegister && <Link href={`/register?next=${encodeURIComponent(safeNext)}`}>{t('register')}</Link>}</p>
-      </form>}
-      {stage !== 'login' && <form onSubmit={(e) => { e.preventDefault(); act.run(async () => {
-        setAccessToken((await api<{ accessToken: string }>('/auth/mfa/verify', { method: 'POST', body: { code } })).accessToken); router.push(safeNext);
-      }); }}>
-        {stage === 'enrol' && <div className="alert info stack">
-          <span>Your role needs two-step verification. In an authenticator app (Google Authenticator, Microsoft Authenticator) tap <b>+</b>, scan this code (or type the key), then enter the 6-digit code it shows.</span>
-          {qr && <img src={qr} alt="QR code for your authenticator app" width={180} height={180} style={{ background: '#fff', padding: 6, borderRadius: 8 }} />}
-          <code style={{ wordBreak: 'break-all' }}>{secret}</code></div>}
-        {IS_DEMO && <div className="alert info">Demo: the code is filled in for you. On a real server it comes from your authenticator app.</div>}
-        <label>Authenticator code</label><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} autoComplete="one-time-code" required />
-        <p><button className="btn" disabled={act.busy}>Verify</button></p>
-      </form>}
-      <Msg error={act.error} />
-    </div>
+        <label>{ur ? 'ای میل' : 'Email'}<input dir="ltr" value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" inputMode="email" autoCapitalize="none" required placeholder="name@example.com" /></label>
+        <p className="hint">{ur ? 'پرانا اکاؤنٹ موبائل نمبر سے بنا ہے؟ وہی نمبر لکھ دیں۔' : 'Older account made with a mobile number? Enter that number.'}</p>
+        <label>{ur ? 'پاس ورڈ' : 'Password'}<PasswordInput value={pw} onChange={setPw} /></label>
+        <p className="authlink"><Link href="/forgot">{ur ? 'پاس ورڈ بھول گئے؟' : 'Forgot password?'}</Link></p>
+        <Msg error={act.error} />
+        {staff && <div className="alert info">{ur ? 'یہ عملے کا اکاؤنٹ ہے۔' : 'This is a staff account.'} <Link href="/admin/login">{ur ? 'ایڈمن لاگ اِن کھولیں' : 'Open the admin login'}</Link></div>}
+        <button className="btn big wide" disabled={act.busy}>{t('login')}</button>
+      </form>
+      {canRegister && <><div className="or"><span>{ur ? 'نئے ہیں؟' : 'New here?'}</span></div><Link className="btn big ghost wide" href={`/register?next=${encodeURIComponent(next)}`}>{t('register')}</Link></>}
+    </AuthFrame>
   );
 }
 export default function Page() { return <Suspense><Login /></Suspense>; }

@@ -29,7 +29,7 @@ export async function setup(name: string): Promise<Harness> {
   const sql = createSql(`${BASE}/${dbName}`, { max: 8 });
   await migrate(sql, { seed: true });
   const env: Env = { APP_ENV: 'test', JWT_SECRET: 'test-secret-'.padEnd(48, 'x'), DATA_ENCRYPTION_KEY: toB64Url(randomBytes(32)),
-    CORS_ORIGINS: 'http://localhost:3000', OTP_PROVIDER: 'dev_console', MEDIA_PUBLIC: memoryBucket(), MEDIA_PRIVATE: memoryBucket() };
+    CORS_ORIGINS: 'http://localhost:3000', OTP_PROVIDER: 'dev_console', EMAIL_PROVIDER: 'test', MEDIA_PUBLIC: memoryBucket(), MEDIA_PRIVATE: memoryBucket() };
   const app = createApp({ env, sql: () => sql });
 
   const call: Harness['call'] = async (method, path, opts = {}) => {

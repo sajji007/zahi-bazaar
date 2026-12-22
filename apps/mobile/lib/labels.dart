@@ -70,3 +70,12 @@ String dayText(String? iso, bool ur, {bool time = false}) {
 
 String whatsappLink(String phone, String text) =>
     'https://wa.me/${phone.replaceAll(RegExp(r'[^0-9]'), '').replaceFirst(RegExp(r'^0'), '92')}?text=${Uri.encodeComponent(text)}';
+
+/// The four groups on the account page and above the list of orders: wait, way, done, back.
+String orderGroup(Map o) {
+  final each = [for (final s in (o['shipment_statuses'] as List?) ?? []) '$s'], s = each.isEmpty ? ['${o['status']}'] : each;
+  if (s.any((x) => x == 'pending')) return 'wait';
+  if (s.every((x) => const ['cancelled', 'returned'].contains(x))) return 'back';
+  if (s.every((x) => const ['delivered', 'completed', 'cancelled', 'returned'].contains(x))) return 'done';
+  return 'way';
+}

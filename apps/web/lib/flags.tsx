@@ -4,7 +4,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, getCity } from '@/lib/api';
 
-export type Config = { revision: number; docs: Record<string, any>; edited: string[]; settings: Record<string, unknown>; flags: Record<string, boolean> };
+export type Config = { revision: number; emailCodes?: boolean; docs: Record<string, any>; edited: string[]; settings: Record<string, unknown>; flags: Record<string, boolean> };
 const FlagsCtx = createContext<Record<string, boolean>>({});
 const ConfigCtx = createContext<Config | null>(null);
 

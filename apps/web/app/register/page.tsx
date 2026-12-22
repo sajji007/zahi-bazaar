@@ -1,35 +1,35 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, setSession } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
+import { useConfig } from '@/lib/flags';
 import { Msg, useAction } from '@/components/ui';
+import { AuthFrame, PasswordInput, safePath } from '@/components/Auth';
+import { VerifyEmail } from '@/components/VerifyEmail';
 
 function Register() {
-  const { t, locale } = useI18n();
-  const ur = locale === 'ur';
-  const router = useRouter();
-  const next = useSearchParams().get('next') ?? '/';
-  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
-  const [f, setF] = useState({ fullName: '', phone: '', email: '', password: '' });
-  const act = useAction();
+  const { t, locale } = useI18n(), ur = locale === 'ur', router = useRouter(), next = safePath(useSearchParams().get('next'));
+  const [f, setF] = useState({ fullName: '', email: '', phone: '', password: '' }), [sent, setSent] = useState(false);
+  const act = useAction(), codes = useConfig()?.emailCodes === true, go = () => router.push(next);
+  if (sent) return <AuthFrame title={ur ? 'ای میل کی تصدیق' : 'Confirm your email'}><VerifyEmail email={f.email.trim()} onDone={go} onSkip={go} /></AuthFrame>;
   return (
-    <form className="card stack narrow" onSubmit={(e) => { e.preventDefault(); act.run(async () => {
-      setSession(await api('/auth/register', { method: 'POST', body: { fullName: f.fullName, phone: f.phone || undefined, email: f.email || undefined, password: f.password, locale } }));
-      router.push(safeNext);
-    }); }}>
-      <h1>{t('register')}</h1>
-      <p className="muted">{ur ? 'پہلے سے اکاؤنٹ ہے؟' : 'Already have an account?'} <Link href={`/login?next=${encodeURIComponent(safeNext)}`}>{t('login')}</Link></p>
-      <label>{ur ? 'پورا نام' : 'Full name'}</label><input autoComplete="name" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} required />
-      <label>{ur ? 'موبائل نمبر' : 'Mobile number'}</label><input value={f.phone} dir="ltr" autoComplete="tel" required inputMode="tel" placeholder="03XX XXXXXXX" onChange={(e) => setF({ ...f, phone: e.target.value })} />
-      <label>{ur ? 'ای میل (اگر ہو)' : 'Email (optional)'}</label><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-      <label>{ur ? 'پاس ورڈ (کم از کم 8 حروف)' : 'Password (at least 8 characters)'}</label><input type="password" minLength={8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required autoComplete="new-password" />
-      <Msg error={act.error} />
-      <button className="btn big" disabled={act.busy}>{t('register')}</button>
-    </form>
+    <AuthFrame title={t('register')} sub={<>{ur ? 'پہلے سے اکاؤنٹ ہے؟' : 'Already have an account?'} <Link href={`/login?next=${encodeURIComponent(next)}`}>{t('login')}</Link></>}>
+      <form onSubmit={(e) => { e.preventDefault(); act.run(async () => {
+        setSession(await api('/auth/register', { method: 'POST', body: { fullName: f.fullName, email: f.email.trim(), phone: f.phone, password: f.password, locale } }));
+        // the account exists now; a problem with the email must not look like a failed sign-up
+        if (codes && await api('/auth/email/request', { method: 'POST', body: { email: f.email.trim() } }).then(() => true).catch(() => false)) setSent(true); else go();
+      }); }}>
+        <label>{ur ? 'پورا نام' : 'Full name'}<input autoComplete="name" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} required minLength={2} maxLength={80} /></label>
+        <label>{ur ? 'ای میل' : 'Email'}<input type="email" dir="ltr" autoComplete="email" placeholder="name@example.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required maxLength={120} /></label>
+        <label>{ur ? 'موبائل نمبر (ڈیلیوری کے لیے)' : 'Mobile number (for delivery)'}<input value={f.phone} dir="ltr" autoComplete="tel" required inputMode="tel" placeholder="03XX XXXXXXX" onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
+        <label>{ur ? 'پاس ورڈ' : 'Password'}<PasswordInput fresh value={f.password} onChange={(password) => setF({ ...f, password })} /></label>
+        <p className="hint">{ur ? 'کم از کم 8 حروف، جن میں حرف اور ہندسہ دونوں ہوں۔' : 'At least 8 characters, with letters and numbers.'}</p>
+        <Msg error={act.error} />
+        <button className="btn big wide" disabled={act.busy}>{t('register')}</button>
+      </form>
+    </AuthFrame>
   );
 }
-
 export default function Page() { return <Suspense><Register /></Suspense>; }

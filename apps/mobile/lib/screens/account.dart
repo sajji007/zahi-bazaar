@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../demo.dart';
 import '../flags.dart';
+import '../labels.dart';
 import '../main.dart';
 import '../root.dart';
 import '../widgets.dart';
@@ -23,7 +24,7 @@ class AccountScreen extends StatelessWidget {
     if (!await api.loggedIn) return {'help': help};
     try {
       final me = await api.call('GET', '/auth/me');
-      return {'help': help, 'user': me['user'], 'roles': [for (final r in (me['roles'] as List?) ?? []) r['role']], 'addresses': (await api.call('GET', '/me/addresses'))['addresses']};
+      return {'help': help, 'user': me['user'], 'roles': [for (final r in (me['roles'] as List?) ?? []) r['role']], 'addresses': (await api.call('GET', '/me/addresses'))['addresses'], 'orders': (await api.call('GET', '/orders?limit=50'))['orders']};
     } on ApiException catch (e) {
       if (e.code == 'unauthenticated') return {'help': help};
       rethrow;
@@ -58,8 +59,14 @@ class AccountScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 OutlinedButton(onPressed: () => go(context, const AuthScreen()), child: Text(ur ? 'لاگ ان' : 'Log in')),
               ])),
+            if (user != null) _OrderRow((d['orders'] as List?) ?? []),
+            if (user != null && Flags.instance.emailCodes.value) Panel(padding: EdgeInsets.zero, child: ListTile(
+              leading: const Icon(Icons.mail_outline, color: zbBlue),
+              title: Text(user['email'] == null ? (ur ? 'ای میل شامل کریں' : 'Add your email') : '${user['email']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(user['email'] == null ? (ur ? 'لاگ ان اور پاس ورڈ بھولنے پر کام آئے گی' : 'For logging in and a forgotten password') : user['email_verified_at'] == null ? (ur ? 'تصدیق باقی ہے' : 'Not confirmed yet') : (ur ? 'تصدیق شدہ' : 'Confirmed')),
+              trailing: const Icon(Icons.chevron_right), onTap: () async { await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => EmailScreen(email: user['email'] as String?, confirmed: user['email_verified_at'] != null))); await reload(); })),
             Panel(padding: EdgeInsets.zero, child: Column(children: [
-              row(Icons.inventory_2_outlined, ur ? 'میرے آرڈر' : 'My orders', () => RootScreen.tab.value = RootScreen.orders),
+              if (user == null) row(Icons.inventory_2_outlined, ur ? 'میرے آرڈر' : 'My orders', () => RootScreen.tab.value = RootScreen.orders),
               if (user != null && !Demo.instance.on.value) ...[
                 row(Icons.notifications_none, ur ? 'پیغامات' : 'Messages', () => go(context, const MessagesScreen())),
                 if (Flags.instance.surelyOn('wishlist')) row(Icons.favorite_border, ur ? 'محفوظ چیزیں' : 'Saved items', () => go(context, const SavedScreen())),
@@ -103,6 +110,29 @@ class AccountScreen extends StatelessWidget {
         },
       ),
     );
+  }
+}
+
+/// Four short ways into the orders, with how many wait there.
+class _OrderRow extends StatelessWidget {
+  const _OrderRow(this.orders);
+  final List<dynamic> orders;
+  @override
+  Widget build(BuildContext context) {
+    final ur = isUrdu(context);
+    void open(String k) { OrdersScreen.show.value = k; RootScreen.tab.value = RootScreen.orders; }
+    Widget one(String k, IconData i, String t) {
+      final n = k == 'wait' || k == 'way' ? orders.where((o) => orderGroup(o as Map) == k).length : 0;
+      return Expanded(child: InkWell(borderRadius: BorderRadius.circular(10), onTap: () => open(k), child: Padding(padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2), child: Column(children: [
+        Badge(isLabelVisible: n > 0, label: Text('$n'), child: Icon(i, color: zbBlue, size: 27)), const SizedBox(height: 5),
+        Text(t, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, height: 1.3))]))));
+    }
+    return Panel(padding: const EdgeInsets.fromLTRB(8, 4, 8, 8), child: Column(children: [
+      Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: Row(children: [Expanded(child: Text(ur ? 'میرے آرڈر' : 'My orders', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))), TextButton(onPressed: () => open(''), child: Text(ur ? 'سب دیکھیں' : 'See all'))])),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        one('wait', Icons.payments_outlined, ur ? 'منظوری' : 'To confirm'), one('way', Icons.local_shipping_outlined, ur ? 'راستے میں' : 'On the way'),
+        one('done', Icons.star_outline_rounded, ur ? 'مل گئے' : 'Received'), one('back', Icons.assignment_return_outlined, ur ? 'واپس' : 'Returned')]),
+    ]));
   }
 }
 

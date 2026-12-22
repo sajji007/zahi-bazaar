@@ -55,7 +55,7 @@ if (DEMO_PASSWORD) {
     const form = page.locator('form:has(input[type=password])');
     await form.locator('input:not([type=password])').first().fill('03000000011');
     await form.locator('input[type=password]').fill(DEMO_PASSWORD);
-    await form.locator('button').first().click();
+    await form.locator('button.big').first().click();
     await page.waitForTimeout(1500);
   } });
 }

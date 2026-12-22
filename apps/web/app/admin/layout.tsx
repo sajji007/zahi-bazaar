@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, isLoggedIn, setSession } from '@/lib/api';
 import { useApi } from '@/components/ui';
-import { NAV_GROUPS } from '@/lib/admin-nav';
+import { ROOMS, roomCount, whereAmI } from '@/lib/admin-nav';
 
 // Roles that are NOT staff. Every other role (super_admin, admin_staff, finance, city_manager, support_agent, custom staff roles) is staff.
 const NON_STAFF = new Set(['customer', 'rider', 'seller_owner', 'seller_manager', 'seller_catalog', 'seller_delivery']);
@@ -35,17 +35,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   }, []);
 
   const switchToAdmin = () => {
-    api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/login?next=/admin'); });
+    api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/admin/login'); });
   };
 
-  if (st.kind === 'loading') return <div className="card">Checking your account…</div>;
-  if (st.kind === 'out') return (
-    <div className="card stack" style={{ maxWidth: 560 }}>
-      <h2>Admin login</h2>
-      <p>Staff only. Log in with the Super Admin email and password. Admin roles also need a 6-digit code from an authenticator app (Google Authenticator or Microsoft Authenticator).</p>
-      <p><Link className="btn" href="/login?next=/admin">Log in as admin</Link></p>
-    </div>
-  );
+  const door = path === '/admin/login';
+  useEffect(() => { if (st.kind === 'out' && !door) router.replace(`/admin/login?next=${encodeURIComponent(path)}`); }, [st.kind, door, path, router]);
+  if (door) return <>{children}</>;
+  if (st.kind === 'loading' || st.kind === 'out') return <div className="card">Checking your account…</div>;
   if (st.kind === 'not_staff') {
     const who = st.me.user.full_name || st.me.user.phone || st.me.user.email || 'this account';
     const roles = st.me.roles.map((r) => ROLE_NAME[r.role] ?? r.role).join(', ') || 'customer';
@@ -63,29 +59,26 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
 function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaWarn: boolean; onRelogin: () => void; children: ReactNode }) {
   const counts = useApi<Record<string, number>>('/admin/dashboard', [path]);
-  const n = (k?: string) => (k && counts.data ? Number(counts.data[k] ?? 0) : 0);
-  const active = (href: string) => (href === '/admin' ? path === '/admin' : path === href || (path.startsWith(href + '/') && !(href === '/admin/official-store' && path.endsWith('/business'))));
+  const { room, item } = whereAmI(path);
   return (
-    <div className="admin2">
-      <aside aria-label="Admin navigation">
-        <div className="abrand">🛒 ZAHI BAZAAR <small>Admin</small></div>
-        {NAV_GROUPS.map((g) => (
-          <div key={g.title}>
-            <div className="agroup">{g.title}</div>
-            {g.items.map((i) => (
-              <Link key={i.href} href={i.href} className={active(i.href) ? 'on' : ''}>
-                <span className="aico">{i.icon}</span><span className="alabel">{i.label}</span>
-                {n(i.key) > 0 && <span className="acount">{n(i.key)}</span>}
-              </Link>
-            ))}
-          </div>
-        ))}
-      </aside>
-      <section>
-        {path !== '/admin' && <Link href="/admin" className="amobile">← Admin menu</Link>}
-        {mfaWarn && <div className="alert info">Two-step check is not done for this session. <a href="#" onClick={(e) => { e.preventDefault(); onRelogin(); }}>Log in again</a> and enter the code from your authenticator app.</div>}
-        {children}
-      </section>
+    <div className="admin3">
+      <nav className="rooms" aria-label="Admin rooms">{ROOMS.map((r) => { const n = roomCount(r, counts.data); return (
+        <Link key={r.id} href={r.href} className={r.id === room.id ? 'on' : ''} aria-current={r.id === room.id ? 'true' : undefined}><span className="aico" aria-hidden>{r.icon}</span><span>{r.label}</span>{n > 0 && <b className="acount">{n}</b>}</Link>); })}
+        <button type="button" onClick={onRelogin}>Logout</button></nav>
+      <div className="admin2">
+        <aside aria-label={room.label}>
+          {room.id === 'settings' && <Link href="/admin" className={path === '/admin' ? 'on' : ''}><span className="aico" aria-hidden>🏠</span><span className="alabel">Tamam settings</span></Link>}
+          {room.groups.map((g) => <div key={g.title}><div className="agroup">{g.title}</div>
+            {g.items.map((i) => { const n = i.key ? Number(counts.data?.[i.key] ?? 0) : 0; return (
+              <Link key={i.href} href={i.href} className={item?.href === i.href ? 'on' : ''}><span className="aico" aria-hidden>{i.icon}</span><span className="alabel">{i.label}</span>{n > 0 && <span className="acount">{n}</span>}</Link>); })}</div>)}
+        </aside>
+        <section>
+          {room.id === 'settings' ? path !== '/admin' && <Link href="/admin" className="amobile">← Tamam settings</Link>
+            : <div className="chips scroll roomchips">{room.groups.flatMap((g) => g.items).map((i) => { const n = i.key ? Number(counts.data?.[i.key] ?? 0) : 0; return <Link key={i.href} href={i.href} className={`chip${item?.href === i.href ? ' on' : ''}`}>{i.label}{n > 0 ? ` (${n})` : ''}</Link>; })}</div>}
+          {mfaWarn && <div className="alert info">Two-step check is not done for this session. <a href="#" onClick={(e) => { e.preventDefault(); onRelogin(); }}>Log in again</a> and enter the code from your authenticator app.</div>}
+          {children}
+        </section>
+      </div>
     </div>
   );
 }

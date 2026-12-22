@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './shop.css';
+import './market.css';
 import { Shell } from '@/components/Shell';
 
 export const metadata: Metadata = {

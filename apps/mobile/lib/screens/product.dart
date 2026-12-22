@@ -69,6 +69,9 @@ class _ProductScreenState extends State<ProductScreen> {
     final about = pickText(context, p['description_en'], p['description_ur']);
     String option(Map<String, dynamic> x) => ((x['options'] as Map?) ?? {}).values.join(' / ');
     final canAdd = v != null && stock > 0 && !closed && (chosen != null || (area == null && areas.isNotEmpty));
+    CartLine line() => CartLine(variantId: v!['id'] as String, qty: qty, method: chosen ?? 'seller_delivery', title: '${p['title_en']}', titleUr: p['title_ur'] as String?,
+        slug: p['slug'] as String?, image: media.firstOrNull?['storage_key'] as String?, storeSlug: p['store_slug'] as String?, option: option(v), unitPrice: price, storeName: '${p['store_name']}');
+    final list = ((v?['price'] as num?) ?? 0).toInt(), rated = (p['rating_count'] as num?) ?? 0, sold = (p['sold_count'] as num?) ?? 0;
     return Scaffold(
       appBar: AppBar(title: Text(title, overflow: TextOverflow.ellipsis), actions: [
         SaveButton(productId: '${p['id']}'),
@@ -78,14 +81,25 @@ class _ProductScreenState extends State<ProductScreen> {
       ]),
       bottomNavigationBar: !Flags.instance.on('show_cart_button') ? null : BottomAction(
         child: Row(children: [
-          QtyStepper(qty: qty, max: stock.clamp(1, 100), onChanged: (n) => setState(() => qty = n)),
-          const SizedBox(width: 12),
+          IconButton(tooltip: ur ? 'دکان' : 'Shop', color: zbBlue, icon: const Icon(Icons.storefront_outlined, size: 26), onPressed: () => go(context, StoreScreen(slug: p['store_slug'] as String))),
+          const SizedBox(width: 6),
           Expanded(
             child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: zbBlue, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
+              onPressed: !canAdd ? null : () async {
+                await Cart.instance.add(line());
+                if (context.mounted) RootScreen.open(context, RootScreen.cart);
+              },
+              child: FittedBox(child: Text(ur ? 'ابھی خریدیں' : 'Buy now')),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
               onPressed: !canAdd ? null : () async {
                 final m = ScaffoldMessenger.of(context);
-                await Cart.instance.add(CartLine(variantId: v['id'] as String, qty: qty, method: chosen ?? 'seller_delivery', title: '${p['title_en']}', titleUr: p['title_ur'] as String?,
-                    slug: p['slug'] as String?, image: media.firstOrNull?['storage_key'] as String?, storeSlug: p['store_slug'] as String?, option: option(v), unitPrice: price, storeName: '${p['store_name']}'));
+                await Cart.instance.add(line());
                 m..hideCurrentSnackBar()..showSnackBar(SnackBar(
                   behavior: SnackBarBehavior.floating,
                   persist: false, // with a button it would otherwise stay for ever and cover the order button
@@ -94,45 +108,49 @@ class _ProductScreenState extends State<ProductScreen> {
                   action: SnackBarAction(label: ur ? 'کارٹ دیکھیں' : 'Go to cart', textColor: zbOrange, onPressed: () { if (context.mounted) RootScreen.open(context, RootScreen.cart); }),
                 ));
               },
-              child: FittedBox(child: Text(stock > 0 ? '${ur ? 'کارٹ میں ڈالیں' : 'Add to cart'} · ${rs(price * qty)}' : (ur ? 'اسٹاک ختم' : 'Out of stock'))),
+              child: FittedBox(child: Text(stock > 0 ? (ur ? 'کارٹ میں ڈالیں' : 'Add to cart') : (ur ? 'اسٹاک ختم' : 'Out of stock'))),
             ),
           ),
         ]),
       ),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        AspectRatio(
-          aspectRatio: 1,
-          child: Panel(
-            margin: EdgeInsets.zero,
-            padding: EdgeInsets.zero,
-            child: media.isEmpty ? const ProductImage(null) : PageView.builder(
+      body: ListView(children: [
+        // the picture fills the width of a phone and stays reasonable on a tablet
+        SizedBox(
+          height: MediaQuery.sizeOf(context).width.clamp(200, 480).toDouble(),
+          child: Stack(children: [
+            Positioned.fill(child: ColoredBox(color: Colors.white, child: media.isEmpty ? const ProductImage(null) : PageView.builder(
               itemCount: media.length,
               onPageChanged: (i) => setState(() => pic = i),
               itemBuilder: (_, i) => ProductImage(media[i]['storage_key'] as String?, fit: BoxFit.contain),
-            ),
-          ),
+            ))),
+            if (media.length > 1) PositionedDirectional(end: 12, bottom: 12, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(color: const Color(0xC710254C), borderRadius: BorderRadius.circular(20)),
+                child: Text('${pic + 1}/${media.length}', textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white, fontSize: 13)))),
+          ]),
         ),
-        if (media.length > 1) Padding(padding: const EdgeInsets.only(top: 8), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          for (var i = 0; i < media.length; i++) Container(margin: const EdgeInsets.all(3), width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: i == pic ? zbBlue : const Color(0xFFC3CDDD))),
-        ])),
-        const SizedBox(height: 14),
+        Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(rs(price), style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800)),
-          if (v?['sale_price'] != null) Padding(padding: const EdgeInsetsDirectional.only(start: 8, bottom: 4), child: Text(rs(v!['price'] as num), style: const TextStyle(color: zbSoft, decoration: TextDecoration.lineThrough))),
+          Flexible(child: Text(rs(price), style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: zbOrangeDeep))),
+          if (list > price) ...[
+            Padding(padding: const EdgeInsetsDirectional.only(start: 8, bottom: 4), child: Text(rs(list), style: const TextStyle(color: zbSoft, decoration: TextDecoration.lineThrough))),
+            Padding(padding: const EdgeInsetsDirectional.only(start: 8, bottom: 4), child: Badge2('-${((1 - price / list) * 100).round()}%', zbRed)),
+          ],
         ]),
         Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-              style: TextButton.styleFrom(padding: EdgeInsets.zero),
-              onPressed: () => go(context, StoreScreen(slug: p['store_slug'] as String)),
-              icon: const Icon(Icons.storefront_outlined, size: 20),
-              label: Text('${p['store_name']}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
-        ),
+        Padding(padding: const EdgeInsets.only(top: 4, bottom: 10), child: Row(children: [
+          if (rated > 0) ...[const Icon(Icons.star_rounded, size: 18, color: zbOrangeDeep), Text(' ${(num.tryParse('${p['rating_avg']}') ?? 0).toStringAsFixed(1)} ($rated)', style: const TextStyle(color: zbSoft))]
+          else Text(ur ? 'ابھی کوئی رائے نہیں' : 'No reviews yet', style: const TextStyle(color: zbSoft)),
+          if (sold > 0) Flexible(child: Text(ur ? '  ·  $sold فروخت' : '  ·  $sold sold', overflow: TextOverflow.ellipsis, style: const TextStyle(color: zbSoft))),
+        ])),
+        Panel(padding: EdgeInsets.zero, child: ListTile(leading: ShopLogo('${p['store_name']}', size: 42), title: Text('${p['store_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(p['store_verified'] == true ? (ur ? 'تصدیق شدہ دکان' : 'Verified shop') : '${p['origin_city_name'] ?? ''}'), trailing: const Icon(Icons.chevron_right), onTap: () => go(context, StoreScreen(slug: p['store_slug'] as String)))),
         if (closed) Note('${p['store_name']} ${ur ? 'ابھی بند ہے' : 'is closed right now'}${(p['storeOpen'] as Map)['opensText'] != null ? ' · ${(p['storeOpen'] as Map)['opensText']}' : ''}', bad: true),
         if (variants.length > 1) Padding(padding: const EdgeInsets.only(bottom: 12), child: Wrap(spacing: 8, children: [
           for (var i = 0; i < variants.length; i++)
             ChoiceChip(showCheckmark: false, label: Text(option(variants[i]).isEmpty ? '${variants[i]['sku']}' : option(variants[i])), selected: i == variant, onSelected: (_) => setState(() { variant = i; qty = 1; })),
+        ])),
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: Row(children: [
+          Expanded(child: Text(ur ? 'تعداد' : 'Quantity', style: const TextStyle(fontWeight: FontWeight.w700))),
+          QtyStepper(qty: qty, max: stock.clamp(1, 100), onChanged: (n) => setState(() => qty = n)),
         ])),
         Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(ur ? 'سامان کیسے ملے گا؟' : 'How you get it', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -155,7 +173,38 @@ class _ProductScreenState extends State<ProductScreen> {
         Text((data!['returnPolicy'] as Map?)?['returnable'] == true
             ? (ur ? 'ڈیلیوری کے ${data!['returnPolicy']['windowDays']} دن کے اندر واپسی ہو سکتی ہے۔' : 'Can be returned within ${data!['returnPolicy']['windowDays']} days of delivery.')
             : (ur ? 'یہ چیز واپس نہیں ہوتی۔' : 'This item cannot be returned.'), style: const TextStyle(color: zbSoft)),
+        ])),
+        if (p['category_slug'] != null) _Alike(slug: widget.slug, category: '${p['category_slug']}'),
       ]),
     );
   }
+}
+
+/// Other items of the same category. Nothing shows when there are none or the internet is gone.
+class _Alike extends StatefulWidget {
+  const _Alike({required this.slug, required this.category});
+  final String slug, category;
+  @override
+  State<_Alike> createState() => _AlikeState();
+}
+
+class _AlikeState extends State<_Alike> {
+  late final Future<dynamic> load = Api.instance.call('GET', '/search?category=${Uri.encodeQueryComponent(widget.category)}&limit=13');
+  @override
+  Widget build(BuildContext context) => FutureBuilder<dynamic>(
+        future: load,
+        builder: (context, s) {
+          final items = [for (final p in ((s.data as Map?)?['items'] as List?) ?? []) if (p['slug'] != widget.slug) p as Map<String, dynamic>];
+          if (items.isEmpty) return const SizedBox.shrink();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SectionHead(isUrdu(context) ? 'اس جیسی اور چیزیں' : 'More like this'),
+            SizedBox(
+              height: 144 + tileWords(context),
+              child: ListView.separated(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), itemCount: items.length, separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) => SizedBox(width: 144, child: ProductTile(items[i]))),
+            ),
+            const SizedBox(height: 20),
+          ]);
+        },
+      );
 }

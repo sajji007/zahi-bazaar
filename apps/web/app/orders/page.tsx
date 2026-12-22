@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { isLoggedIn, mediaUrl, rs } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { guestOrders, type GuestOrder } from '@/lib/place';
-import { statusText, statusTone } from '@/lib/labels';
+import { orderGroup, statusText, statusTone } from '@/lib/labels';
 import { Empty, Msg, useApi } from '@/components/ui';
 import { Icon } from '@/components/icons';
 
@@ -14,7 +14,8 @@ export default function Orders() {
   const ur = locale === 'ur';
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [guest, setGuest] = useState<GuestOrder[]>([]);
-  useEffect(() => { setAuthed(isLoggedIn()); setGuest(guestOrders()); }, []);
+  const [show, setShow] = useState('');
+  useEffect(() => { setAuthed(isLoggedIn()); setGuest(guestOrders()); setShow(new URLSearchParams(window.location.search).get('show') ?? ''); }, []);
   const { data, error } = useApi<{ orders: O[] }>(authed ? '/orders?limit=50' : null, [authed]);
   const day = (s: string) => new Date(s).toLocaleDateString(ur ? 'ur-PK' : 'en-PK', { day: 'numeric', month: 'short', year: 'numeric' });
   if (authed === null) return null;
@@ -22,7 +23,9 @@ export default function Orders() {
     <div className="stack">
       <div className="shead"><h1>{t('orders')}</h1><Link href="/track">{ur ? 'نمبر سے تلاش کریں' : 'Track by number'}</Link></div>
       <Msg error={error} />
-      {data?.orders.map((o) => {
+      {authed && <div className="chips scroll">{([['', ur ? 'سب' : 'All'], ['wait', ur ? 'منظوری' : 'To confirm'], ['way', ur ? 'راستے میں' : 'On the way'], ['done', ur ? 'مل گئے' : 'Received'], ['back', ur ? 'واپس / منسوخ' : 'Returned']] as const).map(([k, l]) => <button key={k} type="button" className={`chip${show === k ? ' on' : ''}`} onClick={() => setShow(k)}>{l}</button>)}</div>}
+      {show && data && data.orders.length > 0 && !data.orders.some((o) => orderGroup(o) === show) && <p className="muted">{ur ? 'اس حصے میں کوئی آرڈر نہیں۔' : 'No orders here.'}</p>}
+      {data?.orders.filter((o) => !show || orderGroup(o) === show).map((o) => {
         const s = o.shipment_statuses?.length === 1 ? o.shipment_statuses[0] : o.status; // one shop: show its exact step
         const names = o.item_titles ?? [];
         return <Link key={o.id} href={`/orders/${o.id}`} className="card ocard">

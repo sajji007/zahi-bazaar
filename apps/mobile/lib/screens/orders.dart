@@ -14,6 +14,8 @@ class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
   /// Goes up after an order is placed or changed, so the list is read again.
   static final ValueNotifier<int> refresh = ValueNotifier<int>(0);
+  /// Which group is shown: '' all, wait, way, done, back.
+  static final ValueNotifier<String> show = ValueNotifier<String>('');
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
 }
@@ -44,7 +46,20 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   : EmptyBox(ur ? 'اپنے آرڈر دیکھنے کے لیے لاگ ان کریں۔' : 'Log in to see your orders.', action: ur ? 'لاگ ان' : 'Log in', onAction: () => go(context, const AuthScreen()));
             }
             return ListView(padding: const EdgeInsets.all(16), children: [
-              for (final o in orders) _card(context, o as Map, ur),
+              if (orders.isNotEmpty) ValueListenableBuilder<String>(
+                valueListenable: OrdersScreen.show,
+                builder: (context, show, _) {
+                  final some = orders.where((o) => show.isEmpty || orderGroup(o as Map) == show).toList();
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.only(bottom: 10), child: Row(children: [
+                      for (final (k, l) in [('', ur ? 'سب' : 'All'), ('wait', ur ? 'منظوری' : 'To confirm'), ('way', ur ? 'راستے میں' : 'On the way'), ('done', ur ? 'مل گئے' : 'Received'), ('back', ur ? 'واپس' : 'Returned')])
+                        Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ChoiceChip(showCheckmark: false, label: Text(l), selected: show == k, onSelected: (_) => OrdersScreen.show.value = k)),
+                    ])),
+                    if (some.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(ur ? 'اس حصے میں کوئی آرڈر نہیں۔' : 'No orders here.', style: const TextStyle(color: zbSoft))),
+                    for (final o in some) _card(context, o as Map, ur),
+                  ]);
+                },
+              ),
               for (final g in guest) Panel(padding: EdgeInsets.zero, child: ListTile(title: Text('${g['n']}', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(dayText(g['at'] as String?, ur)), trailing: const Icon(Icons.chevron_right),
                   onTap: () => go(context, OrderDetailScreen(number: '${g['n']}', phone: '${g['phone']}')))),
             ]);

@@ -46,6 +46,7 @@ await step('Create account works', async () => {
   await page.goto(BASE + '/register', { waitUntil: 'networkidle' });
   const main = page.locator('main');
   await main.locator('input').nth(0).fill('E2E check (auto removed)');
+  const mail = main.locator('input[type=email]'); if (await mail.count()) await mail.fill(`e2e-${PHONE.replace(/\D/g, '')}@example.com`);
   await main.locator('input[inputmode=tel]').fill(PHONE);
   await main.locator('input[type=password]').fill(PASSWORD);
   const resp = page.waitForResponse((r) => r.url().includes('/v1/auth/register'), { timeout: 20000 });

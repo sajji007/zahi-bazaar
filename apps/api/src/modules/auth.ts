@@ -23,8 +23,8 @@ authRoutes.post('/register', rateLimit('register', 10, 3600), async (c) => {
 });
 
 authRoutes.post('/login', rateLimit('login', 20, 900), async (c) => {
-  const b = await body(c, z.object({ identifier: z.string().min(3).max(120), password: z.string().min(1).max(128) }));
-  return c.json(await auth.login(c.get('db'), c.get('env'), b.identifier, b.password, ua(c)));
+  const b = await body(c, z.object({ identifier: z.string().min(3).max(120), password: z.string().min(1).max(128), portal: z.enum(['shop', 'admin']).optional() }));
+  return c.json(await auth.login(c.get('db'), c.get('env'), b.identifier, b.password, ua(c), b.portal));
 });
 
 authRoutes.post('/refresh', rateLimit('refresh', 60, 900), async (c) => {
@@ -49,7 +49,7 @@ authRoutes.post('/logout-all', async (c) => {
 
 authRoutes.get('/me', async (c) => {
   const p = requireUser(c.get('principal'));
-  const [u] = await c.get('db')`SELECT id, full_name, phone, email, preferred_locale, mfa_enabled, phone_verified_at, created_at FROM users WHERE id = ${p.userId}`;
+  const [u] = await c.get('db')`SELECT id, full_name, phone, email, preferred_locale, mfa_enabled, phone_verified_at, email_verified_at, created_at FROM users WHERE id = ${p.userId}`;
   return c.json({
     user: u, mfaVerified: p.mfaVerified, mfaRequired: p.grants.some((g) => g.requiresMfa),
     roles: p.grants.map((g) => ({ role: g.role, cityId: g.cityId, sellerId: g.sellerId })),
@@ -80,6 +80,25 @@ authRoutes.post('/otp/verify-phone', async (c) => {
   if (!ok) fail('unauthenticated', 'Code is not correct or has expired');
   await c.get('db')`UPDATE users SET phone_verified_at = now() WHERE id = ${p.userId}`;
   return c.json({ verified: true });
+});
+
+const emailAddress = z.string().trim().toLowerCase().max(120).pipe(z.email());
+authRoutes.post('/password/forgot', rateLimit('forgot', 6, 3600), async (c) => {
+  const b = await body(c, z.object({ email: emailAddress }));
+  await auth.forgotByEmail(c.get('db'), c.get('env'), b.email);
+  return c.json({ sent: true });
+});
+authRoutes.post('/email/request', rateLimit('email', 8, 3600), async (c) => {
+  const p = requireUser(c.get('principal'));
+  const b = await body(c, z.object({ email: emailAddress, password: z.string().max(128).optional() }));
+  await auth.requestEmailChange(c.get('db'), c.get('env'), p, b.email, b.password);
+  return c.json({ sent: true });
+});
+authRoutes.post('/email/confirm', rateLimit('email-confirm', 15, 900), async (c) => {
+  const p = requireUser(c.get('principal'));
+  const b = await body(c, z.object({ email: emailAddress, code: z.string().regex(/^\d{6}$/) }));
+  if (!(await c.get('db').begin((tx) => auth.confirmEmail(tx, p, b.email, b.code)))) fail('forbidden', 'Code is not correct or has expired');
+  return c.json({ ok: true });
 });
 
 authRoutes.post('/password/reset', rateLimit('reset', 10, 3600), async (c) => {

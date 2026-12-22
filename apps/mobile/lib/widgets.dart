@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
@@ -74,7 +75,8 @@ class Panel extends StatelessWidget {
 }
 
 class SectionHead extends StatelessWidget {
-  const SectionHead(this.text, {super.key, this.onAll});
+  const SectionHead(this.text, {super.key, this.onAll, this.end});
+  final Widget? end;
   final String text;
   final VoidCallback? onAll;
   @override
@@ -82,6 +84,7 @@ class SectionHead extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 18, 8, 8),
         child: Row(children: [
           Expanded(child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+          if (end != null) end!,
           if (onAll != null) TextButton(onPressed: onAll, child: Text(isUrdu(context) ? 'سب دیکھیں' : 'See all')),
         ]),
       );
@@ -164,6 +167,8 @@ class ProductTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final price = (p['price'] as num?) ?? 0, list = (p['list_price'] as num?) ?? 0;
     final off = list > price && list > 0 ? ((1 - price / list) * 100).round() : 0;
+    final ur = isUrdu(context), rated = (p['rating_count'] as num?) ?? 0, sold = (p['sold_count'] as num?) ?? 0;
+    const small = TextStyle(fontSize: 12, height: 1.35, color: zbSoft);
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: zbLine)),
@@ -176,25 +181,30 @@ class ProductTile extends StatelessWidget {
             ProductImage(p['image_key'] as String?),
             if (off > 0)
               PositionedDirectional(
-                  top: 8,
-                  start: 8,
+                  top: 0,
+                  end: 0,
                   child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(color: zbRed, borderRadius: BorderRadius.circular(6)),
-                      child: Text(isUrdu(context) ? '$off٪ رعایت' : '$off% off', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)))),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: const BoxDecoration(color: zbRed, borderRadius: BorderRadiusDirectional.only(bottomStart: Radius.circular(10))),
+                      child: Text(ur ? '$off٪ رعایت' : '$off% off', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)))),
           ])),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            padding: const EdgeInsets.fromLTRB(9, 7, 9, 9),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(pickText(context, p['title_en'], p['title_ur']), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: ur ? 1.55 : 1.25)),
+              const SizedBox(height: 2),
               Row(children: [
-                Text(rs(price), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                Text(rs(price), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, height: 1.25, color: zbOrangeDeep)),
                 if (off > 0) ...[
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(rs(list), overflow: TextOverflow.ellipsis, style: const TextStyle(color: zbSoft, fontSize: 12, decoration: TextDecoration.lineThrough))),
+                  const SizedBox(width: 5),
+                  Flexible(child: Text(rs(list), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: zbSoft, fontSize: 11, height: 1.25, decoration: TextDecoration.lineThrough))),
                 ],
               ]),
-              Text(pickText(context, p['title_en'], p['title_ur']), maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text('${p['store_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: zbSoft)),
+              if (rated > 0 || sold > 0) Row(children: [
+                if (rated > 0) ...[const Icon(Icons.star_rounded, size: 14, color: zbOrangeDeep), Text('${(num.tryParse('${p['rating_avg']}') ?? 0).toStringAsFixed(1)} ($rated)  ', style: small)],
+                if (sold > 0) Flexible(child: Text(ur ? '$sold فروخت' : '$sold sold', maxLines: 1, overflow: TextOverflow.ellipsis, style: small)),
+              ]),
+              Text('${p['store_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
             ]),
           ),
         ]),
@@ -203,13 +213,16 @@ class ProductTile extends StatelessWidget {
   }
 }
 
+/// Height of the words under a product picture; follows the letter size chosen on the phone.
+double tileWords(BuildContext c) => 22 + MediaQuery.textScalerOf(c).scale(isUrdu(c) ? 100 : 91);
+
 /// Two items per row, more on a tablet; the text area keeps its room when the phone's letters are large.
 SliverGridDelegate productGrid(BuildContext c) {
   final w = MediaQuery.sizeOf(c).width;
   final n = (w / 190).floor().clamp(2, 6);
   final cell = (w - 32 - (n - 1) * 10) / n;
   return SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: n, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: cell + MediaQuery.textScalerOf(c).scale(isUrdu(c) ? 100 : 82));
+      crossAxisCount: n, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: cell + tileWords(c));
 }
 
 /// Loads something, shows it, and offers to try again when it fails. Pull down to load again.
@@ -325,6 +338,90 @@ class QtyStepper extends StatelessWidget {
         ConstrainedBox(constraints: const BoxConstraints(minWidth: 24), child: Text('$qty', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700))),
         IconButton(visualDensity: VisualDensity.compact, tooltip: ur ? 'ایک اور' : 'One more', icon: const Icon(Icons.add, size: 20), onPressed: qty >= max ? null : () => onChanged(qty + 1)),
       ]),
+    );
+  }
+}
+
+/// Pictures that slide by themselves every five seconds; a finger on them stops that. Still when the phone asks for less motion.
+class Slider2 extends StatefulWidget {
+  const Slider2({super.key, required this.height, required this.children});
+  final double height;
+  final List<Widget> children;
+  @override
+  State<Slider2> createState() => _Slider2State();
+}
+
+class _Slider2State extends State<Slider2> {
+  final pages = PageController();
+  Timer? timer;
+  int at = 0;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.children.length > 1) {
+      timer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (!mounted || !pages.hasClients || MediaQuery.disableAnimationsOf(context) || !TickerMode.valuesOf(context).enabled) return;
+        pages.animateToPage((at + 1) % widget.children.length, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: widget.height,
+        child: Listener(
+          onPointerDown: (_) => timer?.cancel(),
+          child: Stack(children: [
+            PageView(controller: pages, onPageChanged: (i) => setState(() => at = i), children: widget.children),
+            if (widget.children.length > 1)
+              Positioned(left: 0, right: 0, bottom: 8, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (var i = 0; i < widget.children.length; i++)
+                  AnimatedContainer(duration: const Duration(milliseconds: 200), margin: const EdgeInsets.all(3), width: i == at ? 20 : 7, height: 7, decoration: BoxDecoration(color: i == at ? zbOrange : Colors.white, borderRadius: BorderRadius.circular(7))),
+              ])),
+          ]),
+        ),
+      );
+}
+
+/// Time left until a sale ends.
+class CountdownText extends StatefulWidget {
+  const CountdownText(this.until, {super.key});
+  final DateTime until;
+  @override
+  State<CountdownText> createState() => _CountdownTextState();
+}
+
+class _CountdownTextState extends State<CountdownText> {
+  late final Timer timer = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
+  @override
+  void initState() {
+    super.initState();
+    timer.isActive;
+  }
+
+  @override
+  void dispose() {
+    timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.until.difference(DateTime.now());
+    if (left.isNegative) return const SizedBox.shrink();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: zbNavy, borderRadius: BorderRadius.circular(6)),
+      child: Text('${left.inDays > 0 ? '${left.inDays}d ' : ''}${two(left.inHours % 24)}:${two(left.inMinutes % 60)}:${two(left.inSeconds % 60)}',
+          textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
     );
   }
 }

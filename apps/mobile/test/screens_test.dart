@@ -12,7 +12,10 @@ import 'package:zahi_bazaar/flags.dart';
 import 'package:zahi_bazaar/labels.dart';
 import 'package:zahi_bazaar/main.dart';
 import 'package:zahi_bazaar/root.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:zahi_bazaar/screens/auth.dart';
 import 'package:zahi_bazaar/screens/more.dart';
+import 'package:zahi_bazaar/screens/product.dart';
 import 'package:zahi_bazaar/widgets.dart';
 
 void main() {
@@ -111,6 +114,48 @@ void main() {
     expect(find.text('2'), findsOneWidget);
     await t.pumpWidget(const MaterialApp(home: UpdateScreen('Please update')));
     expect(find.text('Update'), findsOneWidget);
+  });
+
+  for (final size in const [Size(320, 568), Size(360, 660), Size(800, 1280)]) {
+    testWidgets('login, new account, email and item screens fit ${size.width.toInt()} px in both languages', (t) async {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      t.platformDispatcher.textScaleFactorTestValue = 1.2;
+      addTearDown(t.view.reset);
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      late String slug;
+      await t.runAsync(() async {
+        await Api.instance.setCity('khairpur-tamewali', 'x');
+        slug = ((await Api.instance.call('GET', '/search?q=sugar'))['items'] as List).first['slug'] as String;
+      });
+      for (final lang in const ['en', 'ur']) {
+        for (final w in [const AuthScreen(), const AuthScreen(register: true), const ForgotScreen(), const EmailScreen(email: 'a.very.long.address@example-company.com.pk', sent: true), const EmailScreen(), ProductScreen(key: ValueKey(lang), slug: slug)]) {
+          await t.pumpWidget(MaterialApp(key: UniqueKey(), locale: Locale(lang), supportedLocales: const [Locale('en'), Locale('ur')], localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate], home: w));
+          for (var i = 0; i < 8; i++) {
+            await t.pump(const Duration(milliseconds: 200));
+          }
+          expect(t.takeException(), isNull, reason: '$w $lang');
+        }
+        expect(find.text(lang == 'en' ? 'Buy now' : 'ابھی خریدیں'), findsOneWidget);
+      }
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(minutes: 1));
+    });
+  }
+
+  test('demo: a new account is made with an email and opens again with it', () async {
+    await Api.instance.call('POST', '/auth/register', body: {'fullName': 'New One', 'email': 'New@Example.com', 'phone': '03007654321', 'password': 'Bazaar2026'});
+    await Api.instance.call('POST', '/auth/logout');
+    await Api.instance.call('POST', '/auth/login', body: {'identifier': 'new@example.com', 'password': 'Bazaar2026'});
+    expect((await Api.instance.call('GET', '/auth/me'))['user']['full_name'], 'New One');
+    expect(() => Api.instance.call('POST', '/auth/login', body: {'identifier': 'nobody@example.com', 'password': 'x'}), throwsA(isA<ApiException>()));
+  });
+
+  test('orders are put in the right group', () {
+    expect(orderGroup({'status': 'x', 'shipment_statuses': ['pending', 'delivered']}), 'wait');
+    expect(orderGroup({'status': 'x', 'shipment_statuses': ['out_for_delivery']}), 'way');
+    expect(orderGroup({'status': 'x', 'shipment_statuses': ['delivered', 'cancelled']}), 'done');
+    expect(orderGroup({'status': 'cancelled'}), 'back');
   });
 
   test('order steps', () {

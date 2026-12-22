@@ -13,6 +13,7 @@ const env: Env = {
   DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY ?? '',
   CORS_ORIGINS: process.env.CORS_ORIGINS ?? 'http://localhost:3000',
   OTP_PROVIDER: process.env.OTP_PROVIDER ?? 'none',
+  EMAIL_PROVIDER: process.env.EMAIL_PROVIDER, EMAIL_API_KEY: process.env.EMAIL_API_KEY, EMAIL_FROM: process.env.EMAIL_FROM,
   PUBLIC_MEDIA_BASE_URL: process.env.PUBLIC_MEDIA_BASE_URL,
   // local disk storage for development only (MEDIA_DIR); production binds R2 buckets in worker.ts
   MEDIA_PUBLIC: process.env.MEDIA_DIR ? fsBucket(`${process.env.MEDIA_DIR}/public-bucket`) : undefined,

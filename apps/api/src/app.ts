@@ -5,6 +5,7 @@ import { configurePasswordHashing } from './lib/crypto';
 import { authenticate, cors, maintenanceGuard, onError, rateLimit, requestContext, securityHeaders } from './middleware';
 import { AppError } from './lib/errors';
 import { requireUser } from './services/core';
+import { isStaffGrant } from './services/auth';
 import { publicRoutes } from './modules/public';
 import { authRoutes } from './modules/auth';
 import { customerRoutes } from './modules/customer';
@@ -34,7 +35,7 @@ export function createApp(deps: { env: Env; sql: () => Sql }) {
   // one door for everything under /admin: signed in, and staff; each route then checks its own permission
   app.use('/v1/admin/*', async (c, next) => {
     const p = requireUser(c.get('principal'));
-    if (!p.grants.some((g) => !g.sellerId && !['customer', 'rider'].includes(g.role))) throw new AppError('forbidden', 'Staff only');
+    if (!p.grants.some(isStaffGrant)) throw new AppError('forbidden', 'Staff only');
     await next();
   });
   app.route('/v1/admin/official', officialRoutes);
