@@ -16,7 +16,10 @@ const zbOrange = Color(0xFFE87918);
 const zbGrey = Color(0xFFF3F5F8);
 
 /// Tools for trying the app out (offline demo, shop server on the WiFi). Never part of the Play Store app.
-const devTools = !kReleaseMode;
+const devTools = !kReleaseMode || bool.fromEnvironment('DEMO_TOOLS');
+
+/// A shop server on the WiFi speaks plain http, which only debug builds allow.
+const wifiTools = !kReleaseMode;
 
 final localeNotifier = ValueNotifier<Locale>(const Locale('en'));
 

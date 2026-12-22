@@ -14,17 +14,29 @@ const GROUPS: [string, string][] = [
 // The app sends platform "android", the website "web".
 const PLATFORMS: [string, string][] = [['web', 'Website'], ['android', 'App']];
 
+// The switches the owner uses most, in plain words. The full list is below them.
+const QUICK: [string, string, string][] = [
+  ['store_pickup', 'Dukaan se khud uthana (pickup)', 'Off: gahak ko sirf ghar par delivery milti hai'],
+  ['seller_self_delivery', 'Dukaan ki apni delivery', 'Dukaandar khud ghar tak pohanchata hai'],
+  ['zahi_rider_network', 'Zahi rider delivery', 'Sheher mein bhi on hona chahiye: Cities & areas'],
+  ['guest_checkout', 'Baghair account order', 'On: gahak naam, number aur pata likh kar order kar sakta hai'],
+  ['seller_registration', 'Nayi dukaanon ka register hona', 'Off: naye dukaandar darkhwast nahi de sakte'],
+  ['customer_registration', 'Naye gahak ka account banana', ''],
+  ['cod', 'Cash on delivery', 'Filhal ada karne ka yehi tareeqa hai, isay on rakhein'],
+  ['product_reviews', 'Gahak ki raaye (reviews)', ''],
+];
+
 export default function FeatureManager() {
   const { data, error, reload } = useApi<{ features: F[] }>('/admin/features');
   const cities = useApi<{ cities: { id: string; name_en: string }[] }>('/admin/cities');
   const act = useAction();
-  const set = (f: F, enabled: boolean | null, scope = 'global', scopeValue?: string, force = false) => {
+  const set = (f: F, enabled: boolean | null, scope = 'global', scopeValue?: string, force = false, why?: string) => {
     // display switches only show or hide a part of the page, so they need no reason
-    const reason = f.category === 'display' ? 'Display switch' : askReason(`${enabled === null ? 'remove override for' : enabled ? 'turn on' : 'turn off'} ${f.name_en ?? f.key}`);
+    const reason = why ?? (f.category === 'display' ? 'Display switch' : askReason(`${enabled === null ? 'remove override for' : enabled ? 'turn on' : 'turn off'} ${f.name_en ?? f.key}`));
     if (!reason) return;
     act.run(() => api(`/admin/features/${f.key}`, { method: 'PUT', body: { enabled, scope, scopeValue, force, reason } }), enabled === false ? 'Turned off: hidden on the website and in the app within a minute' : 'Saved').then((r) => {
       if (r) reload();
-      else if (!force && confirm('This feature has dependent features or a dependency problem (see message). Force the change anyway? Existing orders and money records are never affected.')) set(f, enabled, scope, scopeValue, true);
+      else if (!force && confirm('This feature has dependent features or a dependency problem (see message). Force the change anyway? Existing orders and money records are never affected.')) set(f, enabled, scope, scopeValue, true, why);
     });
   };
   const platformOn = (f: F, pl: string) => !f.overrides.some((o) => o.scope_type === 'platform' && o.scope_value === pl && !o.enabled);
@@ -32,10 +44,15 @@ export default function FeatureManager() {
     .concat([['other', 'Other', data?.features.filter((f) => !GROUPS.some(([c]) => c === (f.category ?? 'system'))) ?? []] as const]);
   return (
     <div className="stack">
-      <h1 style={{ margin: 0 }}>Feature Manager</h1>
+      <h1 style={{ margin: 0 }}>On/Off switches</h1>
       <p className="muted">Tick to show / switch on, untick to hide / switch off. The website and the Android app follow within a minute, with no new app version.
         Switches are enforced by the server, not only hidden in the app. Turning a feature off never changes existing orders, payments or records.</p>
       <Msg error={error ?? act.error} ok={act.ok} />
+      {data && <div className="card stack"><h2>Zyada istemal hone wale</h2>
+        {QUICK.map(([key, label, help]) => { const f = data.features.find((x) => x.key === key); return f && (
+          <div key={key} className="row between addr" style={{ flexWrap: 'nowrap' }}><span><b>{label}</b>{help && <small>{help}</small>}</span>
+            <button type="button" role="switch" aria-checked={f.enabled} aria-label={label} className={`onoff${f.enabled ? ' on' : ''}`} disabled={act.busy} onClick={() => set(f, !f.enabled, 'global', undefined, false, 'Quick switch')}>{f.enabled ? 'ON' : 'OFF'}</button></div>); })}</div>}
+      <h2>Tamam switches</h2>
       {groups.filter(([, , list]) => list.length > 0).map(([cat, title, list]) => (
         <div key={cat} className="card stack">
           <h3 style={{ margin: 0 }}>{title}</h3>

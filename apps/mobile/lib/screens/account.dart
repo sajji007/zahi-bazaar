@@ -88,8 +88,8 @@ class AccountScreen extends StatelessWidget {
               row(Icons.logout, ur ? 'لاگ آؤٹ' : 'Log out', Api.instance.logout),
               row(Icons.delete_forever_outlined, ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account', () => go(context, const DeleteAccountScreen()), color: zbRed),
             ])),
-            if (devTools) Panel(padding: EdgeInsets.zero, child: Column(children: [
-              row(Icons.wifi, 'Shop server (WiFi)', () => go(context, const ShopServerScreen()), end: Api.instance.shopServer.value == null ? 'Test' : 'On'),
+            if (wifiTools || devTools && Demo.instance.on.value) Panel(padding: EdgeInsets.zero, child: Column(children: [
+              if (wifiTools) row(Icons.wifi, 'Shop server (WiFi)', () => go(context, const ShopServerScreen()), end: Api.instance.shopServer.value == null ? 'Test' : 'On'),
               if (Demo.instance.on.value) row(Icons.cloud_outlined, 'Leave demo (use the real server)', () => Api.instance.setDemo(false)),
             ])),
             const Text('Zahi Bazaar · A Product of Zahi Tech', textAlign: TextAlign.center, style: TextStyle(color: zbSoft, fontSize: 13)),

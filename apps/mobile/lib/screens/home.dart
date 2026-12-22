@@ -90,8 +90,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if (devTools && !Demo.instance.on.value) ...[
           const SizedBox(height: 12),
           OutlinedButton(onPressed: _startDemo, child: Text(ur ? 'ڈیمو شروع کریں' : 'Start demo')),
-          const SizedBox(height: 8),
-          OutlinedButton(onPressed: () => go(context, const ShopServerScreen()), child: Text(ur ? 'دکان کے سرور سے جڑیں (وائی فائی)' : 'Connect to your shop server (WiFi)')),
+          if (wifiTools) const SizedBox(height: 8),
+          if (wifiTools) OutlinedButton(onPressed: () => go(context, const ShopServerScreen()), child: Text(ur ? 'دکان کے سرور سے جڑیں (وائی فائی)' : 'Connect to your shop server (WiFi)')),
         ],
       ]);
 

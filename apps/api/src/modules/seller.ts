@@ -111,13 +111,14 @@ async function setupSteps(db: Db, sellerId: string) {
       EXISTS (SELECT 1 FROM audit_logs al WHERE al.action = 'seller.delivery_settings' AND al.entity_id::text = s.id::text) AS delivery_saved,
       (SELECT count(*) FROM products p WHERE p.seller_id = s.id AND p.deleted_at IS NULL)::int AS products,
       (SELECT count(*) FROM products p WHERE p.seller_id = s.id AND p.status = 'published' AND p.deleted_at IS NULL)::int AS live_products,
-      st.pickup_enabled
+      st.pickup_enabled, s.city_id
     FROM sellers s JOIN stores st ON st.seller_id = s.id WHERE s.id = ${sellerId}`;
+  const pickupOn = await flagEnabled(db, 'store_pickup', r.city_id as string, { sellerId });
   return [
     { key: 'documents', done: r.docs_missing === 0 },
     { key: 'approved', done: r.status === 'approved' },
     { key: 'location', done: !!r.located },
-    { key: 'delivery', done: !!r.delivery_saved || !!r.pickup_enabled },
+    { key: 'delivery', done: !!r.delivery_saved || (!!r.pickup_enabled && pickupOn) },
     { key: 'first_product', done: r.products > 0 },
     { key: 'live', done: r.live_products > 0 },
   ];

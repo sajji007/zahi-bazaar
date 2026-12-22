@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, isLoggedIn, mediaUrl, rs } from '@/lib/api';
+import { useFlagOn } from '@/lib/flags';
 import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
@@ -20,7 +21,7 @@ const ACTION_LABEL: Record<string, string> = {
   shipped: 'Sent by courier', out_for_delivery: 'Out for delivery', delivered: 'Delivered', delivery_failed: 'Could not deliver', returned: 'Returned to shop' };
 const SETUP_LABEL: Record<string, [string, string]> = {
   documents: ['Upload CNIC front and back', 'documents'], approved: ['Zahi Bazaar approves your shop', 'documents'], location: ['Set your shop on the map', ''],
-  delivery: ['Set delivery charges and areas (or pickup)', 'delivery'], first_product: ['Add your first product', 'products'], live: ['First product goes live', 'products'] };
+  delivery: ['Set delivery charges and areas', 'delivery'], first_product: ['Add your first product', 'products'], live: ['First product goes live', 'products'] };
 /** How a delivery time reads for customers: "30 min", "1 hour", "1.5 hours", "1 day". */
 function etaText(m: number): string {
   if (!m || m < 1) return '—';
@@ -311,6 +312,7 @@ type DeliveryData = {
 /** Delivery charges, hours and areas, plus store pickup: one simple form. Amounts are typed in rupees. */
 function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => void }) {
   const d = useApi<DeliveryData>(`/seller/${sellerId}/delivery`, [sellerId]);
+  const pickupOn = useFlagOn('store_pickup');
   const [f, setF] = useState<null | { self: boolean; charge: string; freeAbove: string; minOrder: string; minutes: string; start: string; end: string; holidays: number[]; paused: boolean;
     pickup: boolean; pickupAddress: string; allAreas: boolean; areas: Record<string, string> }>(null);
   const act = useAction();
@@ -337,7 +339,7 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
   return (
     <div className="card stack" style={{ maxWidth: 680 }}>
-      <h3 style={{ marginTop: 0 }}>Delivery and pickup</h3>
+      <h3 style={{ marginTop: 0 }}>{pickupOn ? 'Delivery and pickup' : 'Delivery'}</h3>
       <label><input type="checkbox" checked={f.self} onChange={(e) => set({ self: e.target.checked })} /> My shop delivers orders itself</label>
       {f.self && <>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -366,8 +368,8 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
       </div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>Weekly off: {DAYS.map((dname, i) => <label key={dname}><input type="checkbox" checked={f.holidays.includes(i)}
         onChange={(e) => set({ holidays: e.target.checked ? [...f.holidays, i] : f.holidays.filter((x) => x !== i) })} /> {dname}</label>)}</div>
-      <label><input type="checkbox" checked={f.pickup} onChange={(e) => set({ pickup: e.target.checked })} /> Customers can also pick up from my shop</label>
-      {f.pickup && <input placeholder="Pickup address (leave empty to use the shop address)" value={f.pickupAddress} onChange={(e) => set({ pickupAddress: e.target.value })} />}
+      {pickupOn && <><label><input type="checkbox" checked={f.pickup} onChange={(e) => set({ pickup: e.target.checked })} /> Customers can also pick up from my shop</label>
+      {f.pickup && <input placeholder="Pickup address (leave empty to use the shop address)" value={f.pickupAddress} onChange={(e) => set({ pickupAddress: e.target.value })} />}</>}
       <label><input type="checkbox" checked={f.paused} onChange={(e) => set({ paused: e.target.checked })} /> Pause my delivery for now (shop on leave or too busy)</label>
       <p><button className="btn" disabled={act.busy} onClick={save}>Save delivery settings</button></p>
       <Msg error={act.error} ok={act.ok} />
@@ -417,7 +419,7 @@ function MyShop({ sellerId, isOwner, onSaved }: { sellerId: string; isOwner: boo
         <label>Shop mobile number</label><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" />
         <label>Shop address</label><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
       </>}
-      <p className="muted" style={{ margin: 0 }}>Map location is at the top of this page. Timings, delivery and pickup are on the Delivery tab.</p>
+      <p className="muted" style={{ margin: 0 }}>Map location is at the top of this page. Timings and delivery are on the Delivery tab.</p>
       <p><button className="btn" disabled={act.busy || f.name.trim().length < 2} onClick={save}>{act.busy ? 'Saving…' : 'Save shop details'}</button></p>
       <Msg error={act.error} ok={act.ok} />
     </div>

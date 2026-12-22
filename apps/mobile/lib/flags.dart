@@ -31,7 +31,7 @@ class Flags with WidgetsBindingObserver {
   }
 
   Future<void> refresh() async {
-    if (Demo.instance.on.value) { values.value = {'guest_checkout': true}; return; }
+    if (Demo.instance.on.value) { values.value = {'guest_checkout': true, 'store_pickup': false}; return; }
     try {
       final r = await Api.instance.call('GET', '/flags');
       final m = ((r as Map)['flags'] as Map).map((k, v) => MapEntry('$k', v == true));

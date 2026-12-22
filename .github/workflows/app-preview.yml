@@ -49,7 +49,10 @@ jobs:
           flutter build apk --release --dart-define=API_URL="$API_URL"
           flutter build appbundle --release --dart-define=API_URL="$API_URL"
           mkdir -p out
-          cp build/app/outputs/flutter-apk/app-release.apk "out/zahi-bazaar-app.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk out/zahi-bazaar-app.apk
+          # the same app with the offline demo shops, for trying it on a phone (never for Play Store)
+          flutter build apk --release --dart-define=API_URL="$API_URL" --dart-define=DEMO_TOOLS=true
+          cp build/app/outputs/flutter-apk/app-release.apk out/Zahi-Bazaar-Demo.apk
           cp build/app/outputs/bundle/release/app-release.aab "out/zahi-bazaar-$TAG.aab"
           rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)

@@ -74,6 +74,14 @@ void main() {
     });
   }
 
+  test('demo: collecting from the shop is switched off', () async {
+    for (final p in (await Api.instance.call('GET', '/search?q='))['items'] as List) {
+      final o = (await Api.instance.call('GET', '/products/${p['slug']}'))['deliveryOptions'] as List;
+      expect(o.any((x) => x['method'] == 'pickup'), isFalse);
+      expect(o, isNotEmpty, reason: '${p['title_en']} cannot be ordered');
+    }
+  });
+
   test('order steps', () {
     expect(orderSteps('out_for_delivery', 'seller_delivery', false).$2, 3);
     final (steps, at) = orderSteps('ready_for_pickup', 'pickup', false);
@@ -86,7 +94,7 @@ void main() {
 
   test('demo: an order without an account can be tracked, and lists show what was bought', () async {
     final v = ((await Api.instance.call('GET', '/products/${((await Api.instance.call('GET', '/search?q=sugar'))['items'] as List).first['slug']}'))['variants'] as List).first;
-    final placed = await Api.instance.call('POST', '/checkout/place', body: {'items': [{'variantId': v['id'], 'qty': 1, 'method': 'pickup'}], 'paymentMethod': 'pay_at_pickup',
+    final placed = await Api.instance.call('POST', '/checkout/place', body: {'items': [{'variantId': v['id'], 'qty': 1, 'method': 'seller_delivery'}], 'paymentMethod': 'cod',
       'guest': {'name': 'Test', 'phone': '03001112223', 'line1': 'Main Bazaar'}});
     final o = await Api.instance.call('POST', '/orders/track', body: {'orderNumber': placed['orderNumber'], 'phone': '03001112223'});
     expect((o['items'] as List).first['title_snapshot'], 'Sugar 1 kg');

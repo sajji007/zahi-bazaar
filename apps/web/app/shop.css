@@ -157,3 +157,5 @@ html[dir="rtl"] .tcat { line-height: 1.8; }
 /* admin on a phone: wide tables scroll inside their own box instead of stretching the page */
 .admin2 > section { min-width: 0; }
 @media (max-width: 860px) { .zh-work .zh-top { flex-wrap: nowrap; } .zh-work .zh-nav { gap: 12px; } .zh-work .zh-link[href="/orders"] { display: none; } }
+.onoff { flex: none; min-width: 74px; min-height: 42px; border-radius: 999px; border: 2px solid #8592A8; background: #fff; color: var(--soft); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.onoff.on { background: var(--green); border-color: var(--green); color: #fff; }

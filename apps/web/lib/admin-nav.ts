@@ -21,7 +21,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   ] },
   { title: 'Settings', items: [
     { href: '/admin/settings', label: 'Settings Center', icon: '⚙️' },
-    { href: '/admin/features', label: 'Feature Manager', icon: '🎛️' },
+    { href: '/admin/features', label: 'On/Off switches', icon: '🎛️' },
     { href: '/admin/roles', label: 'Roles & permissions', icon: '🔐' },
     { href: '/admin/audit', label: 'Audit log', icon: '📜' },
     { href: '/admin/trash', label: 'Trash', icon: '🗑️' },

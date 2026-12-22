@@ -40,6 +40,8 @@ class Demo {
     if (_data != null) return _data!;
     _data = jsonDecode(await rootBundle.loadString('assets/demo/demo-data.json')) as Map<String, dynamic>;
     for (final prod in (_data!['products'] as Map<String, dynamic>).values) {
+      // store pickup is switched off, as on the real server (Admin → On/Off switches)
+      prod['deliveryOptions'] = ((prod['deliveryOptions'] as List?) ?? []).where((o) => o['method'] != 'pickup').toList();
       for (final v in (prod['variants'] as List)) {
         _byVariant[v['id'] as String] = {'product': prod['product'], 'variant': v, 'options': prod['deliveryOptions']};
       }

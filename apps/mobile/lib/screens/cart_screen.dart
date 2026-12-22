@@ -104,7 +104,7 @@ class _CartScreenState extends State<CartScreen> {
     final ids = Cart.instance.lines.map((l) => l.variantId).toSet().toList()..sort();
     final city = destCity;
     if (ids.isEmpty || city == null) return;
-    final key = '${ids.join(',')}|$city|$destArea|$apiUrl';
+    final key = '${ids.join(',')}|$city|$destArea|$apiUrl|${Flags.instance.on('store_pickup')}';
     if (key == _optionsFor) return;
     _optionsFor = key;
     try {

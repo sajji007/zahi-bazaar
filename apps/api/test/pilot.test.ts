@@ -28,6 +28,24 @@ describe('Delivery choices for a cart', () => {
   });
 });
 
+describe('Store pickup switch', () => {
+  it('starts off, hides pickup everywhere, and the owner can turn it on and off again', async () => {
+    const methods = async () => ((await h.call('POST', `/v1/delivery-options?city=${h.ids.kpt}`, { body: { variantIds: [s.variantId], areaId: h.ids.area } })).json.options[s.variantId] as { method: string }[]).map((o) => o.method);
+    await h.sql`UPDATE stores SET pickup_enabled = true WHERE seller_id = ${s.sellerId}`;
+    await h.sql`UPDATE cities SET store_pickup = true WHERE id = ${h.ids.kpt}`;
+    const flip = (enabled: boolean) => h.call('PUT', '/v1/admin/features/store_pickup', { token: admin.token, body: { enabled, reason: 'Quick switch' } });
+    expect(await methods()).toEqual(['seller_delivery']);
+    const { cust, addressId } = await customerWithAddress(h);
+    const order = () => h.call('POST', '/v1/checkout/quote', { token: cust.token, body: { addressId, items: [{ variantId: s.variantId, qty: 1, method: 'pickup' }], paymentMethod: 'pay_at_pickup' } });
+    expect((await order()).status).toBeGreaterThanOrEqual(400); // refused by the server, not only hidden
+    expect((await flip(true)).status).toBe(200);
+    expect(await methods()).toEqual(['seller_delivery', 'pickup']);
+    expect((await order()).status).toBe(200);
+    expect((await flip(false)).status).toBe(200);
+    expect(await methods()).toEqual(['seller_delivery']);
+  });
+});
+
 describe('Listing', () => {
   it('a shop that only delivers to some areas is still found before the area is chosen', async () => {
     await h.sql`UPDATE stores SET pickup_enabled = false WHERE seller_id = ${s.sellerId}`;

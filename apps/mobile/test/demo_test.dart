@@ -63,7 +63,7 @@ void main() {
     final items = (await Api.instance.call('GET', '/search?q='))['items'] as List;
     final p = await Api.instance.call('GET', '/products/${items.first['slug']}');
     final v = (p['variants'] as List).first;
-    final body = {'items': [{'variantId': v['id'], 'qty': (v['available'] as num) + 1, 'method': 'pickup'}], 'paymentMethod': 'pay_at_pickup',
+    final body = {'items': [{'variantId': v['id'], 'qty': (v['available'] as num) + 1, 'method': 'seller_delivery'}], 'paymentMethod': 'cod',
       'guest': {'name': 'Test', 'phone': '03001112223', 'line1': 'Main Bazaar'}};
     await expectLater(Api.instance.call('POST', '/checkout/quote', body: body), throwsA(isA<ApiException>()));
   });
