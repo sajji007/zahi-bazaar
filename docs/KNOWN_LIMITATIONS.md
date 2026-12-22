@@ -3,7 +3,7 @@
 Date: 2026-12-22. The full list with every requirement is in FEATURE_GAP_ANALYSIS.md.
 
 **Where things run**
-- The live site runs the older `main`. The work on `pilot-v1` is **not live**.
+- `main` is live on bazaar.zahi.pk since 2026-12-22.
 - The Android app was tried on an emulator, never yet on a real phone. The .aab from CI is not signed for Play until the upload key exists.
 - The Windows admin app is not signed, so Windows shows a warning.
 

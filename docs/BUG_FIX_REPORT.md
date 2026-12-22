@@ -1,6 +1,6 @@
 # Bug Fix Report
 
-Date: 2026-12-22, branch `pilot-v1`. 25 defects found, 25 fixed. None are fixed on the live site until the owner approves the new version.
+Date: 2026-12-22, branch `pilot-v1`. 26 defects found, 26 fixed, all live since 2026-12-22.
 
 | # | Defect | Effect | Fix proven by |
 |---|---|---|---|
@@ -29,3 +29,4 @@ Date: 2026-12-22, branch `pilot-v1`. 25 defects found, 25 fixed. None are fixed 
 | 23 | Barcode could be stored but never entered | field useless | seller-manage.test |
 | 24 | Website settings could only be edited as code | owner could not use them | desk-flow.py |
 | 25 | After fix 3, the Windows demo's first admin login was refused for 30 seconds (caught by the Windows build check) | demo looked broken | Windows demo self-test |
+| 26 | Live site only: more database connections than Supabase allows, so a page sometimes answered 500 (older than this work) | a part of the page stayed empty | site-check.yml, unit.test |

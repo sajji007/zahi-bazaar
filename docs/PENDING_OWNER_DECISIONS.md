@@ -6,7 +6,7 @@ Date: 2026-12-22. Nothing here was decided, bought or switched on for the owner.
 
 | # | Decision | What happens until then |
 |---|---|---|
-| 1 | Put the new version (`pilot-v1`) on the live site | the live site keeps the older version with the defects in BUG_FIX_REPORT.md |
+| 1 | ~~Put the new version on the live site~~ | done on 2026-12-22 |
 | 2 | **Commission.** The first database file sets 5% for every shop (0% for the Official Store). Is 5% right? | 5% applies |
 | 3 | Privacy, Terms and Returns texts (Admin → Policies), if possible read by a lawyer | they stay marked as not approved |
 | 4 | Make the GitHub repository private. It is **public today**, so anyone can read the code | code stays readable |

@@ -41,3 +41,13 @@ Newest results: BACKUP_AND_RECOVERY_REPORT.md.
 4. Point Hyperdrive at the new database; turn maintenance mode off; reconcile orders placed after the backup time from logs,
    courier and seller records.
 Target: RPO 24 hours with daily dumps (lower with Supabase PITR), RTO a few hours.
+
+## The backup made before every deploy
+
+It lies in a **draft release** on GitHub ("Encrypted live backup …", only the owner sees drafts): the data (`.dump.enc`) and its locked password (`.key`).
+Only the owner's private key file `zahi-bazaar-backup-key.pem` opens it. That file is not on GitHub; without it these backups are useless.
+
+```
+openssl pkeyutl -decrypt -inkey zahi-bazaar-backup-key.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in X.dump.enc.key -out pass
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:pass -in X.dump.enc | pg_restore --no-owner --no-privileges -d NEW_DATABASE_URL
+```

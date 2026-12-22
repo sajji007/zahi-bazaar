@@ -1,10 +1,16 @@
 # Zahi Bazaar — Project Status
 
 Zahi Bazaar (زاہی بازار) · A Product of Zahi Tech · bazaar.zahi.pk · package `pk.zahi.bazaar`
-Last updated: 2026-12-22, after the full audit. All new work is on branch `pilot-v1`; **the live site bazaar.zahi.pk still runs the older `main`** and waits for
-the owner's approval. No paid service was activated.
+Last updated: 2026-12-22, after the full audit. `main` is live on bazaar.zahi.pk. No paid service was activated.
 
-## Update, evening of 2026-12-22 (on `pilot-v1`, not live)
+## LIVE since 2026-12-22, evening
+
+The owner approved it and this version runs on bazaar.zahi.pk. Before the change: encrypted backup, restored and opened again, upgrade tried on a copy with the
+same numbers before and after. After it: the browser check passed twice, 12 of 12 steps, without a server error. An old fault was found and fixed on the way:
+the database allows 15 connections and Cloudflare opened more, so now and then a page answered "500".
+Every deploy now repeats the backup, the restore test and the rehearsal first, and stops if one fails.
+
+## Update, evening of 2026-12-22
 
 - **Login by email.** New accounts need an email and a mobile number; older mobile-number accounts still work and can add an email. A 6-digit code by email
   confirms the address and sets a new password. Sending needs the owner's free email account (PENDING_OWNER_DECISIONS 5b); without it the site offers WhatsApp.
