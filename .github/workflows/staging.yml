@@ -45,6 +45,10 @@ on:
         type: choice
         options: [pages, zone]
         default: pages
+      rehearse_only:
+        description: Only take the backup and try the upgrade on a copy; change nothing on the live site
+        type: boolean
+        default: false
 concurrency: staging
 permissions:
   contents: read
@@ -52,6 +56,8 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only to keep the encrypted backup in a draft release (drafts are visible to the owner alone)
     outputs:
       api_url: ${{ steps.cf.outputs.api_url }}
       app_api_url: ${{ steps.cf.outputs.app_api_url }}
@@ -103,7 +109,24 @@ jobs:
           case "$DATABASE_URL" in *pooler.supabase.com*) ;; *db.*.supabase.co*) echo "::error::Use Supabase's Session pooler connection string (the direct one needs IPv6, which GitHub and Cloudflare cannot use)"; missing=1;; esac
           exit $missing
 
+      - name: Backup of the live data, restore test and upgrade rehearsal on a copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null 2>&1; sudo apt-get install -y -q postgresql-17 >/dev/null
+          sudo pg_ctlcluster 17 main start 2>/dev/null || true
+          port=$(pg_lsclusters -h | awk '$1==17{print $3}'); pw=$(openssl rand -hex 16); echo "::add-mask::$pw"
+          sudo -u postgres psql -q -p "$port" -c "CREATE ROLE rehearsal SUPERUSER LOGIN PASSWORD '$pw'"
+          LIVE_URL="$DATABASE_URL" ADMIN_URL="postgres://rehearsal:$pw@127.0.0.1:$port/postgres" PUBLIC_KEY=deploy/backup-public-key.pem OUT_DIR="$RUNNER_TEMP/backup" bash scripts/before-deploy.sh
+          gh release create "live-backup-$(date -u +%Y%m%d-%H%M)" "$RUNNER_TEMP"/backup/* --draft --title "Encrypted live backup $(date -u +'%Y-%m-%d %H:%M') UTC" --notes "Opens only with the owner's private key. See docs/BACKUP_RECOVERY.md." >/dev/null
+          echo "Encrypted backup kept in a draft release"
+
+      - name: Rehearsal only, stop here
+        if: inputs.rehearse_only
+        run: echo "Nothing was changed on the live site."
+
       - name: Find the Cloudflare account and the free workers.dev addresses
+        if: ${{ !inputs.rehearse_only }}
         id: cf
         env:
           ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -138,10 +161,11 @@ jobs:
           elif [ -n "$API_DOMAIN" ]; then echo "app_api_url=https://$API_DOMAIN"; else echo "app_api_url=$api_dev"; fi >> "$GITHUB_OUTPUT"
 
       - name: Database tables (migrations)
+        if: ${{ !inputs.rehearse_only }}
         run: pnpm --filter ./apps/api migrate
 
       - name: First Super Admin (skipped when one exists)
-        if: inputs.admin_email != ''
+        if: ${{ !inputs.rehearse_only && (inputs.admin_email != '') }}
         env:
           ADMIN_EMAIL: ${{ inputs.admin_email }}
           ADMIN_NAME: Owner
@@ -152,13 +176,14 @@ jobs:
           else echo "$out"; exit 1; fi
 
       - name: Demo data (only the first time)
-        if: inputs.demo_data
+        if: ${{ !inputs.rehearse_only && (inputs.demo_data) }}
         env:
           DEMO_PASSWORD: ${{ secrets.STAGING_DEMO_PASSWORD }}
           MEDIA_FALLBACK: ${{ inputs.use_r2 && 'none' || 'database' }}
         run: set -o pipefail; pnpm --silent --filter ./apps/api seed-demo 2>&1 | grep -v '"msg":"request"'
 
       - name: Database connection for Workers (Hyperdrive, free plan)
+        if: ${{ !inputs.rehearse_only }}
         id: hd
         run: |
           node - <<'EOF' > "$RUNNER_TEMP/hd.json"
@@ -177,6 +202,7 @@ jobs:
           echo "id=$(echo "$res" | jq -r .result.id)" >> "$GITHUB_OUTPUT"
 
       - name: Deploy the API (free workers.dev address)
+        if: ${{ !inputs.rehearse_only }}
         working-directory: apps/api
         env:
           HYPERDRIVE_ID: ${{ steps.hd.outputs.id }}
@@ -201,14 +227,16 @@ jobs:
             echo "Photos: kept in the database (free). Switch on R2 later for more space."
           fi
           origins="$WEB_DEV"; [ "$WEB_URL" = "$WEB_DEV" ] || origins="$WEB_URL,$WEB_DEV"
+          mail=(); [ -z "$EMAIL_FROM" ] || mail=(--var "EMAIL_PROVIDER:${EMAIL_PROVIDER:-brevo}" --var "EMAIL_FROM:$EMAIL_FROM")
           # Own domain (if any) is attached later as a normal proxied DNS record + Worker route.
-          npx wrangler deploy --env staging --var "CORS_ORIGINS:$origins" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS" --var "EMAIL_PROVIDER:${EMAIL_PROVIDER:-brevo}" --var "EMAIL_FROM:$EMAIL_FROM"
+          npx wrangler deploy --env staging --var "CORS_ORIGINS:$origins" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS" "${mail[@]}"
           if [ -n "$EMAIL_API_KEY" ] && [ -n "$EMAIL_FROM" ]; then printf '%s' "$EMAIL_API_KEY" | npx wrangler secret put EMAIL_API_KEY --env staging; echo "Codes by email: on"; else echo "Codes by email: off (EMAIL_API_KEY or EMAIL_FROM is not set)"; fi
           have=$(npx wrangler secret list --env staging 2>/dev/null | jq -r '.[].name' || true)
           if ! echo "$have" | grep -qx JWT_SECRET; then openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put JWT_SECRET --env staging; fi
           if ! echo "$have" | grep -qx DATA_ENCRYPTION_KEY; then openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' | npx wrangler secret put DATA_ENCRYPTION_KEY --env staging; fi
 
       - name: Check the API answers
+        if: ${{ !inputs.rehearse_only }}
         env:
           API_URL: ${{ steps.cf.outputs.api_dev }}
         run: |
@@ -219,6 +247,7 @@ jobs:
           echo "::error::The API did not answer at $API_URL"; exit 1
 
       - name: Build and deploy the website (free workers.dev address)
+        if: ${{ !inputs.rehearse_only }}
         working-directory: apps/web
         env:
           NEXT_PUBLIC_API_URL: ${{ steps.cf.outputs.app_api_url }}
@@ -228,6 +257,7 @@ jobs:
           npx wrangler deploy --env staging
 
       - name: Check the website answers
+        if: ${{ !inputs.rehearse_only }}
         env:
           WEB_URL: ${{ steps.cf.outputs.web_dev }}
         run: |
@@ -245,7 +275,7 @@ jobs:
         # A proxied DNS record + a Worker route uses the zone's usual Cloudflare IPs instead.
         # Only the two given names are touched; every other record and route in the zone stays as it is.
         # Token needs, for that zone only: Zone Read, DNS Edit, Workers Routes Edit.
-        if: (inputs.web_domain != '' || inputs.api_domain != '') && inputs.domain_line == 'zone'
+        if: ${{ !inputs.rehearse_only && ((inputs.web_domain != '' || inputs.api_domain != '') && inputs.domain_line == 'zone') }}
         env:
           API_DOMAIN: ${{ inputs.api_domain }}
           WEB_DOMAIN: ${{ inputs.web_domain }}
@@ -322,7 +352,7 @@ jobs:
         # Cloudflare Pages sites (like khata.zahi.pk). A tiny Pages project forwards every request to our Worker
         # through a service binding; the own name is a DNS-only CNAME to that project's pages.dev address.
         # Only the two given names are touched. Token needs: Account → Cloudflare Pages Edit; zone: Zone Read, DNS Edit, Workers Routes Edit.
-        if: (inputs.web_domain != '' || inputs.api_domain != '') && inputs.domain_line != 'zone'
+        if: ${{ !inputs.rehearse_only && ((inputs.web_domain != '' || inputs.api_domain != '') && inputs.domain_line != 'zone') }}
         working-directory: apps/web
         env:
           API_DOMAIN: ${{ inputs.api_domain }}
@@ -387,7 +417,7 @@ jobs:
           [ -z "$WEB_DOMAIN" ] || front "$WEB_DOMAIN" zahi-bazaar-web-staging zahi-bazaar-web-front zahi-bazaar-api-staging
 
       - name: Check the own domains (new certificates can take a few minutes)
-        if: inputs.web_domain != '' || inputs.api_domain != ''
+        if: ${{ !inputs.rehearse_only && (inputs.web_domain != '' || inputs.api_domain != '') }}
         env:
           API_DOMAIN: ${{ inputs.api_domain }}
           WEB_DOMAIN: ${{ inputs.web_domain }}
@@ -406,6 +436,7 @@ jobs:
           [ $ok = 1 ] && echo "Own domains OK" || echo "::warning::The own domains did not answer yet (the certificate may still be on its way). Try again in a few minutes."
 
       - name: Summary
+        if: ${{ !inputs.rehearse_only }}
         env:
           API_URL: ${{ steps.cf.outputs.api_url }}
           WEB_URL: ${{ steps.cf.outputs.web_url }}
@@ -426,6 +457,7 @@ jobs:
 
   demo-apk:
     needs: deploy
+    if: ${{ !inputs.rehearse_only }}
     runs-on: ubuntu-latest
     permissions:
       contents: write   # only to put the APK on the test-site release
@@ -458,6 +490,7 @@ jobs:
 
   windows-admin:
     needs: deploy
+    if: ${{ !inputs.rehearse_only }}
     permissions:
       contents: write
     uses: ./.github/workflows/windows.yml
