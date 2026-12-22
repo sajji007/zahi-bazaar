@@ -44,11 +44,14 @@ void main() {
     await binding.convertFlutterSurfaceToImage();
     await shot('01-welcome');
     await tapOn(find.text('Start demo'));
-    await see(find.byType(ProductTile));
+    await see(find.text('Grocery'));
     await shot('02-home');
     await tapOn(find.text('اردو'));
     await shot('03-home-urdu');
     await tapOn(find.text('EN'));
+    await t.drag(find.byType(CustomScrollView).first, const Offset(0, -700));
+    await see(find.byType(ProductTile));
+    await shot('03b-home-items');
     await tapOn(tab('Categories'));
     await shot('04-categories');
     await tapOn(find.text('Grocery'));
@@ -81,7 +84,7 @@ void main() {
     await tapOn(tab('Account'));
     await tapOn(find.text('Log in'));
     await tapOn(find.text('Demo Customer Ahmed'));
-    await see(find.text('Delete my account'));
+    await see(find.text('+923000000001'));
     await shot('09-account');
     await tapOn(tab('Orders'));
     await see(find.text('Being prepared'));

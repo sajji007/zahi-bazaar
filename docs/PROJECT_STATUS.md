@@ -7,6 +7,23 @@ GitHub Actions CI passes. **Nothing is deployed and no paid service has been act
 Legend: **Done** = built and covered by automated tests that were actually run. **Built, unverified** = code written but
 not executed end-to-end here (reason given). **Pending** = not built yet, or waiting on the owner.
 
+## Pilot update, 2026-12-22 (branch `pilot-v1`)
+Everything here uses only free services: no SMS, no payment gateway.
+
+| Area | What changed | How it was checked |
+|---|---|---|
+| Home delivery | Customers choose their area; item page and cart show each shop's real choices (`POST /v1/delivery-options`). Before this, shops with per-area delivery showed only "Store pickup", and shops without pickup were not listed at all | API tests + `scripts/e2e/pilot-flow.py` |
+| Orders without an account | Order number + mobile number opens the order with its delivery code (`POST /v1/orders/track`). When Guest Checkout is off, the cart asks for an account first | API tests + browser run |
+| Forgotten password | Admin → Log aur riders makes a one-time code; staff send it to the account's own number on WhatsApp; `/forgot` sets the new password | API tests + browser |
+| Riders | Added by mobile number, chosen by name on an order | API tests + browser |
+| Account deletion | In the app, at `/delete-account`, and completed by staff (personal details removed, order records kept) | API tests |
+| Search | Small spelling mistakes and common Roman Urdu words | API tests + browser |
+| Policies | Real first texts for Privacy, Terms and Returns; edit and approve in Admin → Policies | API tests |
+| Website design | `apps/web/app/shop.css`: awning front, phone menu, order steps, Urdu and English throughout | Browser at phone size |
+| Android app 1.0.0 | New five-tab app; demo and shop-server tools only in test builds. `App preview` workflow builds it and uses it on an emulator | Flutter tests + emulator |
+
+Before Play Store: make the upload key (docs/PLAY_STORE_RELEASE.md step 2), approve the Privacy page, fill in the listing (docs/play-store/LISTING.md).
+
 ## Done (built and tested)
 | Area | What exists | Evidence |
 |---|---|---|

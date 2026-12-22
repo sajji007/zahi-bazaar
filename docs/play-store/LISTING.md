@@ -1,0 +1,40 @@
+# Play Store listing (copy into Play Console)
+
+**App name:** Zahi Bazaar
+**Short description (80 max):** Order from your city's shops. Home delivery, pay cash when it arrives.
+**Category:** Shopping · **Contact email and phone:** the owner's · **Privacy policy:** https://bazaar.zahi.pk/legal/privacy
+
+**Full description (English)**
+
+Zahi Bazaar brings the shops of your own city to your phone.
+
+- See grocery, mobile, clothes, home and other shops near you in one place
+- Choose your area to see each shop's home delivery charge, or collect the goods yourself
+- Pay cash when the goods arrive
+- Follow every order: accepted, preparing, on the way, delivered
+- Your order has its own code. Tell it only when the goods are in your hands
+- Call or WhatsApp the shop straight from the order
+- Works in English and Urdu
+
+We are starting in Khairpur Tamewali. Zahi Bazaar is a product of Zahi Tech.
+
+**Full description (Urdu)**
+
+زاہی بازار آپ کے شہر کی دکانیں آپ کے فون پر لاتا ہے۔ کریانہ، موبائل، کپڑے اور گھر کا سامان ایک جگہ دیکھیں، اپنا علاقہ چنیں، گھر پر منگوائیں یا دکان سے خود لیں، اور پیسے سامان ملنے پر دیں۔ ہر آرڈر کا اپنا کوڈ ہے، جو صرف سامان ہاتھ میں لینے کے بعد بتائیں۔ آغاز خیرپور ٹامیوالی سے۔
+
+## Data safety form
+| Question | Answer |
+|---|---|
+| Collects data? | Yes. Encrypted while sent: yes. Can ask for deletion: yes |
+| Account deletion link | https://bazaar.zahi.pk/delete-account (also inside the app: Account → Delete my account) |
+| Collected | Name, phone number, email (optional), address, user IDs, purchase history |
+| Purpose | App functionality, account management, fraud prevention |
+| Shared with others | Name, phone, address and order go to the chosen shop and its delivery person, at the customer's request |
+| Location, contacts, photos, ads, analytics | Not collected by the app |
+
+App access for the reviewer: give a test customer's number and password in Play Console → App content → App access.
+Ads: No. Target age: 18 and over. Content rating: shopping app, no user chat, reviews can be written on the website.
+
+## Pictures
+- Icon 512×512: `brand/generated` (Play Store icon) · Feature graphic: `feature-graphic.png`
+- Phone screenshots: take them from the app once real shops have their items in. The demo pictures say "Demo" and must not be used.
