@@ -75,6 +75,30 @@ deskRoutes.post('/fees/:id/charge', async (c) => {
   }), 201);
 });
 
+// ---------------------------------------------------------------- bank transfers of customers
+/** Payments to check in the bank account, and paid orders that were cancelled (that money must go back). */
+deskRoutes.get('/finance/bank-transfers', async (c) => {
+  requirePerm(c.get('principal'), 'finance.view');
+  return c.json({ payments: await c.get('db')`SELECT p.id, p.amount, p.status, p.provider_ref, p.created_at, so.sub_number, so.status AS order_status, u.full_name AS customer, u.phone AS customer_phone
+      FROM payments p JOIN seller_orders so ON so.id = p.seller_order_id JOIN orders o ON o.id = p.order_id LEFT JOIN users u ON u.id = o.customer_id
+     WHERE p.method = 'bank_transfer' AND (p.status = 'awaiting_verification' OR (p.status = 'paid' AND so.status = 'cancelled')) ORDER BY p.created_at LIMIT 200` });
+});
+deskRoutes.post('/finance/bank-transfers/:id', async (c) => {
+  const p = requirePerm(c.get('principal'), 'settlements.manage'); requireReauth(p);
+  const id = param(c, 'id'), b = await body(c, z.object({ action: z.enum(['received', 'refunded']) }));
+  return c.json(await inTx(c, async (tx) => {
+    const [pay] = await tx`SELECT p.*, so.status AS order_status, so.sub_number, o.customer_id FROM payments p JOIN seller_orders so ON so.id = p.seller_order_id JOIN orders o ON o.id = p.order_id
+                            WHERE p.id = ${id} AND p.method = 'bank_transfer' FOR UPDATE OF p`;
+    if (!pay) fail('not_found', 'Payment not found');
+    const ok = b.action === 'received' ? pay.status === 'awaiting_verification' && pay.order_status !== 'cancelled' : pay.status === 'paid' && pay.order_status === 'cancelled';
+    if (!ok) fail('conflict', 'This payment is not waiting for that step');
+    await tx`UPDATE payments SET status = ${b.action === 'received' ? 'paid' : 'refunded'}, verified_by = ${p.userId}, updated_at = now() WHERE id = ${id}`;
+    if (pay.customer_id) await notify(tx, pay.customer_id as string, `payment.${b.action}`, `Order ${pay.sub_number}`, b.action === 'received' ? 'We received your bank payment' : 'Your bank payment was sent back', {});
+    await audit(tx, p, `payment.bank_${b.action}`, 'payment', id, { after: { amount: pay.amount, reference: pay.provider_ref } });
+    return { ok: true };
+  }));
+});
+
 // ---------------------------------------------------------------- returns and refunds
 deskRoutes.get('/returns-desk', async (c) => {
   requirePerm(c.get('principal'), 'support.handle');
@@ -218,4 +242,12 @@ deskRoutes.get('/catalogue', async (c) => {
       FROM products p JOIN sellers s ON s.id = p.seller_id JOIN categories ca ON ca.id = p.category_id
      WHERE p.deleted_at IS NULL AND (${status}::text IS NULL OR p.status = ${status}) AND (${q} = '' OR p.title_en ILIKE ${'%' + q + '%'} OR s.business_name ILIKE ${'%' + q + '%'})
        AND (${cities}::uuid[] IS NULL OR s.city_id = ANY(${cities}::uuid[])) ORDER BY p.updated_at DESC LIMIT ${limit} OFFSET ${offset}` });
+});
+
+/** One custom page with its content, for the editor. */
+deskRoutes.get('/pages/:id', async (c) => {
+  requirePerm(c.get('principal'), 'pages.manage');
+  const [r] = await c.get('db')`SELECT id, slug, title_en, title_ur, blocks, seo_title, seo_description, status, updated_at FROM cms_pages WHERE id = ${param(c, 'id')} AND deleted_at IS NULL`;
+  if (!r) fail('not_found', 'Page not found');
+  return c.json(r);
 });

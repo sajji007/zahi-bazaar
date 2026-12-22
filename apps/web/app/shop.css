@@ -159,3 +159,7 @@ html[dir="rtl"] .tcat { line-height: 1.8; }
 @media (max-width: 860px) { .zh-work .zh-top { flex-wrap: nowrap; } .zh-work .zh-nav { gap: 12px; } .zh-work .zh-link[href="/orders"] { display: none; } }
 .onoff { flex: none; min-width: 74px; min-height: 42px; border-radius: 999px; border: 2px solid #8592A8; background: #fff; color: var(--soft); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .onoff.on { background: var(--green); border-color: var(--green); color: #fff; }
+
+/* messages between a customer and support */
+.msgline { background: #EDF1F8; border-radius: 12px; padding: 9px 12px; white-space: pre-line; width: fit-content; max-width: 88%; } .msgline small { display: block; color: var(--soft); font-size: 12px; }
+.msgline.us { background: #FCE9D6; margin-inline-start: auto; } .msgline.note { background: #FFF8DB; border: 1px dashed #D9C46A; }

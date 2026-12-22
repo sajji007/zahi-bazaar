@@ -2,6 +2,7 @@
 // The customer's own area (mohalla) inside the chosen city. Kept on the device, like the city.
 // Shops deliver per area, so home delivery can only be shown once the area is known.
 import { useCallback, useEffect, useState } from 'react';
+import { useSetting } from './flags';
 import { api, getCity } from '@/lib/api';
 
 export type Area = { id: string; name_en: string; name_ur: string | null };
@@ -46,8 +47,6 @@ export function rememberGuestOrder(n: string, phone: string) {
 
 /** Help on WhatsApp: the link the owner sets in Admin → Settings Center → "Support WhatsApp link". Null until it is set. */
 export function useSupport(): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => { api<{ settings: Record<string, unknown> }>('/config').then((r) => {
-    const u = r.settings?.support_whatsapp; setUrl(typeof u === 'string' && /^https:\/\//.test(u) ? u : null); }).catch(() => {}); }, []);
-  return url;
+  const u = useSetting('support_whatsapp');
+  return typeof u === 'string' && /^https:\/\//.test(u) ? u : null;
 }

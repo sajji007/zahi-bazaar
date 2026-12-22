@@ -64,7 +64,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaWarn: boolean; onRelogin: () => void; children: ReactNode }) {
   const counts = useApi<Record<string, number>>('/admin/dashboard', [path]);
   const n = (k?: string) => (k && counts.data ? Number(counts.data[k] ?? 0) : 0);
-  const active = (href: string) => (href === '/admin' ? path === '/admin' : path === href || path.startsWith(href + '/'));
+  const active = (href: string) => (href === '/admin' ? path === '/admin' : path === href || (path.startsWith(href + '/') && !(href === '/admin/official-store' && path.endsWith('/business'))));
   return (
     <div className="admin2">
       <aside aria-label="Admin navigation">

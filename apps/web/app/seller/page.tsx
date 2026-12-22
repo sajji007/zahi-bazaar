@@ -5,11 +5,12 @@ import { api, isLoggedIn, mediaUrl, rs } from '@/lib/api';
 import { useFlagOn } from '@/lib/flags';
 import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
+import { ProductFile, ProductOptions, SellerCoupons, SellerMoney, SellerReturns, SellerReviews, SellerTeam } from '@/components/SellerMore';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
 
 const STATUS_LABEL: Record<string, string> = { pending_verification: 'Waiting for approval', rejected: 'Not approved', suspended: 'Suspended', temporarily_closed: 'Closed for now', draft: 'Draft' };
-const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', products: 'Products', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai' };
-const TAB_ICON: Record<string, string> = { dashboard: '🏠', orders: '📦', products: '🏷️', shop: '🏪', delivery: '🚚', documents: '📄', earnings: '💰' };
+const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', products: 'Products', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai', returns: 'Wapsi', money: 'Hisab', coupons: 'Coupons', reviews: 'Raaye', team: 'Team' };
+const TAB_ICON: Record<string, string> = { dashboard: '🏠', orders: '📦', products: '🏷️', shop: '🏪', delivery: '🚚', documents: '📄', earnings: '💰', returns: '↩️', money: '🧾', coupons: '🎟️', reviews: '⭐', team: '👥' };
 const UR_DAYS = ['Itwar', 'Peer', 'Mangal', 'Budh', 'Jumeraat', 'Juma', 'Hafta'];
 const PRODUCT_STATUS: Record<string, string> = { draft: 'Draft (not sent)', pending_review: 'Waiting for Zahi Bazaar check', published: 'Live', rejected: 'Needs changes', archived: 'Hidden' };
 const ORDER_STATUS: Record<string, string> = {
@@ -113,8 +114,8 @@ function Documents({ sellerId, compact }: { sellerId: string; compact?: boolean 
 type ProductRow = { id: string; slug: string; title_en: string; status: string; moderation_note: string | null; image_key: string | null;
   variants: { id: string; sku: string; price: number; salePrice: number | null; onHand: number | null; reserved: number | null }[] | null };
 type ProductDetail = { product: { id: string; slug: string; status: string; title_en: string; title_ur: string | null; description_en: string | null;
-  category_id: string; moderation_note: string | null; was_live: boolean };
-  variants: { id: string; sku: string; price: number; sale_price: number | null; on_hand: number | null; reserved: number | null }[];
+  category_id: string; moderation_note: string | null; was_live: boolean; publish_at: string | null; unpublish_at: string | null };
+  variants: { id: string; sku: string; price: number; sale_price: number | null; is_active: boolean; options: Record<string, string> | null; on_hand: number | null; reserved: number | null }[];
   images: { id: string; storage_key: string }[] };
 
 /** Stock for one item: − / + one, or type the new count. Changes go live at once (no review). */
@@ -192,6 +193,7 @@ function EditProduct({ sellerId, id, cats, onClose }: { sellerId: string; id: st
         <label className="btn secondary" style={{ cursor: 'pointer' }}>Add photo<input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
           onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
       </div>
+      <ProductOptions sellerId={sellerId} productId={id} variants={d.data.variants} publishAt={pr.publish_at} unpublishAt={pr.unpublish_at} onDone={d.reload} />
       <p><button className="btn" disabled={act.busy || !!priceErr || !!saleErr || f.titleEn.trim().length < 3} onClick={save}>{act.busy ? 'Saving…' : 'Save changes'}</button></p>
       <Msg error={act.error} ok={act.ok} />
     </div>
@@ -224,6 +226,7 @@ function Products({ sellerId }: { sellerId: string }) {
     <div className="two">
       <div className="stack">
         <Msg error={rowAct.error ?? list.error} ok={rowAct.ok} />
+        <ProductFile sellerId={sellerId} onDone={list.reload} />
         {list.data && !list.data.products.length && <p className="muted">No products yet. Add your first one with the form.</p>}
         <table><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th></th></tr></thead><tbody>
           {list.data?.products.map((p) => { const v = p.variants?.[0]; return <tr key={p.id}>
@@ -573,7 +576,8 @@ export default function SellerCenter() {
   if (!mine.data) return <Msg error={mine.error} />;
   if (!seller) return <Register onDone={mine.reload} />;
   const approved = seller.status === 'approved';
-  const tabs = ['dashboard', 'orders', 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings'] : [])];
+  const tabs = ['dashboard', 'orders', 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings', 'money', 'returns', 'coupons', 'reviews', 'team'] : [])];
+  const owner = (seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true;
   return (
     <div className="stack seller3">
       <div className="row between">
@@ -610,6 +614,11 @@ export default function SellerCenter() {
         {approved && <ShopHours sellerId={seller.id} />}</>}
       {tab === 'documents' && !['pending_verification', 'rejected'].includes(seller.status) && <Documents sellerId={seller.id} />}
       {tab === 'earnings' && approved && <Earnings sellerId={seller.id} />}
+      {tab === 'returns' && <SellerReturns sellerId={seller.id} />}
+      {tab === 'money' && <SellerMoney sellerId={seller.id} owner={owner} />}
+      {tab === 'coupons' && <SellerCoupons sellerId={seller.id} owner={owner} />}
+      {tab === 'reviews' && <SellerReviews sellerId={seller.id} />}
+      {tab === 'team' && <SellerTeam sellerId={seller.id} owner={owner} />}
     </div>
   );
 }

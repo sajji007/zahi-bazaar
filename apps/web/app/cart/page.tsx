@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, getCity, isLoggedIn, mediaUrl, newIdempotencyKey, rs } from '@/lib/api';
 import { getCart, saveCart, type CartLine } from '@/lib/cart';
 import { pick, useI18n } from '@/lib/i18n';
-import { useFlagOn } from '@/lib/flags';
+import { useFlagOn, useSetting } from '@/lib/flags';
 import { rememberGuestOrder, useArea } from '@/lib/place';
 import { etaText, methodText } from '@/lib/labels';
 import { Empty, Msg, useAction } from '@/components/ui';
@@ -14,7 +14,7 @@ import { Icon } from '@/components/icons';
 type Method = CartLine['method'];
 type Opt = { method: Method; charge: number; etaMinutes?: number; etaDays?: [number, number]; freeAbove?: number | null; minimumOrder?: number };
 type Address = { id: string; label: string; recipient_name: string; line1: string; city_name: string; area_name: string | null; area_id: string | null; city_id: string };
-type Quote = { itemsTotal: number; shippingTotal: number; discountTotal: number; taxTotal: number; grandTotal: number };
+type Quote = { itemsTotal: number; shippingTotal: number; discountTotal: number; taxTotal: number; includedTax?: number; grandTotal: number };
 
 export default function CartPage() {
   const { t, locale } = useI18n();
@@ -29,7 +29,8 @@ export default function CartPage() {
   const [addressId, setAddressId] = useState('');
   const [f, setF] = useState({ name: '', phone: '', line1: '', landmark: '' });
   const [cityId, setCityId] = useState('');
-  const [coupon, setCoupon] = useState('');
+  const [coupon, setCoupon] = useState(''), welcome = useSetting<string>('marketing.welcome_coupon_code'), couponsOn = useFlagOn('coupons');
+  const bankOn = useFlagOn('bank_transfer'), bankText = useSetting<string>('payment.bank_transfer_instructions_en'), [byBank, setByBank] = useState(false), bank = bankOn && authed && byBank;
   const [quote, setQuote] = useState<Quote | null>(null);
   const [options, setOptions] = useState<Record<string, Opt[]> | null>(null);
   const [want, setWant] = useState<Record<string, Method>>({}); // what the customer pressed, per shop
@@ -73,10 +74,10 @@ export default function CartPage() {
 
   const body = useMemo(() => ({
     items: shops.flatMap((s) => s.own.map((l) => ({ variantId: l.variantId, qty: l.qty, method: s.method ?? l.method }))),
-    paymentMethod: anyHome ? 'cod' : 'pay_at_pickup',
+    paymentMethod: bank ? 'bank_transfer' : anyHome ? 'cod' : 'pay_at_pickup',
     couponCode: coupon || null,
     ...(saved ? { addressId: saved.id } : { guest: { ...f, landmark: f.landmark || undefined, areaId: area?.id ?? null, cityId } }),
-  }), [shops, anyHome, coupon, saved, f, area, cityId]);
+  }), [shops, anyHome, bank, coupon, saved, f, area, cityId]);
 
   const update = (id: string, qty: number) => { const n = lines.flatMap((l) => l.variantId !== id ? [l] : qty <= 0 ? [] : [{ ...l, qty: Math.min(100, qty) }]); setLines(n); saveCart(n); setQuote(null); };
   const mayOrder = authed || guestAllowed;
@@ -171,9 +172,12 @@ export default function CartPage() {
           {quote && quote.discountTotal > 0 && <div><span>{ur ? 'رعایت' : 'Discount'}</span><span>− {rs(quote.discountTotal)}</span></div>}
           {quote && quote.taxTotal > 0 && <div><span>{ur ? 'ٹیکس' : 'Tax'}</span><span>{rs(quote.taxTotal)}</span></div>}
           <div className="sum"><b>{t('total')}</b><b>{quote ? rs(quote.grandTotal) : quoting ? '…' : '—'}</b></div>
-          <p className="muted"><Icon name="cash" size={18} /> {anyHome ? (ur ? 'سامان ملنے پر نقد ادائیگی' : 'Pay cash when it arrives') : (ur ? 'دکان پر ادائیگی' : 'Pay at the shop')}</p>
-          {authed && <details><summary className="muted">{ur ? 'کوپن ہے؟' : 'Have a coupon?'}</summary>
-            <input value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase().trim())} aria-label={ur ? 'کوپن' : 'Coupon'} style={{ marginTop: 6 }} /></details>}
+          {quote && !!quote.includedTax && <p className="muted">{ur ? `قیمت میں ${rs(quote.includedTax)} ٹیکس شامل ہے` : `Includes ${rs(quote.includedTax)} tax`}</p>}
+          {bankOn && authed && <div className="ways" role="radiogroup" aria-label={ur ? 'ادائیگی' : 'Payment'}><button type="button" role="radio" aria-checked={!bank} className={bank ? '' : 'on'} onClick={() => setByBank(false)}><Icon name="cash" /><span><b>{ur ? 'نقد' : 'Cash'}</b></span></button><button type="button" role="radio" aria-checked={bank} className={bank ? 'on' : ''} onClick={() => setByBank(true)}><Icon name="lock" /><span><b>{ur ? 'بینک ٹرانسفر' : 'Bank transfer'}</b></span></button></div>}
+          {bank && bankText && <p style={{ whiteSpace: 'pre-line' }} className="muted">{bankText}</p>}
+          <p className="muted"><Icon name="cash" size={18} /> {bank ? (ur ? 'آرڈر کے بعد رسید نمبر لکھیں' : 'After ordering, write the receipt number') : anyHome ? (ur ? 'سامان ملنے پر نقد ادائیگی' : 'Pay cash when it arrives') : (ur ? 'دکان پر ادائیگی' : 'Pay at the shop')}</p>
+          {authed && couponsOn && <details open={!!welcome}><summary className="muted">{ur ? 'کوپن ہے؟' : 'Have a coupon?'}</summary>
+            <input value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase().trim())} aria-label={ur ? 'کوپن' : 'Coupon'} style={{ marginTop: 6 }} />{welcome && !coupon && <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => setCoupon(welcome.toUpperCase())}>{ur ? `پہلا آرڈر؟ ${welcome} لگائیں` : `First order? Use ${welcome}`}</button>}</details>}
         </div>
         <Msg error={act.error ?? quoteErr} />
         {mayOrder && <div className="ordbar">

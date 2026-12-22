@@ -26,13 +26,18 @@ const Ctx = createContext<{ locale: Locale; t: (k: Key) => string; setLocale: (l
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocale] = useState<Locale>('en');
-  useEffect(() => { const l = localStorage.getItem('zb_locale'); if (l === 'ur' || l === 'en') setLocale(l); }, []);
   useEffect(() => {
-    localStorage.setItem('zb_locale', locale);
+    const l = localStorage.getItem('zb_locale'); if (l === 'ur' || l === 'en') setLocale(l);
+    // Settings Center → "Default language" (sent by FlagsProvider): only for a visitor who has not chosen a language himself
+    const first = (e: Event) => { const d = (e as CustomEvent).detail; if (!localStorage.getItem('zb_locale') && (d === 'ur' || d === 'en')) setLocale(d); };
+    window.addEventListener('zb-default-locale', first); return () => window.removeEventListener('zb-default-locale', first);
+  }, []);
+  const choose = (l: Locale) => { localStorage.setItem('zb_locale', l); setLocale(l); };
+  useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === 'ur' ? 'rtl' : 'ltr';
   }, [locale]);
-  return <Ctx.Provider value={{ locale, setLocale, t: (k) => T[locale][k] }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ locale, setLocale: choose, t: (k) => T[locale][k] }}>{children}</Ctx.Provider>;
 }
 export const useI18n = () => useContext(Ctx);
 /** Pick the Urdu or English variant of a bilingual record field. */

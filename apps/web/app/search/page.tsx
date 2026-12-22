@@ -1,9 +1,10 @@
 'use client';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Empty, Grid, Msg, useApi, type Card } from '@/components/ui';
 import { pick, useI18n } from '@/lib/i18n';
+import { useSetting } from '@/lib/flags';
 
 type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null };
 function Results({ q, first, sale, firstSort }: { q: string; first: string; sale: boolean; firstSort: string }) {
@@ -11,13 +12,18 @@ function Results({ q, first, sale, firstSort }: { q: string; first: string; sale
   const ur = locale === 'ur';
   const [sort, setSort] = useState(firstSort || (q ? 'relevance' : 'popular'));
   const [cat, setCat] = useState(first);
+  const [box, setBox] = useState({ min: '', max: '' }), [range, setRange] = useState({ min: '', max: '' });
+  const paisa = (v: string) => (Number(v) > 0 ? Math.round(Number(v) * 100) : 0);
+  const price = `${paisa(range.min) ? `&minPrice=${paisa(range.min)}` : ''}${paisa(range.max) ? `&maxPrice=${paisa(range.max)}` : ''}`;
+  const per = Math.min(60, Math.max(8, Number(useSetting('website.products_per_page')) || 24)), [show, setShow] = useState(1);
+  useEffect(() => setShow(1), [cat, sort, price]);
   const cats = useApi<{ categories: Cat[] }>('/categories');
   const all = cats.data?.categories ?? [];
   const now = all.find((c) => c.slug === cat);
   const parent = now?.parent_id ? all.find((c) => c.id === now.parent_id) : now;
   const kids = parent ? all.filter((c) => c.parent_id === parent.id) : [];
   const row = parent && kids.length ? [parent, ...kids] : all.filter((c) => !c.parent_id);
-  const { data, error, loading } = useApi<{ items: Card[]; correctedQuery?: string | null }>(`/search?q=${encodeURIComponent(q)}&limit=60&sort=${sort}${cat ? `&category=${cat}` : ''}${sale ? '&onSale=1' : ''}`);
+  const { data, error, loading } = useApi<{ items: Card[]; hasMore?: boolean; correctedQuery?: string | null }>(`/search?q=${encodeURIComponent(q)}&limit=${Math.min(100, per * show)}${price}&sort=${sort}${cat ? `&category=${cat}` : ''}${sale ? '&onSale=1' : ''}`);
   const title = q ? (ur ? `”${q}“ کے نتائج` : `Results for “${q}”`) : sale ? (ur ? 'رعایت والی چیزیں' : 'On sale') : now ? pick(locale, now.name_en, now.name_ur) : (ur ? 'تمام چیزیں' : 'All items');
   const name = (c: Cat) => pick(locale, c.name_en, c.name_ur);
   return (
@@ -32,11 +38,14 @@ function Results({ q, first, sale, firstSort }: { q: string; first: string; sale
         <button className={`chip${cat ? '' : ' on'}`} onClick={() => setCat('')}>{ur ? 'سب' : 'All'}</button>
         {row.map((c) => <button key={c.id} className={`chip${cat === c.slug ? ' on' : ''}`} onClick={() => setCat(c.slug)}>{name(c)}</button>)}
       </div>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); setRange(box); }}><input style={{ width: 110 }} inputMode="numeric" aria-label={ur ? 'کم از کم قیمت' : 'Lowest price'} placeholder={ur ? 'کم سے کم' : 'Rs from'} value={box.min} onChange={(e) => setBox({ ...box, min: e.target.value })} />
+        <input style={{ width: 110 }} inputMode="numeric" aria-label={ur ? 'زیادہ سے زیادہ قیمت' : 'Highest price'} placeholder={ur ? 'زیادہ سے زیادہ' : 'Rs to'} value={box.max} onChange={(e) => setBox({ ...box, max: e.target.value })} /><button className="btn ghost">{ur ? 'قیمت لگائیں' : 'Set price'}</button></form>
       <Msg error={error} />
       {data?.correctedQuery && <div className="alert info">{ur ? <>”{q}“ نہیں ملا۔ <b>{data.correctedQuery}</b> کے نتائج دکھائے جا رہے ہیں۔</> : <>Nothing matched “{q}”. Showing results for <b>{data.correctedQuery}</b>.</>}</div>}
       {loading && !data ? <p className="muted">{t('loading')}</p> : data?.items.length ? <Grid items={data.items} />
         : data && <Empty icon="search" text={ur ? 'یہ چیز ابھی کسی دکان پر نہیں ملی۔' : 'No shop has this yet. Try a shorter word or another category.'} href="/categories" action={ur ? 'کیٹیگریز دیکھیں' : 'Browse categories'} />}
-      {data?.items.length === 60 && <p className="muted">{ur ? 'مزید کے لیے کیٹیگری چنیں یا تلاش کریں۔' : 'Showing the first 60. Choose a category or search to narrow it down.'} <Link href="/categories">{ur ? 'کیٹیگریز' : 'Categories'}</Link></p>}
+      {data?.hasMore && (per * show < 100 ? <button className="btn ghost big" disabled={loading} onClick={() => setShow(show + 1)}>{ur ? 'مزید دیکھیں' : 'Show more'}</button>
+        : <p className="muted">{ur ? 'مزید کے لیے کیٹیگری چنیں یا تلاش کریں۔' : 'Choose a category or search to narrow it down.'} <Link href="/categories">{ur ? 'کیٹیگریز' : 'Categories'}</Link></p>)}
     </div>
   );
 }

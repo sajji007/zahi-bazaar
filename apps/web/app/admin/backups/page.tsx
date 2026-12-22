@@ -1,5 +1,6 @@
 'use client';
 import { api } from '@/lib/api';
+import { download } from '@/lib/download';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { ReauthBox } from '@/components/admin';
 
@@ -14,6 +15,7 @@ export default function Backups() {
       <Msg error={error ?? health.error ?? act.error} ok={act.ok} />
       <ReauthBox />
       <button className="btn secondary" style={{ width: 'fit-content' }} onClick={() => act.run(() => api('/admin/backups/request', { method: 'POST', body: {} }), 'Backup requested. The backup runner records the real result below.').then(reload)}>Request backup now</button>
+      <div className="card stack"><b>Data ki file (Excel mein khulti hai)</b><div className="row">{[['orders', 'Orders'], ['products', 'Products'], ['sellers', 'Dukaanein'], ['categories', 'Categories'], ['settings', 'Settings'], ['audit', 'Audit log']].map(([k, t]) => <button key={k} className="btn ghost" onClick={() => act.run(async () => { await download(`/admin/export/${k}`, `zahi-bazaar-${k}.csv`); return true; }, 'File aa gayi')}>{t}</button>)}</div></div>
       <table><thead><tr><th>Started</th><th>Kind</th><th>Status</th><th>Size</th><th>Checksum</th><th>Restore tested</th></tr></thead><tbody>
         {data?.backups.map((b) => <tr key={b.id}><td>{new Date(b.started_at).toLocaleString()}</td><td>{b.kind}</td><td><span className={`badge ${b.status === 'succeeded' ? 'green' : b.status === 'failed' ? 'red' : 'gray'}`}>{b.status}</span>{b.error && <div className="muted">{b.error}</div>}</td>
           <td>{b.byte_size ? `${(b.byte_size / 1024).toFixed(0)} KB` : '—'}</td><td className="muted">{b.sha256?.slice(0, 12) ?? '—'}</td><td>{b.integrity_verified ? '✓' : '—'}</td></tr>)}

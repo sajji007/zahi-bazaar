@@ -128,7 +128,8 @@ customerRoutes.get('/orders', async (c) => {
 /** Everything one order's page needs. Callers must already have checked that the asker owns the order. */
 async function orderView(c: C, o: Record<string, unknown>) {
   const db = c.get('db');
-  const subs = await db`SELECT so.id, so.sub_number, so.status, so.delivery_method, so.items_total, so.shipping_charge, so.seller_discount,
+  const subs = await db`SELECT so.id, so.sub_number, so.status, (SELECT pay.status FROM payments pay WHERE pay.seller_order_id = so.id ORDER BY pay.created_at DESC LIMIT 1) AS payment_status,
+                               (SELECT pay.provider_ref FROM payments pay WHERE pay.seller_order_id = so.id ORDER BY pay.created_at DESC LIMIT 1) AS payment_ref, so.delivery_method, so.items_total, so.shipping_charge, so.seller_discount,
                                so.platform_discount, so.tax_amount, so.cod_amount, st.name AS store_name, st.slug AS store_slug, st.pickup_address,
                                sl.contact_phone AS store_phone,
                                sh.tracking_number, cp.name AS courier_name, cp.tracking_url_template
@@ -187,12 +188,23 @@ customerRoutes.post('/orders/sub/:soId/cancel', async (c) => {
   }));
 });
 
+/** Bank transfer: the customer writes the transaction number of his payment; finance checks it against the bank account. */
+customerRoutes.post('/orders/:id/payment-reference', rateLimit('payref', 20, 3600), async (c) => {
+  const p = requireUser(c.get('principal')), id = param(c, 'id');
+  const b = await body(c, z.object({ reference: z.string().trim().min(4).max(60).regex(/^[A-Za-z0-9 ._/-]+$/, 'Use the letters and numbers shown on the bank receipt') }));
+  const rows = await c.get('db')`UPDATE payments pay SET provider_ref = ${b.reference}, updated_at = now() FROM orders o
+     WHERE pay.order_id = o.id AND o.id = ${id} AND o.customer_id = ${p.userId} AND pay.method = 'bank_transfer' AND pay.status = 'awaiting_verification' RETURNING pay.id`;
+  if (!rows.length) fail('not_found', 'This order has no bank payment waiting');
+  return c.json({ ok: true });
+});
+
 customerRoutes.post('/orders/sub/:soId/returns', async (c) => {
   const p = requireUser(c.get('principal'));
   const b = await body(c, z.object({
     reason: z.string().min(3).max(200), details: z.string().max(1000).optional(), resolution: z.enum(['refund', 'replacement']).optional(),
     imageKeys: z.array(z.string().max(200)).max(6).optional(), items: z.array(z.object({ orderItemId: z.string().uuid(), qty: z.number().int().min(1) })).min(1),
   }));
+  for (const k of b.imageKeys ?? []) if (!k.startsWith(`public/reviews/${p.userId}/`)) fail('validation_failed', 'Please upload the photo again');
   const id = await inTx(c, (tx) => requestReturn(tx, p, param(c, 'soId'), b));
   return c.json({ returnId: id }, 201);
 });

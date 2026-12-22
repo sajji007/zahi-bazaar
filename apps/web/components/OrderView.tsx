@@ -7,16 +7,21 @@ import { useI18n } from '@/lib/i18n';
 import { isDone, methodText, orderSteps, statusText, statusTone, waLink } from '@/lib/labels';
 import { Msg, useAction } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import { ReturnBox, returnText, type ReturnInfo } from '@/components/ReturnBox';
+import { useSetting } from '@/lib/flags';
 
-export type OrderData = { order: { order_number: string; status: string; grand_total: number; payment_method: string; placed_at: string };
+export type OrderData = { returns?: ReturnInfo[]; order: { id: string; order_number: string; status: string; grand_total: number; payment_method: string; placed_at: string };
   sellerOrders: { id: string; sub_number: string; status: string; delivery_method: string; items_total: number; shipping_charge: number; cod_amount: number;
-    store_name: string; store_phone: string | null; pickup_address: string | null; tracking_number: string | null; courier_name: string | null; confirmationCode: string | null }[];
-  items: { id: string; seller_order_id: string; title_snapshot: string; qty: number; unit_price: number; line_total: number; reviewed: boolean }[];
+    store_name: string; store_phone: string | null; pickup_address: string | null; tracking_number: string | null; courier_name: string | null; confirmationCode: string | null; payment_status?: string | null; payment_ref?: string | null }[];
+  items: { id: string; seller_order_id: string; title_snapshot: string; qty: number; unit_price: number; line_total: number; reviewed: boolean; cancelled_qty?: number; returned_qty?: number; returnable?: boolean }[];
   events: { seller_order_id: string; to_status: string; created_at: string; note: string | null }[] };
 
 export function OrderView({ data, reload, own, fresh }: { data: OrderData; reload: () => void; own: boolean; fresh?: boolean }) {
   const ur = useI18n().locale === 'ur';
   const act = useAction();
+  const bank = useSetting<string>('payment.bank_transfer_instructions_en');
+  const [ref, setRef] = useState('');
+  const unpaid = data.order.payment_method === 'bank_transfer' && data.sellerOrders.some((s) => s.payment_status === 'awaiting_verification' && s.status !== 'cancelled');
   const when = (s: string) => new Date(s).toLocaleString(ur ? 'ur-PK' : 'en-PK', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   return (
     <div className="stack oview">
@@ -24,6 +29,9 @@ export function OrderView({ data, reload, own, fresh }: { data: OrderData; reloa
       <div><h1>{ur ? 'آرڈر' : 'Order'} <span dir="ltr">{data.order.order_number}</span></h1>
         <p className="muted">{when(data.order.placed_at)} · {ur ? 'کل' : 'Total'} {rs(data.order.grand_total)}</p></div>
       <Msg error={act.error} ok={act.ok} />
+      {unpaid && <div className="card stack"><b>{ur ? 'بینک سے رقم بھیجیں' : 'Send the money by bank transfer'}</b>{bank && <p style={{ whiteSpace: 'pre-line', margin: 0 }} dir="auto">{bank}</p>}
+        {data.sellerOrders[0].payment_ref ? <p className="muted">{ur ? `ہم رسید نمبر ${data.sellerOrders[0].payment_ref} دیکھ رہے ہیں۔` : `We are checking receipt number ${data.sellerOrders[0].payment_ref}.`}</p> : own && <div className="row"><input style={{ maxWidth: 260 }} aria-label={ur ? 'رسید نمبر' : 'Receipt number'} placeholder={ur ? 'بینک کی رسید کا نمبر' : 'Number on the bank receipt'} value={ref} onChange={(e) => setRef(e.target.value)} />
+          <button className="btn" disabled={ref.trim().length < 4 || act.busy} onClick={() => act.run(() => api(`/orders/${data.order.id}/payment-reference`, { method: 'POST', body: { reference: ref } }), ur ? 'شکریہ۔ ہم رقم دیکھ کر بتائیں گے۔' : 'Thank you. We will check the payment and tell you.').then((r) => { if (r) reload(); })}>{ur ? 'رقم بھیج دی' : 'I have paid'}</button></div>}</div>}
       {data.sellerOrders.map((s) => {
         const st = orderSteps(s.status, s.delivery_method, ur);
         const pickup = s.delivery_method === 'pickup';
@@ -39,7 +47,9 @@ export function OrderView({ data, reload, own, fresh }: { data: OrderData; reloa
               {s.cod_amount > 0 && !isDone(s.status) && <div><b>{ur ? 'نقد دینے ہیں' : 'Cash to pay'}</b><b>{rs(s.cod_amount)}</b></div>}</div>
             {s.tracking_number && <p className="muted">{s.courier_name ?? 'Courier'}: <span dir="ltr">{s.tracking_number}</span></p>}
             {pickup && s.pickup_address && <p className="muted"><Icon name="pin" size={16} /> {s.pickup_address}</p>}
+            {data.returns?.filter((r) => r.seller_order_id === s.id).slice(0, 1).map((r) => <div key={r.reason} className="alert info">{returnText(r, ur)}{r.refund_amount ? ` (${rs(r.refund_amount)})` : ''}{r.support_note ? `. ${r.support_note}` : ''}</div>)}
             <div className="row">
+              {own && ['delivered', 'completed'].includes(s.status) && <ReturnBox soId={s.id} items={data.items.filter((i) => i.seller_order_id === s.id)} ur={ur} onDone={reload} />}
               {s.store_phone && <><a className="btn ghost" href={`tel:${s.store_phone}`}><Icon name="phone" size={18} /> {ur ? 'دکان کو کال' : 'Call the shop'}</a>
                 <a className="btn ghost" target="_blank" rel="noopener noreferrer" href={waLink(s.store_phone, `Assalam o Alaikum, Zahi Bazaar order ${s.sub_number} ke baare mein baat karni hai.`)}><Icon name="chat" size={18} /> WhatsApp</a></>}
               {own && ['pending', 'confirmed'].includes(s.status) && <button className="btn ghost red" disabled={act.busy} onClick={() => {

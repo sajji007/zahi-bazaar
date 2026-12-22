@@ -7,6 +7,7 @@ import { addToCart, type CartLine } from '@/lib/cart';
 import { pick, useI18n } from '@/lib/i18n';
 import { Msg, useApi } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import { Heart } from '@/components/Heart';
 import { useFlag } from '@/lib/flags';
 import { useArea } from '@/lib/place';
 import { etaText, methodText } from '@/lib/labels';
@@ -59,7 +60,7 @@ export default function ProductPage() {
         <div>
           <div className="pdp-price">{rs(price)} {v?.sale_price != null && <span className="strike">{rs(v.price)}</span>}</div>
           <h1>{pick(locale, p.title_en, p.title_ur)}</h1>
-          <Link href={`/store/${p.store_slug}`} className="pdp-shop"><Icon name="shop" size={18} /> {p.store_name}{p.store_verified ? (ur ? ' · تصدیق شدہ' : ' · Verified') : ''}</Link>
+          <Link href={`/store/${p.store_slug}`} className="pdp-shop"><Icon name="shop" size={18} /> {p.store_name}{p.store_verified ? (ur ? ' · تصدیق شدہ' : ' · Verified') : ''}</Link> <Heart productId={p.id} back={`/p/${slug}`} />
         </div>
         {closed && <div className="alert err">{ur ? `${p.store_name} ابھی بند ہے` : `${p.store_name} is closed right now`}{p.storeOpen.opensText ? ` · ${ur ? 'کھلنے کا وقت' : 'opens'}: ${p.storeOpen.opensText}` : ''}</div>}
         {data.variants.length > 1 && (

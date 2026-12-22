@@ -61,6 +61,8 @@ export default function Sellers() {
                 </div>); })}
             </>;
           })()}
+          {detail.data.seller.status === 'approved' && <div className={`alert ${detail.data.seller.new_orders_restricted ? 'err' : 'info'} row between`}><span>{detail.data.seller.new_orders_restricted ? `Naye orders band: ${detail.data.seller.restriction_reason ?? ''}` : 'Naye orders aa sakte hain.'}</span>
+            <button className="btn ghost sm" onClick={() => { const r = detail.data!.seller.new_orders_restricted; const reason = askReason(r ? 'naye orders kholna' : 'naye orders band karna'); if (reason) act.run(() => api(`/admin/sellers/${open}/restriction`, { method: 'POST', body: { restricted: !r, reason } }), r ? 'Orders khul gaye' : 'Naye orders band').then(detail.reload); }}>{detail.data.seller.new_orders_restricted ? 'Orders kholein' : 'Naye orders band karein'}</button></div>}
           <div className="row">{['approve', 'reject', 'suspend', 'reinstate', 'close_temporarily'].map((a) => <button key={a} className={a === 'approve' ? 'btn' : 'btn ghost'} onClick={() => decide(open, a)}>{a.replace('_', ' ')}</button>)}</div>
         </div>
       )}

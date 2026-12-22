@@ -9,7 +9,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { LocaleProvider, useI18n } from '@/lib/i18n';
 import { api, getCity, isLoggedIn, setCity } from '@/lib/api';
 import { DEMO_PASSWORD, useLocalMode } from '@/lib/demo';
-import { FlagsProvider, useFlags } from '@/lib/flags';
+import { FlagsProvider, useConfig, useFlags, useSetting } from '@/lib/flags';
 
 type City = { id: string; slug: string; name_en: string; name_ur: string; launch_state: string };
 
@@ -41,6 +41,7 @@ function Header() {
   const { area, areas, choose } = useArea();
   const ur = locale === 'ur';
   const work = isWork(path);
+  const cfg = useConfig(), menu = cfg?.edited.includes('website.menus') ? ((cfg.docs['website.menus']?.main ?? []) as DocLink[]).filter((l) => l.visible !== false).slice(0, 6) : [];
   const cityNow = cities.find((c) => c.slug === city);
   return (
     <header className={`zh${work ? ' zh-work' : ''}`}>
@@ -63,6 +64,7 @@ function Header() {
             </span>
           )}
           {authed && <NotificationBell />}
+          {!work && menu.map((l) => <Link key={l.href} href={l.href} className="zh-link wide">{ur ? l.labelUr ?? l.labelEn : l.labelEn}</Link>)}
           <Link href="/orders" className="zh-link wide">{ur ? 'آرڈر' : 'Orders'}</Link>
           {(authed || on('show_login_button')) && <Link href={authed ? '/account' : '/login'} className="zh-link wide">{authed ? (ur ? 'اکاؤنٹ' : 'Account') : t('login')}</Link>}
           {!work && on('show_cart_button') && <Link href="/cart" className="zh-cart wide"><Icon name="cart" /> {t('cart')}{cartCount > 0 && <b>{cartCount}</b>}</Link>}
@@ -121,6 +123,9 @@ function Footer() {
   const on = useFlags();
   const path = usePathname();
   const ur = locale === 'ur';
+  const cfg = useConfig(), phone = useSetting<string>('general.support_phone'), email = useSetting<string>('general.support_email');
+  const own = cfg?.edited.includes('website.footer') ? cfg.docs['website.footer'] as { columns: { titleEn: string; titleUr?: string; links: DocLink[] }[]; showSocial: boolean; copyrightEn: string } : null;
+  const social = cfg?.edited.includes('branding') && own?.showSocial !== false ? Object.entries((cfg.docs.branding?.social ?? {}) as Record<string, string | null>).filter(([, v]) => v && v.startsWith('https://')) : [];
   if (!on('show_footer') || isWork(path) || path === '/cart') return null;
   return (
     <footer className="footer">
@@ -133,8 +138,10 @@ function Footer() {
           </div>
           <p>{ur ? 'اپنے شہر کی دکانوں سے خریدیں، کیش آن ڈیلیوری کے ساتھ۔' : 'Shop from the shops of your own city, with cash on delivery.'}</p>
           <p><b>Shop Local. Shop Pakistan.</b></p>
+          {(phone || email) && <p>{phone && <a href={`tel:${phone.replace(/\s/g, '')}`} dir="ltr">{phone}</a>}{phone && email && ' · '}{email && <a href={`mailto:${email}`}>{email}</a>}</p>}
+          {social.length > 0 && <p>{social.map(([k, v]) => <a key={k} href={v!} target="_blank" rel="noopener noreferrer" style={{ marginInlineEnd: 12, textTransform: 'capitalize' }}>{k}</a>)}</p>}
         </div>
-        <div>
+        {own ? own.columns.map((c) => <div key={c.titleEn}><h4>{ur ? c.titleUr ?? c.titleEn : c.titleEn}</h4>{c.links.filter((l) => l.visible !== false).map((l) => <Link key={l.href + l.labelEn} href={l.href}>{ur ? l.labelUr ?? l.labelEn : l.labelEn}</Link>)}</div>) : <><div>
           <h4>{ur ? 'خریدار' : 'Shopping'}</h4>
           <Link href="/search">{ur ? 'تمام مصنوعات' : 'All products'}</Link>
           {on('official_store') && <Link href="/store/official">{t('officialStore')}</Link>}
@@ -154,11 +161,34 @@ function Footer() {
           <Link href="/legal/privacy">{ur ? 'رازداری' : 'Privacy'}</Link>
           <Link href="/legal/returns">{ur ? 'واپسی کی پالیسی' : 'Returns'}</Link>
           <Link href="/delete-account">{ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account'}</Link>
-        </div>}
+        </div>}</>}
       </div>
-      <div className="container fbottom">© {new Date().getFullYear()} Zahi Bazaar · {t('product')}</div>
+      <div className="container fbottom">{own?.copyrightEn || `© ${new Date().getFullYear()} Zahi Bazaar`} · {t('product')}</div>
     </footer>
   );
+}
+
+type DocLink = { labelEn: string; labelUr?: string; href: string; visible?: boolean };
+/** Colours published in Admin → Website & branding. The site's own colours stay until the owner publishes others. */
+function BrandColors() {
+  const cfg = useConfig(), c = cfg?.edited.includes('branding') ? cfg.docs.branding?.colors as Record<string, string> | undefined : undefined;
+  useEffect(() => {
+    if (!c) return;
+    const set: Record<string, string> = { '--blue': c.primary, '--zb-blue': c.primary, '--ink': c.navy, '--zb-navy': c.navy, '--orange': c.promo, '--zb-orange': c.promo, '--a1': c.promo };
+    for (const [k, v] of Object.entries(set)) if (/^#[0-9a-f]{6}$/i.test(v ?? '')) document.documentElement.style.setProperty(k, v);
+    return () => { for (const k of Object.keys(set)) document.documentElement.style.removeProperty(k); };
+  }, [c]);
+  return null;
+}
+/** The one-line message the owner can put above the whole site (Admin → Website → Announcement). */
+function Announcement() {
+  const a = useConfig()?.docs['website.announcement'] as { visible: boolean; textEn: string; textUr: string; href: string | null; background: string; textColor: string; startsAt?: string; endsAt?: string } | undefined;
+  const { locale } = useI18n(), path = usePathname(), now = Date.now();
+  if (!a?.visible || isWork(path) || (a.startsAt && Date.parse(a.startsAt) > now) || (a.endsAt && Date.parse(a.endsAt) < now)) return null;
+  const text = locale === 'ur' ? a.textUr || a.textEn : a.textEn || a.textUr;
+  if (!text) return null;
+  const st = { background: a.background, color: a.textColor, textAlign: 'center' as const, padding: '8px 14px', display: 'block', fontWeight: 600, fontSize: 14 };
+  return a.href ? <Link href={a.href} style={st}>{text}</Link> : <div style={st} role="status">{text}</div>;
 }
 
 function DemoBar() {
@@ -182,7 +212,8 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <LocaleProvider>
       <FlagsProvider>
-        <BusyBar />
+        <BusyBar /><BrandColors />
+        <Announcement />
         <DemoBar />
         <Header />
         <main><div className="container">{children}</div></main>

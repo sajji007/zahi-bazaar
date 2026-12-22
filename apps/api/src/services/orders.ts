@@ -150,6 +150,11 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
     throw new AppError('invalid_transition', `Cannot move order from ${from} to ${inp.to}`);
   const [shipment] = await db`SELECT * FROM shipments WHERE seller_order_id = ${soId} ORDER BY created_at LIMIT 1 FOR UPDATE`;
 
+  if (inp.to === 'confirmed') {
+    const [w] = await db`SELECT 1 FROM payments WHERE seller_order_id = ${soId} AND method = 'bank_transfer' AND status = 'awaiting_verification'`;
+    if (w) fail('conflict', 'Wait until Zahi Bazaar has checked the bank payment of this order');
+  }
+
   if (inp.to === 'delivered') {
     // proof of delivery
     const purpose = so.delivery_method === 'pickup' ? 'pickup' : 'delivery';

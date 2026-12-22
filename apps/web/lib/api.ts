@@ -99,6 +99,7 @@ async function apiInner<T>(path: string, opts: ApiOpts): Promise<T> {
   if (r.status === 401 && json?.error?.code === 'unauthenticated' && !path.startsWith('/auth/') && opts.retry !== false && (await tryRefresh())) {
     return apiInner<T>(path, { ...opts, retry: false });
   }
+  if (!r.ok && Array.isArray(json?.errors)) throw Object.assign(new ApiError(r.status, 'rows', 'The file has mistakes. Nothing was added.'), { errors: json.errors });
   if (!r.ok) throw new ApiError(r.status, json?.error?.code ?? 'error', json?.error?.message ?? `Request failed (${r.status})`, json?.error?.details);
   return json as T;
 }

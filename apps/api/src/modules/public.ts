@@ -56,13 +56,15 @@ const PUBLIC_DOCS = ['branding', 'website.header', 'website.footer', 'website.me
 publicRoutes.get('/config', async (c) => {
   const db = c.get('db');
   const city = await cityFrom(c);
-  const rows = await db`SELECT doc_key, data FROM config_versions WHERE status = 'published' AND doc_key = ANY(${PUBLIC_DOCS}::text[])`;
+  const rows = await db`SELECT doc_key, data, version_no FROM config_versions WHERE status = 'published' AND doc_key = ANY(${PUBLIC_DOCS}::text[])`;
   const [rev] = await db`SELECT value FROM platform_settings WHERE key = 'config_revision'`;
   const officialStore = await getPublished(db, storeDocKey(OFFICIAL_STORE_ID));
   c.header('Cache-Control', 'public, max-age=30');
   return c.json({
     revision: Number(rev?.value ?? 0),
     docs: Object.fromEntries(rows.map((r) => [r.doc_key as string, r.data])),
+    // documents the owner has published himself (versions 1 and 2 are the factory text); the website keeps its own design for the others
+    edited: rows.filter((r) => (r.version_no as number) > 2).map((r) => r.doc_key as string),
     officialStore: officialStore && (officialStore as { isActive: boolean }).isActive ? { id: OFFICIAL_STORE_ID, slug: 'official', ...officialStore } : null,
     settings: await publicSettings(db, (city?.id as string) ?? null),
     flags: await allFlags(db, (city?.id as string) ?? null, { platform: platformOf(c) }),
@@ -80,6 +82,20 @@ publicRoutes.get('/pages/:slug', async (c) => {
                                   WHERE slug = ${c.req.param('slug')} AND status = 'published' AND deleted_at IS NULL`;
   if (!pg) fail('not_found', 'Page not found');
   return c.json(pg);
+});
+
+/** Addresses for search engines (the website turns them into /sitemap.xml). Only what every visitor can already see. */
+publicRoutes.get('/sitemap', async (c) => {
+  const db = c.get('db');
+  const [products, stores, categories, cities, pages] = await Promise.all([
+    db`SELECT p.slug, p.updated_at AS at FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
+        WHERE p.status = 'published' AND p.deleted_at IS NULL AND s.status = 'approved' AND st.is_active ORDER BY p.updated_at DESC LIMIT 5000`,
+    db`SELECT st.slug FROM stores st JOIN sellers s ON s.id = st.seller_id WHERE s.status = 'approved' AND st.is_active LIMIT 5000`,
+    db`SELECT slug FROM categories WHERE is_active AND NOT is_prohibited AND deleted_at IS NULL LIMIT 500`,
+    db`SELECT slug FROM cities WHERE is_visible LIMIT 500`,
+    db`SELECT slug, updated_at AS at FROM cms_pages WHERE status = 'published' AND deleted_at IS NULL LIMIT 500`]);
+  c.header('Cache-Control', 'public, max-age=3600');
+  return c.json({ products, stores, categories, cities, pages });
 });
 
 publicRoutes.get('/flags', async (c) => {

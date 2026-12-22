@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, isLoggedIn, setSession } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { useFlag } from '@/lib/flags';
+import { useFlag, useFlagOn } from '@/lib/flags';
 import { useSupport } from '@/lib/place';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -21,7 +21,7 @@ export default function Account() {
   const ad = useApi<{ addresses: Address[] }>(authed ? '/me/addresses' : null, [authed]);
   const act = useAction();
   const support = useSupport();
-  const sell = useFlag('show_sell_link'), policy = useFlag('show_policy_links');
+  const sell = useFlag('show_sell_link'), policy = useFlag('show_policy_links'), wish = useFlagOn('wishlist'), help = useFlag('customer_support');
   if (authed === null) return null;
   const roles = me.data?.roles.map((r) => r.role) ?? [];
   const Row = ({ href, icon, text, out }: { href: string; icon: string; text: string; out?: boolean }) => out
@@ -34,6 +34,8 @@ export default function Account() {
           <Link className="btn big" href="/register?next=/account">{t('register')}</Link><Link className="btn big ghost" href="/login?next=/account">{t('login')}</Link></div>}
       <div className="card menu">
         <Row href="/orders" icon="box" text={t('orders')} />
+        {authed && wish && <Row href="/wishlist" icon="heart" text={ur ? 'محفوظ چیزیں' : 'Saved items'} />}
+        {help && <Row href="/support" icon="help" text={ur ? 'مدد اور شکایت' : 'Help and complaints'} />}
         {!authed && <Row href="/track" icon="search" text={ur ? 'آرڈر ٹریک کریں' : 'Track an order'} />}
         {roles.includes('rider') && <Row href="/rider" icon="truck" text={ur ? 'میری ڈیلیوریاں' : 'My deliveries'} />}
         {sell && <Row href="/seller" icon="shop" text={roles.some((r) => r.startsWith('seller_')) ? (ur ? 'میری دکان' : 'My shop') : (ur ? 'اپنی دکان کھولیں' : 'Open your shop')} />}
