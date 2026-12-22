@@ -4,6 +4,15 @@ Zahi Bazaar (زاہی بازار) · A Product of Zahi Tech · bazaar.zahi.pk ·
 Last updated: 2026-12-22, after the full audit. All new work is on branch `pilot-v1`; **the live site bazaar.zahi.pk still runs the older `main`** and waits for
 the owner's approval. No paid service was activated.
 
+## Update, evening of 2026-12-22 (on `pilot-v1`, not live)
+
+- **Login by email.** New accounts need an email and a mobile number; older mobile-number accounts still work and can add an email. A 6-digit code by email
+  confirms the address and sets a new password. Sending needs the owner's free email account (PENDING_OWNER_DECISIONS 5b); without it the site offers WhatsApp.
+- **Separate staff door** at `/admin/login`: the server refuses customers there, and refuses staff on the shop's login page.
+- **Admin has three rooms:** Settings (opens first), Mera Official Store, Bazaar ka kaam (other shops' approval, orders, returns, money). Nothing was removed.
+- **Marketplace look** for website and app 1.2.0: sliding banners, shortcuts, countdown, endless product list, search help, "Buy now", similar items, order groups.
+- Checked: 149 server tests, 21 app tests, 11 pages in 8 screen sizes and 2 languages without sideways scroll, browser walks for every login path.
+
 ## Now
 
 | | |

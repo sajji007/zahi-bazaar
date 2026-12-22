@@ -20,6 +20,11 @@ penetration test, and the live site was not attacked or changed. No secrets or c
 | S11 | Staff cannot be alerted outside the app when something is attacked; events are only recorded | Low | **Open** | KNOWN_LIMITATIONS |
 | S12 | The GitHub repository is readable by anyone if it is public | Medium | **Owner**: make it private | PENDING_OWNER_DECISIONS |
 
+## Added later the same day
+
+Login by email: codes are stored as hashes, work 10 minutes and 5 tries, at most 3 in 15 minutes; the answer never tells whether an account exists; changing the
+email needs the password; a new password ends all sessions. The staff page answers a customer exactly like an unknown person. The email key is a server secret.
+
 ## Checked areas
 
 | Area | Result |

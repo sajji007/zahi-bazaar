@@ -199,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _cats() {
-    final cell = 60 + MediaQuery.textScalerOf(context).scale(ur ? 38 : 31), rows = cats.length > 5 ? 2 : 1;
+    final cell = 60 + MediaQuery.textScalerOf(context).scale(ur ? 50 : 32), rows = cats.length > 5 ? 2 : 1;
     return SizedBox(
       height: rows * cell + (rows - 1) * 10,
       child: GridView.builder(

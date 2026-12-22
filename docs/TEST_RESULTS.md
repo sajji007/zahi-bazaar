@@ -2,6 +2,8 @@
 
 Date: 2026-12-22, branch `pilot-v1`. Only checks that really ran are listed.
 
+> Evening update: 149 server tests (new: email-login.test.ts, 6) and 21 app tests pass. The table below is from midday.
+
 ## Automatic tests of the server (Postgres 16, each file with its own new database)
 
 | File | Passed | Failed | Skipped |
