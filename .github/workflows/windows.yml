@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       server_url: { description: 'Website address the app opens (empty = ask on first start)', required: false, default: '' }
+      release_tag: { description: 'Also put the .exe files on this release page (empty = no)', required: false, default: '' }
   workflow_call:
     inputs:
       server_url: { type: string, required: false, default: '' }
