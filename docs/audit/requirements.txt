@@ -1,0 +1,374 @@
+# phase|module            then:  requirement|status|evidence or what is missing
+# C complete, P partial, U UI only, N not implemented, R broken, B blocked, A not applicable
+@3|Customer platform
+Customer registration and login|C|access.test, hardening.test (refresh, wrong codes); pilot-flow.py; password only, phone code by SMS is a separate blocked item
+Customer profiles|C|/account name change and address book; PATCH in customer.ts; pilot.test (account deletion)
+Multiple delivery addresses|C|seller-manage.test 'a signed-in customer can type a new address'; /account
+City and area selection|C|cities.test; pilot.test 'home delivery to a covered area'
+Product browsing|C|pilot-flow.py; desk-flow.py
+Product search|C|pilot.test 'finds items despite small mistakes and Roman Urdu words'
+Product categories|C|cities.test 'a category switched off in a city'; desk-flow.py
+Filters and sorting|C|promotions.test 'list, product page and checkout'; price, category, sale and delivery filters on /search
+Product variants|C|orders.test; ProductOptions screen (SellerMore.tsx)
+Product stock availability|C|orders.test 'refuses to sell more than the available stock'
+Wishlist|C|control.test 'wishlist off → 403'; /wishlist walked by desk-flow.py
+Shopping cart|C|pilot-flow.py (cart to order)
+Checkout|C|orders.test; pilot-flow.py
+Order history|C|/orders; orders.test
+Order tracking|C|pilot.test 'needs the right order number and the right mobile number together'
+Customer notifications|P|In-app list and unread count work (seller-manage.test); push to a closed phone needs Firebase
+Reviews and ratings|C|seller-manage.test 'a customer uploads a review photo'; seller answers and staff hiding in the screens
+Customer support|C|desk-flow.py (question sent, staff answer read by the customer)
+Returns and refunds|P|Return with photos, answer, refund and stock work (orders.test, official.test, desk-flow.py); replacement instead of money is not built; the app cannot attach photos
+Responsive mobile and desktop interfaces|C|desk-flow.py opens 28 admin pages at 390 px and 1366 px and fails on sideways scroll; pilot-flow.py at phone size
+@3|Product management
+Product creation and editing|C|seller-manage.test; orders.test 'a product is only public after…'
+Product images|C|media.test; seller-manage.test 'removes a photo'
+Product variants|C|orders.test; 'Size aur rang' in the seller screen
+SKU and barcode|C|seller-manage.test 'SKU and barcode are kept, and another shop cannot change them'; seller screen 'SKU aur barcode'
+Product pricing|C|seller-manage.test; promotions.test
+Discount management|C|sale price, coupons (seller-manage.test) and flash sale (promotions.test)
+Inventory tracking|C|orders.test (reservations, race); official.test (warehouses)
+Product approval|C|orders.test 'a product is only public after store approval and product moderation'
+Product visibility|C|seller-manage.test 'hides and shows it again'
+Product scheduling|C|hardening.test '…goes live at once, and on its chosen day'
+Product bulk import/export|C|CSV in and out: seller.ts import/products-export; unit.test (formula neutralising). XLSX files are not read, only CSV
+Low-stock notifications|C|hardening.test 'a low-stock message goes out once'
+Product deletion and archival|C|seller-manage.test 'a product in an open order cannot be deleted'
+@3|Seller management
+Seller registration|C|orders.test helpers (every shop is registered through the API); shop-server.test
+Seller verification|C|cities.test 'approval names the documents still to accept'
+Seller approval and rejection|C|cities.test; access.test
+Seller profiles|C|seller-manage.test 'the owner changes mobile and address'
+Seller storefront|C|/store/[slug]; seller-manage.test 'the shop page shows the details'
+Seller product management|C|seller-manage.test
+Seller inventory|C|seller-manage.test 'changes stock both ways'
+Seller order management|C|orders.test 'moves through the state machine'
+Seller sales reports|C|seller-manage.test 'weekly reports for a shop and for the owner'
+Seller commission reports|C|SellerMoney statement; orders.test 'commission payment…'
+Seller settlements|C|hardening.test 'prepares a weekly payout by itself'; orders.test
+Seller account status|C|orders.test 'restricting a seller…'; hardening.test commission limit
+Seller permissions|C|access.test 'every shop address refuses…'; four shop roles
+Seller suspension and restoration|C|orders.test 'restricting a seller blocks new orders but keeps existing ones'; appeals
+@3|Order management
+Order creation|C|orders.test 'places an order once'
+Stock reservation|C|orders.test; hardening.test (expiry)
+Order confirmation|C|orders.test; pilot-flow.py
+Seller-specific order splitting|C|seed-demo places orders over several shops; official.test
+Multiple seller shipments|C|one shipment per shop, unit.test 'allows only valid transitions per delivery method'
+Order status management|C|orders.test 'refuses an invalid jump'
+Cancellation|C|orders.test 'customer cancellation…'; hardening.test part-cancel
+Returns|C|orders.test 'return and refund'; desk-flow.py
+Refunds|C|orders.test; official.test; promotions.test (cancelled paid order goes to the give-back list)
+Delivery confirmation|C|orders.test 'needs the customer confirmation code'
+COD management|C|orders.test 'rider delivers with the code, cash is tracked and handed over'
+Order history|C|order_events shown to customer, shop and staff
+Order audit trail|C|orders.test 'a staff status override needs a reason and is audited'
+@4|Official Store
+Default name: Zahi Bazaar Official|C|control.test 'keeps the default name'
+Official verification badge|C|store page and product cards; official_store document
+Dedicated storefront|C|/store/zahi-bazaar-official; desk-flow.py
+Separate product catalog|C|promotions.test 'the owner runs the Official Store from the seller screens'
+Dedicated banners|C|control.test (draft, preview, publish of the store document)
+Own inventory|C|official.test
+Own suppliers|C|official.test 'pays the supplier'
+Purchase orders|C|official.test 'receives in parts, never more than ordered'
+Purchase costs|C|official.test 'uses the average cost after a dearer purchase'
+Selling prices|C|promotions.test; seller screens
+Product profit calculations|C|official.test 'a sale brings income and its cost'
+Stock transfers|C|official.test 'moves between warehouses'
+Warehouse management|C|official.test 'a warehouse with stock, and the main one, cannot be closed'
+Stock adjustments|C|official.test 'follows counted corrections'
+Damaged stock|C|official.test 'writes off damage at cost'
+Purchase returns|C|official.test 'a purchase return lowers the bill'
+Customer returns|C|official.test 'a returned item goes back to stock at its cost'
+Refund management|C|official.test; desk-flow.py
+Own-store promotions|C|flash sale, coupons and sale price through the seller screens (promotions.test)
+Official Store sales reports|C|/admin/official-store/business and the shop report
+@4|Financial separation
+Marketplace commission revenue|C|orders.test (ledger); platform account of its own
+Official Store sales|C|official.test, official:sales account
+Official Store cost of goods sold|C|official.test
+Official Store gross profit|C|official.test (officialProfit)
+Official Store operating expenses|C|official.test 'expenses lower the profit and can be taken back, never deleted'
+Official Store net profit|C|official.test
+Supplier payments|C|official.test 'not more than is owed and not twice'
+Delivery expenses|C|expense kind in the Official Store screen; courier cost on shipments
+Refunds|C|official.test 'the refund is an expense'
+@5|Universal record controls
+Add|C|desk-flow.py; control.test
+View|C|desk-flow.py (28 pages)
+Edit|C|control.test; desk-flow.py
+Update|C|unit.test 'a field that was not sent stays untouched'
+Duplicate|P|products only (promotions.test 'a copied product is a draft without stock')
+Delete|C|control.test 'soft-deletes a category'
+Archive|C|products (seller-manage.test); couriers and fees are ended, not deleted
+Restore|C|control.test '…and restores it'
+Enable|C|features, cities, banners, coupons, categories
+Disable|C|control.test 'warns before disabling a feature others depend on'
+Show|C|banners, homepage parts, products
+Hide|C|seller-manage.test 'hides and shows it again'
+Publish|C|control.test 'saves a draft without changing the live store…'
+Unpublish|C|config restore-default, pages and products can be hidden again
+Reorder|P|homepage parts, menus, categories, banners; not cities or custom pages
+Search|C|orders, sellers, catalogue, people, settings
+Filter|C|orders by status and city, products by state, audit log
+Bulk Actions|P|banners and the product file only; no tick-many on orders, sellers or products
+Import|P|products (CSV) only
+Export|C|orders, products, sellers, ledger and report as CSV
+Reset to Default|C|control.test 'restores the default branding'; settings
+@5|Settings Center
+General settings|C|control.test 'lists settings with explanations and sections'
+Branding|C|config document, colours used by the website Shell
+Website|C|desk-flow.py publishes an announcement and a new visitor sees it
+Android app settings|P|smallest allowed version and app switches work; name and icon need a new build
+Marketplace|C|hardening.test (minimum order, COD limit)
+Official Store|C|control.test
+Sellers|C|hardening.test (document and commission limit)
+Products|C|hardening.test 'without product review a listing… goes live'
+Categories|C|/admin/categories; control.test
+Cities|C|cities.test
+Areas|C|cities.test 'adds an area and switches it off'
+Delivery|C|hardening.test; seller-manage.test
+Couriers|C|/admin/couriers with rates; API validation; walked by desk-flow.py
+Payments|P|cash and checked bank transfer; online payment blocked
+Commissions|C|seller-manage.test commission rules
+Taxes|C|hardening.test 'tax is added only when prices do not already include it'
+Financial rules|C|settlement day, limits (hardening.test)
+Marketing|P|coupons, flash sale, featured shops; referral, loyalty and sponsored products not built
+Notifications|P|in-app only; SMS, e-mail and push not connected
+Customers|C|guest checkout and limits (seller-manage.test, hardening.test)
+Security|C|hardening.test; lockout and session settings
+Backup|C|scripts/backup.sh reads the retention setting
+Integrations|B|every outside service needs an account; switches refuse to turn on (hardening.test SMS)
+Feature management|C|control.test; promotions.test
+@5|Homepage and website content
+Header|C|menu and logo text from the website document (Shell.tsx)
+Footer|C|footer document, plain form
+Navigation|C|menu document, plain form
+Homepage banners|C|/admin/banners with order and dates
+Product sections|C|homepage document
+Category sections|C|homepage document
+Featured sellers|C|promotions.test 'a featured shop shows on the homepage until it is taken off'
+Official Store sections|C|homepage document
+Flash sales|C|promotions.test
+Promotional sections|P|banners and text blocks on own pages; no free promotional block type on the homepage
+Announcement bars|C|desk-flow.py: written, published, seen by a new visitor
+Homepage content|C|headings in both languages per part
+Section visibility|C|homepage form 'Dikhe'
+Section order|C|homepage form arrows
+Supported layouts|P|the 'layout' value can be saved but the website shows one layout per part
+Mobile and desktop presentation|C|'Kahan dikhe' per part; control.test display switches
+Draft, Preview, Publish and Restore|C|control.test; desk-flow.py
+@5|Feature switches enforced by the server
+Local Shopping|C|shipping.ts gate; control.test city override
+Nationwide Shopping|C|shipping.ts gate
+Seller Self Delivery|C|shipping.ts gate; pilot.test
+Platform Rider Delivery|C|shipping.ts gate; orders.test
+Courier Delivery|C|shipping.ts gate; promotions.test local-only
+Store Pickup|C|pilot.test 'starts off, hides pickup everywhere, and the owner can turn it on and off again'
+COD|C|hardening.test COD limit; shipping.ts
+Online Payments|B|needs a payment company account; switch refuses to turn on
+Coupons|C|seller-manage.test
+Flash Sales|C|promotions.test
+Referral Program|N|switch refuses to turn on (promotions.test); rewards need the owner's rules
+Loyalty Program|N|switch refuses to turn on; point values need the owner's rules
+Wishlist|C|control.test 'wishlist off → 403'
+Product Reviews|C|customer.ts gate
+Featured Stores|C|promotions.test
+Sponsored Products|N|switch refuses to turn on; prices need the owner's decision
+Customer Support|C|customer.ts gate; desk-flow.py
+Seller Registration|C|control.test maintenance and per city switch
+Maintenance Mode|C|control.test 'maintenance mode stops new orders and sign-ups but not reading'
+Global, city and seller-level configuration|P|global and city in every place; shop- and category-level at checkout and in admin, not in every list
+Switching off never harms existing orders or money|C|orders.test 'keeps existing ones'; switches only gate new actions
+@6|Deletion system
+Soft Delete|C|control.test
+Archive|C|seller-manage.test
+Trash Bin|C|/admin/trash; control.test
+Restore|C|control.test
+Dependency Checking|C|control.test; services/trash.ts
+Deletion Confirmation|C|typed confirmation and password
+Retention Period|C|control.test 'refuses permanent deletion before the retention period'
+Restricted Permanent Delete|C|trash.purge permission plus password
+Shows affected records before deletion|C|trash check endpoint, shown in the screen
+Protects finance, settlements, audit logs|C|control.test 'never deletes protected records'; append-only triggers
+Rollback, correction entries, archival|C|config rollback, ledger reversals (orders.test, official.test)
+@6|Permissions
+Custom roles|C|control.test 'a custom role only gets the permissions it was given'
+View|C|separate *.view permissions
+Create|P|create and edit share one 'manage' permission in most areas
+Edit|C|*.manage permissions
+Delete|C|trash permissions
+Restore|C|trash.restore
+Approve|C|sellers.verify, products.moderate, finance approvals
+Publish|C|website.manage with recent password
+Export|C|separate export permission checked by the server
+Financial Access|C|finance.*; access.test
+Settings Management|C|settings.manage
+Security Management|C|roles.manage, security settings with password
+Enforced on the backend|C|access.test tries every admin and shop address
+MFA or re-authentication for sensitive operations|C|control.test 'sensitive actions need a recent password confirmation'
+@7|Cities
+Khairpur Tamewali: first launch city|C|seed; cities.test
+Bahawalpur: coming soon|C|seed; control.test
+Hasilpur: coming soon|C|seed; control.test
+Add, edit, activate, pause and deactivate cities|C|cities.test; shop-server.test
+District|C|districts linked to every city
+Province|C|cities.test 'lists cities of every province'
+Areas|C|cities.test
+Neighborhoods|C|area kind 'mohalla'
+Villages|C|area kind 'village'
+Delivery zones|C|/admin/couriers zones; pilot.test coverage
+Sellers|C|sellers.city_id; orders.test
+Products|C|cities.test city category switch
+City managers|C|control.test; orders.test
+Delivery settings|C|city overrides in the Settings Center (control.test)
+Promotions|C|city coupons and banners
+Reports|C|/admin/reports by city; seller-manage.test (a city manager gets the own city only)
+Support contacts|C|general.support_phone and support_whatsapp can differ per city
+Manual city selection|C|pilot-flow.py
+Optional GPS-assisted detection|P|'nearest town' button uses the browser location; built, not tried with a real phone's GPS; not in the app
+Number of cities not hardcoded|C|cities.test
+New cities without a new release|C|cities.test 'new ones hidden from customers until switched on'
+City data and permissions isolated|C|orders.test; control.test; access.test
+@8|Delivery models
+1. Seller Self Delivery|C|orders.test; pilot.test
+2. Optional Zahi Rider Delivery|C|orders.test 'rider delivers with the code'
+3. Third-party Courier Delivery|P|booking by hand works; no courier company is connected
+4. Store Pickup|C|pilot.test; off by default as the owner asked
+@8|Seller self delivery
+Seller delivery zones|C|seller-manage.test 'shows delivery settings and areas'
+Delivery fees|C|pilot.test; seller-manage.test
+Free delivery thresholds|C|seller-manage.test; hardening.test
+Minimum order values|C|hardening.test 'smallest order'
+Delivery time estimates|C|estimated minutes shown on the product page and cart
+Seller delivery staff|C|seller-manage.test 'the shop names who delivers'; Team screen and order list
+Delivery status updates|C|orders.test
+Delivery confirmation|C|orders.test
+OTP verification where applicable|C|each order's own code, no SMS needed (orders.test)
+COD collection records|C|orders.test 'seller collected COD and owes commission'
+@8|Courier management
+Manual courier booking|C|orders screen; admin-ops courier-booking
+Courier tracking number|C|shown to customer on the order
+Courier status|P|staff move the order's status by hand; no separate list of courier steps
+Shipping charges|C|courier rates by weight; promotions.test
+COD amount|C|hardening.test part-cancel lowers it
+Delivery confirmation|C|staff confirm from tracking (orders.test forbids the shop)
+Return shipment|P|the order can be marked returned; no tracking number for the way back
+Courier reconciliation|P|amount per courier company, not parcel by parcel
+Interface for a later courier API|P|provider table and switch exist; no adapter written because no company is chosen
+Food and 19-litre water stay local|C|promotions.test 'a local-only category is never offered by courier'
+@9|Commission and finance
+Percentage commission|C|unit.test; seller-manage.test
+Fixed commission|C|unit.test 'never exceeds the value it is charged on'
+Category-specific commission|C|seller-manage.test 'own category beats its parent'
+Seller-specific commission|C|seller-manage.test
+City-specific commission|C|commission.ts order of rules; seller-manage.test one rule per target
+Subscription fees|C|/admin/fees: written and charged to a shop by the owner; amounts are the owner's
+Featured product charges|P|can be charged by hand as a fee; not tied to a sponsored product
+Advertising revenue|P|can be charged by hand as a fee; there is no advertising product
+Delivery revenue|C|orders.test; ledger account
+Seller settlement|C|orders.test; hardening.test
+COD reconciliation|P|riders exact (orders.test); couriers by amount only
+Refund adjustments|C|orders.test 'commission is reversed'
+Seller payable balance|C|orders.test 'seller payable is settled'
+Seller receivable balance|C|orders.test; hardening.test limit
+One ledger, history cannot be changed|C|orders.test 'balanced ledger'; database triggers
+Totals reconcile|C|orders.test; restore test checks the balance
+Test cases for calculations|C|unit.test, orders.test, official.test
+No invented rates|C|rates start at zero or empty; listed in PENDING_OWNER_DECISIONS
+@10|Branding
+Original ZB design kept|C|brand/generated made from the owner's logo
+Blue and orange|C|website and app theme
+White ZB lettering|C|logo file unchanged
+Zahi Bazaar name|C|header, app label
+Shop Local. Shop Pakistan.|C|header, footer, listing
+@10|Android
+Application icon|C|APK inspected on CI
+Adaptive icons|C|APK inspected on CI
+Splash screen|C|in the APK; seen on the CI emulator
+Navigation|C|emulator test on CI 'All tests passed'
+Notifications|P|in-app messages; push needs Firebase
+Responsive layouts|C|Flutter tests and emulator; not tried on a real phone
+App permissions|C|only INTERNET
+Deep links where implemented|A|none promised; links open the website
+Build configuration|P|APK and AAB build on CI; the owner's upload key is missing, so the AAB is not for Play
+@10|Website
+Responsive layout|C|desk-flow.py; pilot-flow.py
+SEO|C|JSON-LD, sitemap, titles
+Page metadata|C|product, shop, city pages
+Product URLs|C|/p/[slug]
+City landing pages|C|/city/[slug]
+Search engine indexing controls|C|robots.ts; private pages left out
+Social sharing previews|C|Open Graph tags with the product picture
+Performance|P|server answers measured; no Lighthouse or live-site measurement
+Accessibility|P|labels, focus rings, reduced motion; no formal check with a screen reader
+English and Urdu|P|customer pages and app in both; shop and admin screens are Roman Urdu and English
+@11|Database
+Database schema|C|109 tables; DATABASE_SCHEMA.md
+Relationships|C|201 foreign keys
+Foreign keys|C|counted from the live schema
+Indexes|C|238, 25 added in 0016 for busy links
+Constraints|C|189 checks, 44 unique constraints
+Transactions|C|orders.test concurrency
+Migration safety|C|checksums, each file once; upgrade of main's data checked
+Data isolation|C|row security on all 109 tables; access.test
+Duplicate prevention|C|orders.test idempotency; official.test 'the same press twice counts once'
+Data integrity|C|append-only triggers; balance check
+Query performance|C|PERFORMANCE_AUDIT_REPORT.md
+@11|Backup
+Automated database backups|P|daily through the Windows app, only while it is open; script needs a computer to run on
+Encrypted backups|C|backup.sh AES-256; wrong key refused
+Separate backup storage|P|second copy tested on one machine; a real second place needs the owner
+Configurable retention|C|read from the Settings Center
+Media backup strategy|C|backup.test 'copies every table and every picture'
+Backup status dashboard|C|/admin/backups
+Manual backup|C|script and Windows app
+Restore functionality|C|restore test passed 2026-12-22
+Backup verification|C|damaged copy and wrong key refused
+Recovery documentation|C|BACKUP_RECOVERY.md
+Practical 3-2-1 strategy|P|written and scripted; third copy needs a place chosen by the owner
+Restoration tested in a safe environment|C|BACKUP_AND_RECOVERY_REPORT.md
+@12|Security
+Authentication|C|hardening.test; access.test
+Password hashing|C|unit.test
+MFA|C|hardening.test 'an authenticator code works only once'
+Session handling|C|hardening.test 'an old refresh token ends the session for good'
+Role-based access|C|control.test; access.test
+API authorization|C|access.test over every address
+Tenant and city isolation|C|access.test; orders.test
+SQL injection|C|every query uses parameters (postgres.js); reviewed
+XSS|C|React escaping, JSON-LD escaped, security headers; reviewed
+CSRF|C|no login cookies: a token is sent in a header
+Rate limiting|C|hardening.test 'counted in the database'
+Brute-force protection|C|hardening.test 'counts wrong password-reset codes'
+File upload security|C|media.test 'detects file type from content'
+Secure media access|C|media.test 'seller documents stay private'
+Secret management|C|control.test 'never stores secrets'
+HTTPS|C|HSTS; release app refuses plain http
+CORS|C|allow-list
+Audit logging|C|control.test
+Financial access|C|control.test; official.test; access.test
+Backup encryption|C|restore test with the wrong key
+Dependency vulnerabilities|C|pnpm audit 2026-12-22: none known
+Sellers cannot see other sellers' data|C|access.test 'the owner of another shop'
+City managers cannot reach other cities|C|orders.test; seller-manage.test report
+Ordinary staff cannot use Super Admin operations|C|control.test; access.test
+@13|Performance and infrastructure
+Backend performance|C|PERFORMANCE_AUDIT_REPORT.md
+Database performance|C|measured with 20,000 products
+API response times|C|measured
+Image optimization|P|shrunk before upload; one size for all screens
+Image delivery|C|cached for a year by content name
+Caching|C|edge cache for photos, short cache for lists
+CDN configuration|P|Cloudflare in use on the live site; not measured from here
+Search performance|C|29-34 ms, price sorting 269 ms at 20,000 products
+Mobile loading speed|P|not measured on a phone network
+Large product catalogs|C|20,000 products on a scratch database
+Concurrent checkout|C|orders.test last unit; 20 readers at once
+Concurrent stock updates|C|orders.test 'exactly one order succeeds'
+Error handling|C|one error shape with a request number; unit.test plain words
+Monitoring|P|health page and logs; nobody is alerted from outside
+Logging|C|structured lines with request number
+No unnecessary costs|C|free plans only; nothing bought

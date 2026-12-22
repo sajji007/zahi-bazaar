@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../flags.dart';
 import '../labels.dart';
-import '../main.dart';
 import '../widgets.dart';
 import 'auth.dart';
 import 'orders.dart';
