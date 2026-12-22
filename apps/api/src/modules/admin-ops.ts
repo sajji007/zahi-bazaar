@@ -509,6 +509,27 @@ adminOpsRoutes.patch('/riders/:id', async (c) => {
   }));
 });
 
+// ---------------------------------------------------------------- policy pages (terms, privacy, returns ...)
+adminOpsRoutes.get('/legal', async (c) => {
+  requirePerm(c.get('principal'), 'legal.manage', null);
+  return c.json({ pages: await c.get('db')`SELECT slug, title_en, title_ur, body_en, body_ur, is_draft_template, version, updated_at FROM legal_pages
+                                            WHERE deleted_at IS NULL ORDER BY slug` });
+});
+adminOpsRoutes.put('/legal/:slug', async (c) => {
+  const p = requirePerm(c.get('principal'), 'legal.manage', null);
+  const b = await body(c, z.object({ bodyEn: z.string().trim().min(20).max(60_000), bodyUr: z.string().trim().max(60_000).optional(), approved: z.boolean() }));
+  const key = c.req.param('slug');
+  return c.json(await inTx(c, async (tx) => {
+    const [was] = await tx`SELECT version, is_draft_template FROM legal_pages WHERE slug = ${key} AND deleted_at IS NULL FOR UPDATE`;
+    if (!was) fail('not_found', 'Page not found');
+    if (b.approved && b.bodyEn.startsWith('DRAFT TEMPLATE')) fail('validation_failed', 'Write the text of this page before approving it');
+    const [r] = await tx`UPDATE legal_pages SET body_en = ${b.bodyEn}, body_ur = ${b.bodyUr || null}, is_draft_template = ${!b.approved}, version = version + 1, updated_at = now()
+                          WHERE slug = ${key} RETURNING version`;
+    await audit(tx, p, 'legal.updated', 'legal_page', key, { before: was, after: { version: r.version, approved: b.approved } });
+    return { ok: true, version: r.version };
+  }));
+});
+
 // ---------------------------------------------------------------- people: forgotten passwords and account deletion (no paid SMS needed)
 const CUSTOMER_SIDE = ['customer', 'rider', 'seller_owner', 'seller_manager', 'seller_catalog', 'seller_delivery'];
 

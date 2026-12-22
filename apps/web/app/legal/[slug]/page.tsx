@@ -12,7 +12,7 @@ export default function Legal() {
   return (
     <article className="card legal">
       <h1>{pick(locale, data.title_en, data.title_ur)}</h1>
-      {data.is_draft_template && <div className="alert info">Draft template — to be reviewed by a qualified lawyer before launch.</div>}
+      {data.is_draft_template && <div className="alert info">{locale === 'ur' ? 'یہ مسودہ ہے، حتمی متن جلد لگے گا۔' : 'This is a draft. The final text will follow.'}</div>}
       <div style={{ whiteSpace: 'pre-wrap' }}>{pick(locale, data.body_en, data.body_ur)}</div>
       <p className="muted">Version {data.version}</p>
     </article>

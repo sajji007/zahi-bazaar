@@ -16,6 +16,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   { title: 'Dukaan aur website', items: [
     { href: '/admin/official-store', label: 'Official Store', icon: '⭐' },
     { href: '/admin/config', label: 'Website & branding', icon: '🎨' },
+    { href: '/admin/legal', label: 'Policies', icon: '📄' },
     { href: '/admin/cities', label: 'Cities & areas', icon: '🏙️' },
   ] },
   { title: 'Settings', items: [

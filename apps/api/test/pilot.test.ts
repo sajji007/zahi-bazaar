@@ -134,6 +134,20 @@ describe('Account deletion', () => {
   });
 });
 
+describe('Policy pages', () => {
+  it('have real texts, and the owner can edit and approve them', async () => {
+    const pub = () => h.call('GET', '/v1/legal/privacy');
+    const first = (await pub()).json;
+    expect(first.body_en).toContain('delete your account');
+    expect(first.is_draft_template).toBe(true);
+    const save = await h.call('PUT', '/v1/admin/legal/privacy', { token: admin.token, body: { bodyEn: first.body_en + ' Edited.', bodyUr: first.body_ur, approved: true } });
+    expect(save.status).toBe(200);
+    expect((await pub()).json.is_draft_template).toBe(false);
+    expect((await h.call('PUT', '/v1/admin/legal/delivery', { token: admin.token, body: { bodyEn: 'DRAFT TEMPLATE — not written yet', approved: true } })).status).toBe(422);
+    expect((await h.call('GET', '/v1/admin/legal', { token: s.owner.token })).status).toBe(403);
+  });
+});
+
 describe('Forgiving search', () => {
   it('finds items despite small mistakes and Roman Urdu words', async () => {
     const r = await h.call('GET', `/v1/search?q=${encodeURIComponent('fone chrger')}&city=${h.ids.kpt}`);

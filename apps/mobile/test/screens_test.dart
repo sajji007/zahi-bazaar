@@ -76,7 +76,9 @@ void main() {
 
   test('order steps', () {
     expect(orderSteps('out_for_delivery', 'seller_delivery', false).$2, 3);
-    expect(orderSteps('ready_for_pickup', 'pickup', false), (['Ordered', 'Accepted', 'Ready', 'Collected'], 2));
+    final (steps, at) = orderSteps('ready_for_pickup', 'pickup', false);
+    expect(steps, ['Ordered', 'Accepted', 'Ready', 'Collected']);
+    expect(at, 2);
     expect(orderSteps('cancelled', 'pickup', false).$2, -1);
     expect(etaText({'etaMinutes': 120}, false), 'about 2 hours');
     expect(whatsappLink('0300 1234567', 'a b'), 'https://wa.me/923001234567?text=a%20b');
