@@ -187,9 +187,11 @@ jobs:
         if: ${{ !inputs.rehearse_only }}
         id: hd
         run: |
+          # Supabase's free session pooler takes 15 connections in all. Hyperdrive would open up to 20 by itself, and the ones too
+          # many came back as "500". 8 leaves room for the backup, the Windows app and the checks; more requests simply wait their turn.
           node - <<'EOF' > "$RUNNER_TEMP/hd.json"
           const u = new URL(process.env.DATABASE_URL);
-          console.log(JSON.stringify({ name: 'zahi-bazaar-staging', caching: { disabled: true }, origin: { scheme: 'postgres',
+          console.log(JSON.stringify({ name: 'zahi-bazaar-staging', caching: { disabled: true }, origin_connection_limit: 8, origin: { scheme: 'postgres',
             host: u.hostname, port: Number(u.port || 5432), database: decodeURIComponent(u.pathname.slice(1) || 'postgres'),
             user: decodeURIComponent(u.username), password: decodeURIComponent(u.password) } }));
           EOF

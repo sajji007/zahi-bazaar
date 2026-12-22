@@ -209,6 +209,9 @@ await step('Add to cart, and the cart shows the item', async () => {
 });
 await db?.end();
 
+await step('No server error (5xx) during the whole check', async () => {
+  const bad = apiCalls.filter((c) => / 5\d\d$/.test(c)); if (bad.length) throw new Error(`${bad.length} of ${apiCalls.length} calls: ${bad.slice(0, 6).join('; ')}`);
+});
 console.log('\nAPI calls seen:'); for (const c of [...new Set(apiCalls)]) console.log('  ' + c);
 if (failed.length) { console.log('\nFailed requests:'); for (const f of failed) console.log('  ' + f); }
 await browser.close();

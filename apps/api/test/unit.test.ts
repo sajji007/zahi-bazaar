@@ -8,7 +8,7 @@ import { configurePasswordHashing, decryptField, encryptField, hashPassword, ver
 import { csv } from '../src/lib/csv';
 import { z } from 'zod';
 import { patchOf } from '../src/modules/util';
-import { zodMessage } from '../src/middleware';
+import { dbBusy, readAgainWhenBusy, zodMessage } from '../src/middleware';
 import { signJwt, verifyJwt } from '../src/lib/jwt';
 
 describe('money (integer paisa only)', () => {
@@ -103,6 +103,19 @@ describe('security helpers', () => {
   });
 });
 
+describe('a busy database', () => {
+  it('is told apart from a real mistake', () => {
+    expect(dbBusy(new Error('(EMAXCONNSESSION) max clients reached in session mode'))).toBe(true);
+    expect(dbBusy(Object.assign(new Error('write CONNECTION_CLOSED x'), { code: 'CONNECTION_CLOSED' }))).toBe(true);
+    expect(dbBusy(Object.assign(new Error('column does not exist'), { code: '42703' }))).toBe(false);
+  });
+  it('is asked again for reading, never for a change', async () => {
+    const busy = () => new Response('', { status: 503, headers: { 'x-db-busy': '1' } }), no = async () => {};
+    let n = 0; expect((await readAgainWhenBusy('GET', async () => (++n < 3 ? busy() : new Response('ok')), no)).status).toBe(200); expect(n).toBe(3);
+    n = 0; expect((await readAgainWhenBusy('GET', async () => { n++; return busy(); }, no)).status).toBe(503); expect(n).toBe(3);
+    n = 0; expect((await readAgainWhenBusy('POST', async () => { n++; return busy(); }, no)).status).toBe(503); expect(n).toBe(1);
+  });
+});
 describe('partial updates', () => {
   it('a field that was not sent stays untouched (no default sneaks in), and unknown fields are refused where the full form refuses them', () => {
     const full = z.object({ name: z.string().min(2), active: z.boolean().default(true), tags: z.array(z.string()).default([]) }).strict();

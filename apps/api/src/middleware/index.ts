@@ -172,6 +172,21 @@ export function zodMessage(err: ZodError): string {
   return parts.length ? parts.join('. ') : 'Some fields are missing or invalid';
 }
 
+/** The database had no free connection, or the line to it was cut: nothing is wrong with the request itself. */
+export const dbBusy = (e: unknown) => {
+  const x = e as { code?: string; message?: string };
+  return ['CONNECTION_CLOSED', 'CONNECTION_ENDED', 'CONNECTION_DESTROYED', 'CONNECT_TIMEOUT', '53300', '57P01'].includes(x?.code ?? '') || /EMAXCONN|max clients reached/i.test(x?.message ?? '');
+};
+/** Reading something again is always safe, so a busy database is asked up to two more times. Orders and other changes are never repeated here. */
+export async function readAgainWhenBusy(method: string, run: () => Promise<Response>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<Response> {
+  let res = await run();
+  for (const ms of method === 'GET' ? [150, 500] : []) {
+    if (res.headers.get('x-db-busy') !== '1') break;
+    await wait(ms); res = await run();
+  }
+  return res;
+}
+
 export function onError(err: Error, c: C) {
   if (err instanceof AppError) return c.json({ error: { code: err.code, message: err.message, details: err.details } }, err.status as 400);
   if (err instanceof ZodError)
@@ -181,6 +196,10 @@ export function onError(err: Error, c: C) {
   if (pg.code === '23514' || pg.code === '23503' || pg.code === '22P02')
     return c.json({ error: { code: 'validation_failed', message: 'The request contains invalid values' } }, 422);
   if (pg.code === 'P0001') return c.json({ error: { code: 'conflict', message: err.message } }, 409);
+  if (dbBusy(err)) {
+    log('warn', 'db_busy', { rid: c.get('requestId'), path: c.req.path, err: err.message.slice(0, 120) });
+    return c.json({ error: { code: 'busy', message: 'The server is busy. Please try again in a moment.' } }, 503, { 'Retry-After': '1', 'x-db-busy': '1' });
+  }
   log('error', 'unhandled', { rid: c.get('requestId'), path: c.req.path, err: err.message, stack: err.stack?.split('\n').slice(0, 4) });
   return c.json({ error: { code: 'internal', message: 'Something went wrong. Please try again.', requestId: c.get('requestId') } }, 500);
 }
