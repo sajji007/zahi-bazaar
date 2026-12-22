@@ -44,10 +44,43 @@ jobs:
           echo "E2E_PHONE=0399$(shuf -i 1000000-9999999 -n1)" >> "$GITHUB_ENV"
           pw=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-16)Aa1
           echo "::add-mask::$pw"; echo "E2E_PASSWORD=$pw" >> "$GITHUB_ENV"
+      - name: Listen to the server's own error log while the check runs
+        # only the kind of error and the address are printed, never what a customer typed
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        working-directory: apps/api
+        run: |
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || unset CLOUDFLARE_ACCOUNT_ID
+          nohup npx wrangler tail --env staging --format json > "$RUNNER_TEMP/tail.json" 2> "$RUNNER_TEMP/tail.err" &
+          sleep 12
       - name: Check the site like a person would
         env:
           SITE_URL: ${{ inputs.site_url }}
         run: cp scripts/e2e/*.mjs "$RUNNER_TEMP/pw/" && node "$RUNNER_TEMP/pw/site-check.mjs"
+      - name: What went wrong on the server
+        if: always()
+        run: |
+          python3 - "$RUNNER_TEMP/tail.json" <<'EOF'
+          import json, re, sys, collections
+          raw = open(sys.argv[1]).read(); dec = json.JSONDecoder(); i = 0; n = 0; kinds = collections.Counter()
+          while i < len(raw):
+              while i < len(raw) and raw[i] in ' \r\n\t': i += 1
+              if i >= len(raw): break
+              try: e, i = dec.raw_decode(raw, i)
+              except ValueError: break
+              n += 1
+              if e.get('outcome') not in ('ok', 'canceled'): kinds['outcome ' + str(e.get('outcome'))] += 1
+              for x in e.get('exceptions', []): kinds['exception ' + re.sub(r'[0-9a-f-]{12,}|\d{4,}', '#', str(x.get('message')))[:200]] += 1
+              for l in e.get('logs', []):
+                  for m in l.get('message', []):
+                      if isinstance(m, str) and '"unhandled"' in m:
+                          try: d = json.loads(m)
+                          except ValueError: continue
+                          kinds['unhandled ' + re.sub(r'[0-9a-f-]{30,}', '#', d.get('path', '')) + ' | ' + re.sub(r'\d{4,}', '#', str(d.get('err')))[:200]] += 1
+          print(n, 'requests heard'); [print(v, k) for k, v in kinds.most_common(30)]
+          EOF
+          head -5 "$RUNNER_TEMP/tail.err" | cut -c1-200
       - name: Remove the throwaway account
         if: always() && env.DATABASE_URL != ''
         run: node "$RUNNER_TEMP/pw/cleanup.mjs"

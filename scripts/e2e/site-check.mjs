@@ -144,7 +144,7 @@ await step('Add an item with a photo (Seller Center → Products)', async () => 
   const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 240;
     const g = c.getContext('2d'); g.fillStyle = '#1649A5'; g.fillRect(0, 0, 240, 240); g.fillStyle = '#E87918'; g.fillRect(60, 60, 120, 120);
     return c.toDataURL('image/png').split(',')[1]; });
-  await page.locator('input[type=file]').setInputFiles({ name: 'e2e.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await page.locator('input[type=file][accept*="image"]').first().setInputFiles({ name: 'e2e.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   const created = page.waitForResponse((r) => /\/v1\/seller\/[^/]+\/products$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST', { timeout: 20000 });
   const media = page.waitForResponse((r) => /\/products\/[^/]+\/media$/.test(new URL(r.url()).pathname), { timeout: 30000 });
   media.catch(() => {}); // a failed save must fail this step only, not stop the whole check
