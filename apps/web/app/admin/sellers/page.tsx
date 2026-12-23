@@ -8,7 +8,9 @@ import { MapLink } from '@/components/location';
 type S = { id: string; business_name: string; status: string; city_id: string; owner_name?: string; contact_phone?: string; created_at: string };
 type D = { seller: Record<string, any>; documents: { id: string; doc_type: string; status: string; storage_key: string; created_at: string }[];
   requirements: { doc_type: string; label_en: string; is_required: boolean }[] };
-const STATUS: Record<string, string> = { pending_verification: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected', suspended: 'Suspended', temporarily_closed: 'Closed for now' };
+const STATUS: Record<string, string> = { pending_verification: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected', suspended: 'Suspended', temporarily_closed: 'Closed for now', removed: 'Hatai hui' };
+const DO: Record<string, [string, string[]]> = { approve: ['Manzoor karein', ['pending_verification', 'rejected']], reject: ['Radd karein', ['pending_verification']], suspend: ['Rok dein', ['approved', 'temporarily_closed']], reinstate: ['Dobara kholein', ['suspended', 'temporarily_closed']],
+  close_temporarily: ['Filhal band', ['approved']], remove: ['Dukaan hata dein', ['pending_verification', 'rejected', 'approved', 'suspended', 'temporarily_closed']] };
 
 export default function Sellers() {
   const [status, setStatus] = useState('pending_verification');
@@ -18,8 +20,9 @@ export default function Sellers() {
   const act = useAction();
   const feat = useApi<{ stores: { id: string; seller_id: string; ends_at: string }[] }>('/admin/featured-stores');
   const decide = (id: string, action: string) => {
+    if (action === 'remove' && !confirm('Yeh dukaan hamesha ke liye hat jayegi: us ka page aur saman chhup jayega aur dukaandar ka daakhla band ho jayega. Yeh wapas nahi hoga. Orders aur hisab ka record rahega. Hata dein?')) return;
     const reason = action === 'approve' ? 'Documents verified' : askReason(`${action} seller`); if (!reason) return;
-    act.run(() => api(`/admin/sellers/${id}/decision`, { method: 'POST', body: { action, reason } }), `Seller ${action}d`).then(() => { reload(); detail.reload(); });
+    act.run(() => api(`/admin/sellers/${id}/decision`, { method: 'POST', body: { action, reason } }), 'Ho gaya').then(() => { reload(); detail.reload(); });
   };
   const viewDoc = async (key: string) => {
     const token = await freshToken().catch(() => sessionStorage.getItem('zb_access'));
@@ -30,7 +33,7 @@ export default function Sellers() {
   return (
     <div className="stack">
       <h1 style={{ margin: 0 }}>Sellers</h1>
-      <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 260 }}>{['pending_verification', 'approved', 'rejected', 'suspended', 'temporarily_closed'].map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}</select>
+      <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 260 }}>{['pending_verification', 'approved', 'rejected', 'suspended', 'temporarily_closed', 'removed'].map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}</select>
       <Msg error={error ?? act.error} ok={act.ok} />
       <table><thead><tr><th>Business</th><th>Status</th><th></th></tr></thead><tbody>
         {data?.sellers.map((s) => <tr key={s.id}><td>{s.business_name}<div className="muted">{s.owner_name} · {s.contact_phone}</div></td><td><span className="badge">{STATUS[s.status] ?? s.status}</span></td>
@@ -66,7 +69,7 @@ export default function Sellers() {
             <button className="btn ghost sm" onClick={() => f ? act.run(() => api(`/admin/featured-stores/${f.id}`, { method: 'DELETE' }), 'Hata di').then(feat.reload) : (() => { const d = Number(prompt('Kitne din ke liye?', '7')); if (d >= 1) act.run(() => api('/admin/featured-stores', { method: 'POST', body: { sellerId: open, days: Math.round(d) } }), 'Pehle page par aa gayi').then(feat.reload); })()}>{f ? 'Hatayein' : 'Pehle page par dikhayein'}</button></div>; })()}
           {detail.data.seller.status === 'approved' && <div className={`alert ${detail.data.seller.new_orders_restricted ? 'err' : 'info'} row between`}><span>{detail.data.seller.new_orders_restricted ? `Naye orders band: ${detail.data.seller.restriction_reason ?? ''}` : 'Naye orders aa sakte hain.'}</span>
             <button className="btn ghost sm" onClick={() => { const r = detail.data!.seller.new_orders_restricted; const reason = askReason(r ? 'naye orders kholna' : 'naye orders band karna'); if (reason) act.run(() => api(`/admin/sellers/${open}/restriction`, { method: 'POST', body: { restricted: !r, reason } }), r ? 'Orders khul gaye' : 'Naye orders band').then(detail.reload); }}>{detail.data.seller.new_orders_restricted ? 'Orders kholein' : 'Naye orders band karein'}</button></div>}
-          <div className="row">{['approve', 'reject', 'suspend', 'reinstate', 'close_temporarily'].map((a) => <button key={a} className={a === 'approve' ? 'btn' : 'btn ghost'} onClick={() => decide(open, a)}>{a.replace('_', ' ')}</button>)}</div>
+          <div className="row">{Object.entries(DO).filter(([, [, when]]) => when.includes(detail.data!.seller.status)).map(([a, [l]]) => <button key={a} className={a === 'approve' ? 'btn' : a === 'remove' ? 'btn ghost red' : 'btn ghost'} onClick={() => decide(open, a)}>{l}</button>)}</div>
         </div>
       )}
     </div>

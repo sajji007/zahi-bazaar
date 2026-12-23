@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
-import { audit, can, citiesFor, enqueueJob, notify, requirePerm, requireReauth, requireUser } from '../services/core';
+import { audit, can, citiesFor, enqueueJob, notify, notifyStaff, requirePerm, requireReauth, requireUser } from '../services/core';
 import { transition, type SubStatus } from '../services/orders';
 import * as fin from '../services/finance';
 import { trialBalance } from '../services/ledger';
@@ -246,17 +246,26 @@ adminOpsRoutes.get('/sellers/:id', async (c) => {
 });
 adminOpsRoutes.post('/sellers/:id/decision', async (c) => {
   const id = param(c, 'id');
-  const b = await body(c, z.object({ action: z.enum(['approve', 'reject', 'suspend', 'reinstate', 'close_temporarily']), reason: z.string().max(500).optional() }));
+  const b = await body(c, z.object({ action: z.enum(['approve', 'reject', 'suspend', 'reinstate', 'close_temporarily', 'remove']), reason: z.string().max(500).optional() }));
   return c.json(await inTx(c, async (tx) => {
     const [s] = await tx`SELECT * FROM sellers WHERE id = ${id} FOR UPDATE`;
     if (!s) fail('not_found', 'Seller not found');
     const p = requirePerm(c.get('principal'), 'sellers.verify', s.city_id as string);
     if (s.is_platform_owned && b.action !== 'reinstate') fail('forbidden', 'The official store is managed from Official Store settings');
     if (b.action !== 'approve' && !b.reason) fail('validation_failed', 'Please give a reason the seller can read');
-    const to = { approve: 'approved', reject: 'rejected', suspend: 'suspended', reinstate: 'approved', close_temporarily: 'temporarily_closed' }[b.action];
+    const to = { approve: 'approved', reject: 'rejected', suspend: 'suspended', reinstate: 'approved', close_temporarily: 'temporarily_closed', remove: 'removed' }[b.action];
     const allowed: Record<string, string[]> = { approve: ['pending_verification', 'rejected'], reject: ['pending_verification'],
-      suspend: ['approved', 'temporarily_closed'], reinstate: ['suspended', 'temporarily_closed'], close_temporarily: ['approved'] };
+      suspend: ['approved', 'temporarily_closed'], reinstate: ['suspended', 'temporarily_closed'], close_temporarily: ['approved'],
+      remove: ['pending_verification', 'rejected', 'approved', 'suspended', 'temporarily_closed'] };
     if (!allowed[b.action].includes(s.status as string)) fail('invalid_transition', `A ${s.status} seller cannot be moved to ${to}`);
+    if (b.action === 'remove') {
+      // the shop goes away for customers and for its people; orders and money records stay
+      const [open] = await tx`SELECT count(*)::int AS n FROM seller_orders WHERE seller_id = ${id} AND status NOT IN ('delivered','completed','cancelled','refunded','returned')`;
+      if (Number(open.n)) fail('conflict', `This shop still has ${open.n} open order(s). Finish or cancel them first.`);
+      await tx`UPDATE stores SET is_active = false WHERE seller_id = ${id}`;
+      await tx`UPDATE products SET status = 'archived', updated_at = now() WHERE seller_id = ${id} AND deleted_at IS NULL`;
+      await tx`DELETE FROM user_roles WHERE seller_id = ${id}`;
+    }
     if (b.action === 'approve') {
       const missing = await tx`SELECT vr.label_en FROM verification_requirements vr
          WHERE vr.is_required
@@ -269,6 +278,8 @@ adminOpsRoutes.post('/sellers/:id/decision', async (c) => {
     const trial = b.action === 'approve' && !s.approved_at ? Number(await getSetting(tx, 'seller.commission_free_trial_days', { cityId: s.city_id as string }, 0)) : 0;
     if (trial > 0) await tx`UPDATE sellers SET commission_free_until = coalesce(commission_free_until, now() + make_interval(days => ${trial})) WHERE id = ${id}`;
     await audit(tx, p, `seller.${b.action}`, 'seller', id, { before: { status: s.status }, after: { status: to }, sellerId: id, cityId: s.city_id as string, reason: b.reason });
+    const DID: Record<string, string> = { approve: 'manzoor hui', reject: 'manzoor nahi hui', suspend: 'rok di gayi', reinstate: 'dobara khul gayi', close_temporarily: 'filhal band', remove: 'hata di gayi' };
+    await notifyStaff(tx, b.action === 'remove' ? 'alert_deletes' : 'alert_seller_changes', 'sellers.view', `Dukaan ${DID[b.action]}`, `${s.business_name}${b.reason ? `. ${b.reason}` : ''}`, '/admin/sellers');
     await notify(tx, s.owner_user_id as string, `seller.${b.action}`, 'Seller account update', b.action === 'approve'
       ? 'Your store has been approved on Zahi Bazaar.' : `Your store status changed to ${to}. ${b.reason ?? ''}`.trim(), { sellerId: id });
     return { id, status: to };
@@ -592,7 +603,7 @@ adminOpsRoutes.post('/people/deletion-requests/:id/complete', async (c) => {
     const uid = d.user_id as string;
     const [staff] = await tx`SELECT 1 FROM user_roles WHERE user_id = ${uid} AND role_code <> ALL(${CUSTOMER_SIDE}) LIMIT 1`;
     if (staff) fail('forbidden', 'Staff accounts cannot be deleted from here');
-    const [shop] = await tx`SELECT 1 FROM sellers WHERE owner_user_id = ${uid} LIMIT 1`;
+    const [shop] = await tx`SELECT 1 FROM sellers WHERE owner_user_id = ${uid} AND status <> 'removed' LIMIT 1`;
     if (shop) fail('conflict', 'This person owns a shop. Close the shop and settle its account first.');
     const [open] = await tx`SELECT 1 FROM seller_orders so JOIN orders o ON o.id = so.order_id WHERE o.customer_id = ${uid}
                               AND so.status NOT IN ('delivered','completed','cancelled','refunded','returned') LIMIT 1`;
@@ -608,6 +619,7 @@ adminOpsRoutes.post('/people/deletion-requests/:id/complete', async (c) => {
     await tx`UPDATE users SET full_name = 'Deleted account', phone = NULL, email = ${`deleted-${uid}@deleted.invalid`}, password_hash = NULL,
                phone_verified_at = NULL, email_verified_at = NULL, status = 'deleted' WHERE id = ${uid}`;
     await tx`UPDATE account_deletion_requests SET status = 'completed', reason = NULL WHERE id = ${id}`;
+    await notifyStaff(tx, 'alert_deletes', 'support.handle', 'Account hata diya gaya', 'Naam, number aur pata mita diye gaye. Orders ka record mehfooz hai.', '/admin/people');
     await audit(tx, p, 'account.deleted', 'user', uid);
     return { ok: true };
   }));

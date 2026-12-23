@@ -1,0 +1,68 @@
+# "Start from zero" on the live site: removes every account (the admin too), shop, product, order, chat and picture; keeps the settings.
+# Only on the owner's explicit yes. Takes a fresh encrypted backup and rehearses on a copy first. Prints counts, never names.
+#   count  read-only
+#   run    needs confirm = START FROM ZERO, and setup_hash = SHA-256 of the one-time code for /admin/setup (never the code itself: these inputs are public)
+name: Fresh start (live site)
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { description: What to do, type: choice, options: [count, run], default: count }
+      setup_hash: { description: SHA-256 of the one-time admin code, default: '' }
+      confirm: { description: Type START FROM ZERO, default: '' }
+permissions:
+  contents: write
+concurrency: staging
+jobs:
+  fresh:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      APP_ENV: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Database address (from the secret, or the variable + the password secret)
+        if: env.DATABASE_URL == ''
+        env:
+          DB_URL: ${{ vars.STAGING_DB_URL }}
+          DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+        run: |
+          # The address without the password may also live in the repo (deploy/staging-db.txt); it opens nothing by itself.
+          [ -n "$DB_URL" ] || DB_URL=$(grep -v '^#' deploy/staging-db.txt 2>/dev/null | head -1 | tr -d '[:space:]')
+          export DB_URL
+          [ -n "$DB_URL" ] && [ -n "$DB_PASSWORD" ] || exit 0
+          url=$(node -e '
+            const u = new URL(process.env.DB_URL.replace(/\[YOUR-[A-Z-]*PASSWORD\]/, "x"));
+            u.password = encodeURIComponent(process.env.DB_PASSWORD);
+            process.stdout.write(u.toString());')
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Count
+        env: { MODE: count }
+        run: pnpm --silent --filter ./apps/api fresh-start
+
+      - name: Backup of the live data, restore test and rehearsal on a copy
+        if: inputs.mode == 'run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null 2>&1; sudo apt-get install -y -q postgresql-17 >/dev/null
+          # a small throwaway server of our own, not the machine's service
+          PGB=/usr/lib/postgresql/17/bin; D="$RUNNER_TEMP/pg"; pw=$(openssl rand -hex 16); echo "::add-mask::$pw"; port=54555
+          "$PGB/initdb" -D "$D" -U rehearsal --auth=scram-sha-256 --pwfile=<(echo "$pw") -E UTF8 --locale=C.UTF-8 >/dev/null
+          "$PGB/pg_ctl" -D "$D" -w -o "-p $port -c listen_addresses=127.0.0.1 -c unix_socket_directories=$RUNNER_TEMP" -l "$RUNNER_TEMP/pg.log" start >/dev/null
+          LIVE_URL="$DATABASE_URL" ADMIN_URL="postgres://rehearsal:$pw@127.0.0.1:$port/postgres" PUBLIC_KEY=deploy/backup-public-key.pem OUT_DIR="$RUNNER_TEMP/backup" bash scripts/before-deploy.sh
+          gh release create "live-backup-$(date -u +%Y%m%d-%H%M)" "$RUNNER_TEMP"/backup/* --draft --title "Encrypted live backup $(date -u +'%Y-%m-%d %H:%M') UTC" --notes "Opens only with the owner's private key. See docs/BACKUP_RECOVERY.md." >/dev/null
+          echo "Encrypted backup kept in a draft release"
+
+      - name: Start from zero
+        if: inputs.mode == 'run'
+        env:
+          MODE: run
+          SETUP_HASH: ${{ inputs.setup_hash }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: pnpm --silent --filter ./apps/api fresh-start

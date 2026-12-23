@@ -8,7 +8,7 @@ import { useFlagOn } from '@/lib/flags';
 import { Grid, Msg, useApi, type Card } from '@/components/ui';
 
 type S = { store: { name: string; name_ur: string | null; description: string | null; description_ur: string | null; logo_key: string | null;
-  banner_key: string | null; is_verified: boolean; is_official: boolean; show_badge: boolean; theme: { primary?: string } | null; city_name: string;
+  banner_key: string | null; photo_keys?: string[]; notice?: string | null; is_verified: boolean; is_official: boolean; show_badge: boolean; theme: { primary?: string; colors?: { primary?: string } } | null; city_name: string;
   pickup_enabled: boolean; pickup_address: string | null; rating_avg: number; open?: { open: boolean; opensText?: string | null } }; products: Card[] };
 
 export default function StorePage() {
@@ -22,8 +22,7 @@ export default function StorePage() {
   const s = data.store;
   return (
     <div className="stack">
-      {s.banner_key && /* eslint-disable-next-line @next/next/no-img-element */ <img src={mediaUrl(s.banner_key)} alt="" style={{ borderRadius: 12, maxHeight: 240, objectFit: 'cover', width: '100%' }} />}
-      <div className="card storehead"><span className="band" aria-hidden style={{ background: s.theme?.primary ?? '#2F5BFF' }} />
+      <div className={`card storehead${s.banner_key ? ' pic' : ''}`}><span className="band" aria-hidden style={{ background: s.theme?.primary ?? s.theme?.colors?.primary ?? '#2F5BFF' }}>{s.banner_key && /* eslint-disable-next-line @next/next/no-img-element */ <img src={mediaUrl(s.banner_key)} alt="" />}</span>
         <span className="shoplogo">{s.logo_key && !s.logo_key.startsWith('/')
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={mediaUrl(s.logo_key)} alt="" /> : s.name.replace(/^Demo\s+/i, '').slice(0, 1).toUpperCase()}</span>
@@ -35,6 +34,8 @@ export default function StorePage() {
           {s.description && <p>{pick(locale, s.description, s.description_ur)}</p>}
         </div>
       </div>
+      {s.notice && <p className="shopnotice" dir="auto"><Icon name="bell" size={20} />{s.notice}</p>}
+      {(s.photo_keys?.length ?? 0) > 0 && <div className="shoppics" tabIndex={0} role="group" aria-label={locale === 'ur' ? 'دکان کی تصویریں' : 'Pictures of the shop'}>{s.photo_keys!.map((k) => /* eslint-disable-next-line @next/next/no-img-element */ <a key={k} href={mediaUrl(k)} target="_blank" rel="noreferrer"><img src={mediaUrl(k)} alt="" loading="lazy" /></a>)}</div>}
       <Grid items={data.products} />
     </div>
   );

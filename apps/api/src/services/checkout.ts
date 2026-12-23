@@ -6,7 +6,9 @@ import type { Db, Principal, Sql } from '../env';
 import { AppError, fail } from '../lib/errors';
 import { allocate, percentOf } from '../lib/money';
 import { randomDigits } from '../lib/crypto';
-import { allFlags, enqueueJob, notify, shopPeople } from './core';
+import { allFlags, customerRecord, enqueueJob, notify, notifyStaff, shopPeople } from './core';
+import { getSetting } from './settings';
+import { isOfficialSeller } from './official';
 import { deliveryOptions, setting, type DeliveryMethod, type DeliveryOption } from './shipping';
 import { commissionAmount, resolveCommission } from './commission';
 import { addEvent } from './orders';
@@ -92,6 +94,8 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
     }
 
     // ---------------------------------------------------------------- lines: live price + stock (locked)
+    const most = Number(await getSetting(db, 'marketplace.max_items_per_order', {}, 500));
+    if (items.reduce((n, it) => n + it.qty, 0) > most) fail('validation_failed', `One order can have at most ${most} pieces`);
     const lines: Line[] = [];
     for (const it of items) {
       if (!Number.isInteger(it.qty) || it.qty < 1 || it.qty > 100) fail('validation_failed', 'Invalid quantity');
@@ -112,6 +116,8 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
         { variantId: it.variantId, available: opts.map((o) => o.method) });
       const [origin] = await db`SELECT checkout_enabled, name_en FROM cities WHERE id = ${v.origin_city_id as string}`;
       if (!origin.checkout_enabled) throw new AppError('checkout_disabled', `Checkout is not open yet for sellers in ${origin.name_en}`);
+      if (actor && (await db`SELECT 1 FROM seller_blocks WHERE seller_id = ${v.seller_id as string} AND customer_id = ${actor.userId}`)[0])
+        throw new AppError('seller_unavailable', 'This shop is not taking orders from this account. Please order from another shop.', { variantId: it.variantId });
       const [shop] = await db`SELECT name, opens_at, closes_at, closed_days, is_closed_now FROM stores WHERE id = ${v.store_id as string}`;
       const os = openState(shop as Hours);
       if (!os.open) throw new AppError('seller_unavailable', `${shop.name} is closed now${os.opensText ? `. It opens ${os.opensText}` : ''}. Please order then, or from another shop.`,
@@ -127,6 +133,10 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
     for (const l of lines) {
       if (inp.paymentMethod === 'cod' && (!flags.cod || !l.option.codAllowed)) fail('validation_failed', `Cash on Delivery is not available for ${l.title}`);
       if (inp.paymentMethod === 'pay_at_pickup' && l.method !== 'pickup') fail('validation_failed', 'Pay at pickup is only for store pickup orders');
+    }
+    if (actor && ['cod', 'pay_at_pickup'].includes(inp.paymentMethod)) {
+      const stop = Number(await getSetting(db, 'payment.cod_stop_after_refused', {}, 0));
+      if (stop > 0) { const r = await customerRecord(db, actor.userId); if (r.refused >= stop && !r.tookSince) fail('forbidden', 'Cash orders are stopped for this account because earlier parcels were not taken. Please contact support.'); }
     }
     if (inp.paymentMethod === 'bank_transfer' && !flags.bank_transfer) fail('feature_disabled', 'Bank transfer is not available');
 
@@ -279,6 +289,8 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
                VALUES (${order.id as string}, ${so.id as string}, ${inp.paymentMethod}, ${payable}, ${prepaid ? 'awaiting_verification' : 'pending'})`;
       await addEvent(db, order.id as string, so.id as string, null, 'pending', 'order_placed', actor);
       for (const u of await shopPeople(db, s.sellerId)) await notify(db, u, 'order.new', 'New order', `New order ${order.order_number}-${n}`, { sellerOrderId: so.id, sellerId: s.sellerId });
+      // an order of the Official Store already reached the same people one line above
+      if (!(await isOfficialSeller(db, s.sellerId))) await notifyStaff(db, 'alert_orders', 'orders.view_all', 'Naya order', `${order.order_number}-${n}: Rs. ${(s.itemsTotal / 100).toLocaleString('en')}`, '/admin/orders');
     }
     if (coupon) {
       await db`INSERT INTO coupon_redemptions (coupon_id, user_id, order_id, amount) VALUES (${coupon.id as string}, ${actor!.userId}, ${order.id as string}, ${coupon.discount as number})`;

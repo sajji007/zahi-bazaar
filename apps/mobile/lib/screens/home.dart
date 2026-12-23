@@ -250,6 +250,39 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// The owner's own store: its colour, banner, one line of news, and his items.
+  Widget _official(Map<dynamic, dynamic> o) {
+    final items = (o['items'] as List?) ?? const [], back = shopColor(o['color'] ?? (o['colors'] as Map?)?['primary']), ink = back.computeLuminance() > .35 ? zbNavy : Colors.white, banner = o['bannerKey'] as String?;
+    final line = '${o['notice'] ?? ''}'.isNotEmpty ? '${o['notice']}' : pickText(context, o['description'], o['descriptionUr']);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 18, 14, 0),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(30)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        InkWell(
+          onTap: () => go(context, StoreScreen(slug: '${o['slug'] ?? 'official'}')),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (banner != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ClipRRect(borderRadius: BorderRadius.circular(20), child: SizedBox(height: 120, child: ProductImage(banner)))),
+              Row(children: [
+                ShopLogo('${o['name']}', logoKey: o['logoKey'] as String?, size: 52),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(pickText(context, o['name'], o['nameUr']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w800)),
+                  if (line.isNotEmpty) Text(line, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink)),
+                ])),
+                Icon(Icons.chevron_right, color: ink),
+              ]),
+            ]),
+          ),
+        ),
+        if (items.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: _rail(items)),
+      ]),
+    );
+  }
+
   Widget _rail(List<dynamic> items) => SizedBox(
         height: 144 + tileWords(context),
         child: ListView.separated(
@@ -346,17 +379,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: Note(ur ? '$cityName میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to $cityName.'))
                   else
                     _front(cityName),
-                  _quick(),
+                  if (on('show_shortcuts')) _quick(),
                   if (flash.isNotEmpty) ...[SectionHead(ur ? 'فلیش سیل' : 'Flash Sale', end: CountdownText(DateTime.parse('${home!['flashEndsAt']}').toLocal())), _rail(flash)],
                   if (cats.isNotEmpty && on('show_category_menu')) ...[
                     SectionHead(ur ? 'کیٹیگریز' : 'Categories', onAll: () => RootScreen.tab.value = RootScreen.categories),
                     _cats(),
                   ],
+                  if (home!['officialStore'] is Map) _official(home!['officialStore'] as Map),
                   if (((home!['localStores'] as List?) ?? []).isNotEmpty) ...[SectionHead(ur ? 'آپ کے شہر کی دکانیں' : 'Shops in your city'), _shops()],
                   if (sale.isNotEmpty && flash.isEmpty) ...[SectionHead(ur ? 'رعایت والی چیزیں' : 'On sale', onAll: () => go(context, const BrowseScreen(onSale: true))), _rail(sale)],
-                  if (popular.isNotEmpty) SectionHead(ur ? 'آپ کے لیے' : 'Just for you'),
+                  if (popular.isNotEmpty && on('show_feed')) SectionHead(ur ? 'آپ کے لیے' : 'Just for you'),
                 ]),
-                SliverPadding(
+                if (on('show_feed')) SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                   sliver: SliverGrid.builder(gridDelegate: productGrid(context), itemCount: popular.length, itemBuilder: (_, i) => ProductTile(popular[i] as Map<String, dynamic>)),
                 ),

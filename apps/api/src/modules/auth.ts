@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars } from '../env';
-import { fail } from '../lib/errors';
+import { AppError, fail } from '../lib/errors';
+import { sha256Hex, timingSafeEqual } from '../lib/crypto';
+import { createSuperAdmin } from '../db/first-admin';
 import * as auth from '../services/auth';
-import { audit, requireUser, securityEvent } from '../services/core';
+import { audit, notifyStaff, requireUser, securityEvent } from '../services/core';
 import { rateLimit } from '../middleware';
 import { body, type C } from './util';
 
@@ -101,6 +103,22 @@ authRoutes.post('/email/confirm', rateLimit('email-confirm', 15, 900), async (c)
   return c.json({ ok: true });
 });
 
+/** After a fresh start there is no admin. The owner opens /admin/setup with the one-time code he was given and makes his account.
+ *  Works once, only while no Super Admin exists, and only until the code runs out. The authenticator is asked for at the first login. */
+authRoutes.post('/admin-setup', rateLimit('admin-setup', 10, 3600), async (c) => {
+  const b = await body(c, z.object({ code: z.string().min(30).max(100), fullName: z.string().trim().min(2).max(80), email: z.string().email().max(120), password: z.string().min(10).max(128) }));
+  const db = c.get('db'), hash = await sha256Hex(b.code), bad = () => fail('forbidden', 'This link is not valid any more. Ask for a new one.');
+  await db.begin(async (tx) => {
+    // taking the row also makes a second attempt at the same moment wait and then find nothing
+    const [k] = await tx`DELETE FROM app_keys WHERE name = 'admin_setup' RETURNING value_enc`;
+    const v = k ? JSON.parse(k.value_enc as string) as { hash: string; until: number } : null;
+    if (!v || v.until < Date.now() || !timingSafeEqual(v.hash, hash)) bad();
+    try { await createSuperAdmin(tx, { name: b.fullName, email: b.email, password: b.password, reason: 'First Super Admin, made by the owner with the one-time link' }); }
+    catch (e) { if (e instanceof AppError) throw e; fail('validation_failed', (e as Error).message); }
+  });
+  return c.json({ ok: true }, 201);
+});
+
 authRoutes.post('/password/reset', rateLimit('reset', 10, 3600), async (c) => {
   const b = await body(c, z.object({ identifier: z.string().min(5).max(120), code: z.string().regex(/^\d{6}$/), newPassword: z.string().min(8).max(128) }));
   const ok = await c.get('db').begin((tx) => auth.resetPassword(tx, b.identifier, b.code, b.newPassword));
@@ -132,6 +150,8 @@ authRoutes.post('/deletion-request', async (c) => {
   const [r] = await db`INSERT INTO account_deletion_requests (user_id, reason) VALUES (${p.userId}, ${b.reason ?? null}) RETURNING id`;
   await db`UPDATE users SET status = 'deletion_requested' WHERE id = ${p.userId}`;
   await auth.revokeAllSessions(db, p.userId);
+  const [who] = await db`SELECT u.full_name, (SELECT s.business_name FROM sellers s WHERE s.owner_user_id = u.id AND s.status <> 'removed' LIMIT 1) AS shop FROM users u WHERE u.id = ${p.userId}`;
+  await notifyStaff(db, 'alert_deletes', 'support.handle', who?.shop ? 'Dukaandar account hatana chahta hai' : 'Account hatane ki darkhwast', `${who?.full_name ?? ''}${who?.shop ? ` (${who.shop})` : ''}`, '/admin/people');
   await audit(db, p, 'account.deletion_requested', 'user', p.userId);
   return c.json({ requestId: r.id, message: 'Deletion request received. Order and financial records are kept as required by law.' });
 });

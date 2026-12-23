@@ -19,6 +19,7 @@ const PURPOSES = {
   product: { bucket: 'public', seller: true, roles: ['seller_owner', 'seller_manager', 'seller_catalog'], pdf: false, max: 5 << 20 },
   store_logo: { bucket: 'public', seller: true, roles: ['seller_owner', 'seller_manager'], pdf: false, max: 2 << 20 },
   store_banner: { bucket: 'public', seller: true, roles: ['seller_owner', 'seller_manager'], pdf: false, max: 5 << 20 },
+  store_photo: { bucket: 'public', seller: true, roles: ['seller_owner', 'seller_manager'], pdf: false, max: 5 << 20 },
   seller_document: { bucket: 'private', seller: true, roles: ['seller_owner'], pdf: true, max: 8 << 20 },
   receipt: { bucket: 'private', seller: true, roles: ['seller_owner', 'seller_manager'], pdf: true, max: 8 << 20 },
   banner: { bucket: 'public', seller: false, perm: 'banners.manage', pdf: false, max: 5 << 20 },
@@ -103,7 +104,7 @@ function keyPrefix(purpose: Purpose, sellerId: string | null, userId?: string): 
     case 'review': return `public/reviews/${userId}/`;
     case 'seller_document': return `private/sellers/${sellerId}/docs/`;
     case 'receipt': return `private/sellers/${sellerId}/receipts/`;
-    case 'product': case 'store_logo': case 'store_banner': return `public/sellers/${sellerId}/${purpose}/`;
+    case 'product': case 'store_logo': case 'store_banner': case 'store_photo': return `public/sellers/${sellerId}/${purpose}/`;
     default: return `public/platform/${purpose}/`;
   }
 }

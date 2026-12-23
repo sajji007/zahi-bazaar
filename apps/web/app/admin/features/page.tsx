@@ -1,92 +1,57 @@
 'use client';
+// Every module of the marketplace with its own switch, in the owner's words. The server keeps to these switches; they do not only hide a button.
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
-import { Msg, useAction, useApi } from '@/components/ui';
-import { askReason } from '@/components/admin';
+import { Msg, useApi } from '@/components/ui';
+import { Toggle, useSave } from '@/components/admin';
+import { Icon } from '@/components/icons';
+import { GROUPS, groupOf, healthCheck, nameOf, offText, type Flag } from '@/lib/switches';
 
-type O = { scope_type: string; scope_value: string; label: string; enabled: boolean };
-type F = { key: string; enabled: boolean; name_en: string | null; name_ur: string | null; description: string | null; category: string; depends_on: string[];
-  not_built: string | null; dependents: string[]; allowed_scopes: string[]; overrides: O[] };
+const PLATFORMS: [string, string][] = [['web', 'Website'], ['android', 'App']];   // the app sends "android", the website "web"
 
-const GROUPS: [string, string][] = [
-  ['display', 'Website & app display (show / hide)'], ['marketplace', 'Marketplace'], ['accounts', 'Accounts'], ['customer', 'Customer features'],
-  ['delivery', 'Delivery'], ['payments', 'Payments'], ['marketing', 'Marketing'], ['system', 'System'],
-];
-// The app sends platform "android", the website "web".
-const PLATFORMS: [string, string][] = [['web', 'Website'], ['android', 'App']];
-
-// The switches the owner uses most, in plain words. The full list is below them.
-const QUICK: [string, string, string][] = [
-  ['store_pickup', 'Dukaan se khud uthana (pickup)', 'Off: gahak ko sirf ghar par delivery milti hai'],
-  ['seller_self_delivery', 'Dukaan ki apni delivery', 'Dukaandar khud ghar tak pohanchata hai'],
-  ['zahi_rider_network', 'Zahi rider delivery', 'Sheher mein bhi on hona chahiye: Cities & areas'],
-  ['chat', 'Gahak aur dukaan ki chat', 'Off: chat ka button aur pichli baatein chhup jati hain, mit-ti nahi'],
-  ['seller_registration', 'Nayi dukaanon ka register hona', 'Off: naye dukaandar darkhwast nahi de sakte'],
-  ['customer_registration', 'Naye gahak ka account banana', ''],
-  ['flash_sales', 'Flash sales', 'Dukaandar thori der ke liye qeemat kam kar sakte hain'],
-  ['coupons', 'Coupons', ''],
-  ['wishlist', 'Baad ke liye rakhna (wishlist)', ''],
-  ['customer_support', 'Madad aur shikayat', ''],
-  ['bank_transfer', 'Bank transfer se ada karna', 'Pehle Settings Center mein bank ki maloomat likhein'],
-  ['cod', 'Cash on delivery', 'Filhal ada karne ka yehi tareeqa hai, isay on rakhein'],
-  ['product_reviews', 'Gahak ki raaye (reviews)', ''],
-];
-
-export default function FeatureManager() {
-  const { data, error, reload } = useApi<{ features: F[] }>('/admin/features');
-  const cities = useApi<{ cities: { id: string; name_en: string }[] }>('/admin/cities');
-  const act = useAction();
-  const set = (f: F, enabled: boolean | null, scope = 'global', scopeValue?: string, force = false, why?: string) => {
-    // display switches only show or hide a part of the page, so they need no reason
-    const reason = why ?? (f.category === 'display' ? 'Display switch' : askReason(`${enabled === null ? 'remove override for' : enabled ? 'turn on' : 'turn off'} ${f.name_en ?? f.key}`));
-    if (!reason) return;
-    act.run(() => api(`/admin/features/${f.key}`, { method: 'PUT', body: { enabled, scope, scopeValue, force, reason } }), enabled === false ? 'Turned off: hidden on the website and in the app within a minute' : 'Saved').then((r) => {
-      if (r) reload();
-      else if (!force && confirm('This feature has dependent features or a dependency problem (see message). Force the change anyway? Existing orders and money records are never affected.')) set(f, enabled, scope, scopeValue, true, why);
-    });
+export default function Switches() {
+  const { data, error, reload } = useApi<{ features: Flag[] }>('/admin/features'), cities = useApi<{ cities: { id: string; name_en: string }[] }>('/admin/cities');
+  const [q, setQ] = useState(''), [show, setShow] = useState<'all' | 'on' | 'off'>('all'), [group, setGroup] = useState(''), [more, setMore] = useState<string | null>(null), save = useSave();
+  useEffect(() => { const w = new URLSearchParams(window.location.search).get('q'); if (w) setQ(w); }, []);
+  const all = useMemo(() => data?.features ?? [], [data]), built = all.filter((f) => !f.not_built), waiting = all.filter((f) => f.not_built), tips = healthCheck(all);
+  const by = (k: string) => all.find((x) => x.key === k);
+  const set = (f: Flag, enabled: boolean | null, scope = 'global', scopeValue?: string) => {
+    const stops = f.dependents.map(by).filter((d): d is Flag => !!d?.enabled), global = scope === 'global';
+    if (global && f.key === 'maintenance_mode' && enabled && !confirm('Dukaan band ho jayegi: koi gahak order nahi kar sakega jab tak aap yeh switch wapas Off na karein. Band karein?')) return;
+    if (global && enabled === false && (stops.length || ['cod', 'customer_registration', 'local_marketplace', 'show_cart_button'].includes(f.key))
+      && !confirm(`"${nameOf(f)}" band karein?\n\n${offText(f)}.${stops.length ? `\nIs ke sath yeh bhi rukega: ${stops.map(nameOf).join(', ')}.` : ''}\n\nPurane orders aur hisab par koi asar nahi hoga.`)) return;
+    save.run(() => api(`/admin/features/${f.key}`, { method: 'PUT', body: { enabled, scope, scopeValue, force: stops.length > 0, reason: 'On/Off switches' } }),
+      `${nameOf(f)}: ${enabled === null ? 'badal diya' : enabled ? 'On' : 'Off'}. Aik minute mein website aur app par bhi.`, reload);
   };
-  const platformOn = (f: F, pl: string) => !f.overrides.some((o) => o.scope_type === 'platform' && o.scope_value === pl && !o.enabled);
-  const groups = GROUPS.map(([cat, title]) => [cat, title, data?.features.filter((f) => (f.category ?? 'system') === cat) ?? []] as const)
-    .concat([['other', 'Other', data?.features.filter((f) => !GROUPS.some(([c]) => c === (f.category ?? 'system'))) ?? []] as const]);
+  const seen = built.filter((f) => (show === 'all' || f.enabled === (show === 'on')) && (!group || groupOf(f) === group) && `${nameOf(f)} ${f.name_en} ${f.name_ur} ${f.key} ${offText(f)}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <div className="stack">
-      <h1 style={{ margin: 0 }}>On/Off switches</h1>
-      <p className="muted">Tick to show / switch on, untick to hide / switch off. The website and the Android app follow within a minute, with no new app version.
-        Switches are enforced by the server, not only hidden in the app. Turning a feature off never changes existing orders, payments or records.</p>
-      <Msg error={error ?? act.error} ok={act.ok} />
-      {data && <div className="card stack"><h2>Zyada istemal hone wale</h2>
-        {QUICK.map(([key, label, help]) => { const f = data.features.find((x) => x.key === key); return f && (
-          <div key={key} className="row between addr" style={{ flexWrap: 'nowrap' }}><span><b>{label}</b>{help && <small>{help}</small>}</span>
-            <button type="button" role="switch" aria-checked={f.enabled} aria-label={label} className={`onoff${f.enabled ? ' on' : ''}`} disabled={act.busy} onClick={() => set(f, !f.enabled, 'global', undefined, false, 'Quick switch')}>{f.enabled ? 'ON' : 'OFF'}</button></div>); })}</div>}
-      <h2>Tamam switches</h2>
-      {groups.filter(([, , list]) => list.length > 0).map(([cat, title, list]) => (
-        <div key={cat} className="card stack">
-          <h3 style={{ margin: 0 }}>{title}</h3>
-          <table><thead><tr><th>Feature</th><th>On</th><th>Website / App</th><th>City overrides</th></tr></thead><tbody>
-            {list.map((f) => (
-              <tr key={f.key}>
-                <td><b>{f.name_en ?? f.key}</b> {f.name_ur && <span dir="rtl" className="muted">{f.name_ur}</span>}<div className="muted">{f.description}</div>
-                  {f.not_built && <div className="alert info" style={{ margin: '4px 0' }}>{f.key === 'guest_checkout' ? 'Pakka usool: order sirf account ke sath. Yeh switch band rehta hai.' : `Abhi nahi bana: ${f.not_built}`}</div>}
-                  <code className="muted">{f.key}</code>{f.depends_on.length > 0 && <div className="muted">Needs: {f.depends_on.join(', ')}</div>}
-                  {f.dependents.length > 0 && <div className="muted">Used by: {f.dependents.join(', ')}</div>}</td>
-                <td><label className="row" style={{ gap: 6, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={f.enabled} disabled={act.busy || (!!f.not_built && !f.enabled)} onChange={(e) => set(f, e.target.checked)} style={{ width: 20, height: 20 }} />
-                  <b>{f.enabled ? 'ON' : 'OFF'}</b></label></td>
-                <td>{f.allowed_scopes.includes('platform') ? PLATFORMS.map(([pl, label]) => (
-                  <label key={pl} className="row" style={{ gap: 6, cursor: 'pointer', opacity: f.enabled ? 1 : 0.5 }}>
-                    <input type="checkbox" checked={f.enabled && platformOn(f, pl)} disabled={!f.enabled || act.busy}
-                      onChange={(e) => set(f, e.target.checked ? null : false, 'platform', pl)} /> {label}</label>
-                )) : <span className="muted">Both</span>}</td>
-                <td>{f.overrides.filter((o) => o.scope_type !== 'platform').map((o) => <div key={o.scope_type + o.scope_value}>{o.scope_type}: {o.label} = <b>{o.enabled ? 'on' : 'off'}</b>
-                    {o.scope_type === 'city' && <button className="btn ghost" style={{ padding: '2px 6px' }} onClick={() => set(f, null, 'city', o.scope_value)}>✕</button>}</div>)}
-                  {f.allowed_scopes.includes('city') && <select defaultValue="" onChange={(e) => { const [cid, v] = e.target.value.split('|'); e.target.value = ''; if (cid) set(f, v === 'on', 'city', cid); }}>
-                    <option value="">+ city override…</option>
-                    {cities.data?.cities.flatMap((c) => [<option key={c.id + 'on'} value={`${c.id}|on`}>{c.name_en}: on</option>, <option key={c.id + 'off'} value={`${c.id}|off`}>{c.name_en}: off</option>])}
-                  </select>}</td>
-              </tr>
-            ))}
-          </tbody></table>
-        </div>
-      ))}
+    <div className="stack switches">
+      <h1>On/Off switches</h1>{save.dialog}
+      <Msg error={error} />
+      {tips.length > 0 && <div className="tips">{tips.map((t) => { const f = by(t.fix ?? ''); return <div key={t.text} className={`tip ${t.bad ? 'bad' : ''}`}><Icon name={t.bad ? 'bolt' : 'bell'} /><span>{t.text}</span>{f && <button type="button" className="btn sm" disabled={save.busy} onClick={() => set(f, !f.enabled)}>Theek karein</button>}</div>; })}</div>}
+      {data && !tips.length && <div className="tip good"><Icon name="check" /><span>Sab theek hai: gahak order kar sakte hain aur aap ko khabar milti hai.</span></div>}
+      <div className="swbar"><input type="search" className="bigsearch" aria-label="Switch talash karein" placeholder="Talash karein, jaise chat ya delivery" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="seg" role="group" aria-label="Kaun se switch">{([['all', `Tamam ${built.length}`], ['on', `On ${built.filter((f) => f.enabled).length}`], ['off', `Off ${built.filter((f) => !f.enabled).length}`]] as const).map(([k, l]) => <button key={k} type="button" className={show === k ? 'on' : ''} aria-pressed={show === k} onClick={() => setShow(k)}>{l}</button>)}</div></div>
+      <div className="chips scroll">{[{ key: '', title: 'Sab hisse' }, ...GROUPS].map((g) => <button key={g.key} type="button" className={`chip${group === g.key ? ' on' : ''}`} onClick={() => setGroup(g.key)}>{g.title}</button>)}</div>
+      {GROUPS.map((g) => { const list = seen.filter((f) => groupOf(f) === g.key); return list.length > 0 && (
+        <section key={g.key} className="swgroup"><header style={{ background: g.color, color: g.key === 'alerts' ? '#fff' : '#14121F' }}><Icon name={g.icon} size={26} /><div><h2>{g.title}</h2><small>{g.note}</small></div></header>
+          <div className="swlist">{list.map((f) => { const extra = f.allowed_scopes.includes('platform') || f.allowed_scopes.includes('city'), open = more === f.key, partly = f.overrides.length > 0, needs = f.depends_on.map(by).filter((d): d is Flag => !!d && !d.enabled);
+            return <div key={f.key} className={`sw${f.enabled ? '' : ' off'}`}><div className="swrow">
+              <div><b>{nameOf(f)}</b>{f.name_ur && <span dir="rtl" className="swur">{f.name_ur}</span>}<small>{f.enabled ? (f.key === 'maintenance_mode' ? 'On hai: dukaan band hai' : offText(f) && `Off karne par: ${offText(f)}`) : f.key === 'maintenance_mode' ? 'On karne par: koi gahak order nahi kar sakega' : offText(f) || 'Abhi band hai'}</small>
+                {needs.length > 0 && !f.enabled && <small className="warn">Pehle yeh on karein: {needs.map(nameOf).join(', ')}</small>}
+                {extra && <button type="button" className="swmore" aria-expanded={open} onClick={() => setMore(open ? null : f.key)}>{partly ? `Kahin alag set hai (${f.overrides.length})` : 'Website, app ya sheher ke liye alag'}</button>}</div>
+              <Toggle on={f.enabled} label={nameOf(f)} disabled={save.busy || (needs.length > 0 && !f.enabled)} onClick={() => set(f, !f.enabled)} /></div>
+              {open && <div className="swextra">
+                {f.allowed_scopes.includes('platform') && PLATFORMS.map(([pl, label]) => { const isOn = f.enabled && !f.overrides.some((o) => o.scope_type === 'platform' && o.scope_value === pl && !o.enabled); return <div key={pl} className="swrow"><span>{label}</span><Toggle on={isOn} label={`${nameOf(f)}: ${label}`} disabled={save.busy || !f.enabled} onClick={() => set(f, isOn ? false : null, 'platform', pl)} /></div>; })}
+                {f.overrides.filter((o) => o.scope_type !== 'platform').map((o) => <div key={o.scope_type + o.scope_value} className="swrow"><span>{o.label}: <b>{o.enabled ? 'On' : 'Off'}</b></span>{o.scope_type === 'city' && <button type="button" className="btn ghost sm" disabled={save.busy} onClick={() => set(f, null, 'city', o.scope_value)}>Aam halat par</button>}</div>)}
+                {f.allowed_scopes.includes('city') && <select aria-label={`${nameOf(f)}: aik sheher ke liye alag`} value="" onChange={(e) => { const [cid, v] = e.target.value.split('|'); if (cid) set(f, v === 'on', 'city', cid); }}><option value="">Aik sheher ke liye alag…</option>
+                  {cities.data?.cities.flatMap((c) => [<option key={`${c.id}on`} value={`${c.id}|on`}>{c.name_en}: On</option>, <option key={`${c.id}off`} value={`${c.id}|off`}>{c.name_en}: Off</option>])}</select>}</div>}
+            </div>; })}</div></section>); })}
+      {data && !seen.length && <p className="muted">Is naam ka koi switch nahi mila.</p>}
+      {waiting.length > 0 && !q && !group && show === 'all' && <details className="later"><summary>Aage aane wale ({waiting.length})</summary>{waiting.map((f) => <div key={f.key}><b>{nameOf(f)}</b><small>{f.key === 'guest_checkout' ? 'Aap ka pakka usool: order sirf account ke sath. Is liye yeh band rehta hai.' : LATER[f.key] ?? f.not_built}</small></div>)}</details>}
     </div>
   );
 }
+const LATER: Record<string, string> = {
+  online_payments: 'JazzCash, Easypaisa ya card company ka business account chahiye.', referral_system: 'Pehle aap batayein ke dost lane par kya inaam mile.', loyalty_program: 'Pehle aap batayein ke aik point kitne ka ho.',
+  sponsored_products: 'Pehle aap is ki qeemat batayein.', product_videos: 'Video rakhne ki jagah ke paise lagte hain.', franchise_features: 'Franchise ke usool abhi tay nahi.', future_integrations: 'Abhi jorne ke liye kuch nahi.' };

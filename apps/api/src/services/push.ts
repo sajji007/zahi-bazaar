@@ -32,6 +32,7 @@ export function pushText(n: { event: string; title: string; body: string }, ur: 
   return { title: u[0], body: u[1].replace('{n}', no).replace('{b}', n.body) };
 }
 export function pushLink(event: string, data: Record<string, unknown>): string {
+  if (event.startsWith('staff.')) return String(data.link ?? '/admin');
   const desk = data.sellerId === 'a0000000-0000-4000-8000-000000000001' ? '/admin/store' : '/seller';   // the Official Store is run from the admin side
   if (event === 'chat.message') return data.shop ? `${desk}?tab=chat&chat=${data.chatId}` : `/chat?id=${data.chatId}`;
   if (event === 'order.new') return `${desk}?tab=orders`;
@@ -43,6 +44,7 @@ export function pushLink(event: string, data: Record<string, unknown>): string {
 
 /** Sends one stored notification to every phone of that person. Never inside a transaction: the network can be slow. */
 export async function deliverPush(sql: Sql, env: Env, notificationId: string): Promise<number> {
+  if ((await sql`SELECT 1 FROM feature_flags WHERE key = 'push_notifications' AND NOT enabled`).length) return 0;
   const subs = await sql`SELECT s.id, s.endpoint, s.p256dh, s.auth, n.event, n.title, n.body, n.data, u.preferred_locale
       FROM notifications n JOIN users u ON u.id = n.user_id JOIN push_subscriptions s ON s.user_id = n.user_id
       LEFT JOIN notification_preferences np ON np.user_id = n.user_id

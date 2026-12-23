@@ -2,7 +2,7 @@
 import type { Db, Principal } from '../env';
 import { fail } from '../lib/errors';
 import { acct, balance, post, reverse } from './ledger';
-import { audit, notify } from './core';
+import { audit, notify, notifyStaff, requireFlag } from './core';
 import { addEvent, refreshParentStatus } from './orders';
 import { percentOf } from '../lib/money';
 import { getSetting } from './settings';
@@ -70,6 +70,7 @@ export async function applyCommissionLimit(db: Db, sellerId: string): Promise<'p
 export async function submitCommissionPayment(db: Db, actor: Principal, sellerId: string, p: { amount: number; method: string; reference?: string; receiptKey?: string }) {
   const [row] = await db`INSERT INTO commission_payments (seller_id, amount, method, reference, receipt_key)
     VALUES (${sellerId}, ${p.amount}, ${p.method}, ${p.reference ?? null}, ${p.receiptKey ?? null}) RETURNING id`;
+  await notifyStaff(db, 'alert_money', 'finance.view', 'Commission ki raqam', `Ek dukaan ne Rs. ${(p.amount / 100).toLocaleString('en')} bhejne ka bataya hai. Check karein.`, '/admin/finance');
   await audit(db, actor, 'commission_payment.submit', 'commission_payment', row.id as string, { sellerId, after: p });
   return row.id as string;
 }
@@ -181,6 +182,7 @@ export { reverse };
 export async function requestReturn(db: Db, actor: Principal, soId: string, r: { reason: string; details?: string; items: { orderItemId: string; qty: number }[]; imageKeys?: string[]; resolution?: 'refund' | 'replacement' }) {
   const [so] = await db`SELECT so.*, o.customer_id FROM seller_orders so JOIN orders o ON o.id = so.order_id WHERE so.id = ${soId} FOR UPDATE OF so`;
   if (!so || so.customer_id !== actor.userId) fail('not_found', 'Order not found');
+  await requireFlag(db, 'returns');
   if (!['delivered', 'completed'].includes(so.status as string)) fail('invalid_transition', 'Returns can be requested after delivery');
   for (const it of r.items) {
     const [oi] = await db`SELECT oi.qty, oi.returned_qty, oi.cancelled_qty, p.returnable, c.returns_allowed, c.return_window_days
@@ -198,6 +200,7 @@ export async function requestReturn(db: Db, actor: Principal, soId: string, r: {
   for (const it of r.items) await db`INSERT INTO return_items (return_id, order_item_id, qty) VALUES (${ret.id as string}, ${it.orderItemId}, ${it.qty})`;
   await db`UPDATE seller_orders SET status = 'return_requested', status_changed_at = now() WHERE id = ${soId}`;
   await addEvent(db, so.order_id as string, soId, so.status as string, 'return_requested', 'return_requested', actor, r.reason);
+  await notifyStaff(db, 'alert_returns', 'support.handle', 'Wapsi ki darkhwast', `${so.sub_number}: ${r.reason}`, '/admin/returns');
   return ret.id as string;
 }
 

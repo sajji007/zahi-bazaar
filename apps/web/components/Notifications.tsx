@@ -24,7 +24,8 @@ export function NotificationBell() {
       if (r.notifications.some((n) => !n.read_at)) api('/notifications/read-all', { method: 'POST' }).then(() => setUnread(0)).catch(() => {});
     }).catch(() => setItems([]));
   };
-  const href = (n: N) => n.event === 'chat.message' ? (n.data?.shop ? `/seller?tab=chat&chat=${n.data.chatId}` : `/chat?id=${n.data.chatId}`) : n.data?.orderId ? `/orders/${n.data.orderId}` : n.data?.sellerOrderId && n.event === 'order.new' ? '/seller' : n.data?.sellerId ? '/seller' : n.data?.sellerOrderId ? '/orders' : null;
+  const mine = (n: N) => n.data?.sellerId === 'a0000000-0000-4000-8000-000000000001' ? '/admin/store' : '/seller';   // the Official Store is run from the admin side
+  const href = (n: N) => n.event.startsWith('staff.') ? n.data?.link : n.event === 'chat.message' ? (n.data?.shop ? `${mine(n)}?tab=chat&chat=${n.data.chatId}` : `/chat?id=${n.data.chatId}`) : n.data?.orderId ? `/orders/${n.data.orderId}` : n.data?.sellerOrderId && n.event === 'order.new' ? `${mine(n)}?tab=orders` : n.data?.sellerId ? mine(n) : n.data?.sellerOrderId ? '/orders' : null;
   return (
     <span style={{ position: 'relative' }}>
       <a href="#" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} onClick={(e) => { e.preventDefault(); toggle(); }} className="zh-bell">
@@ -34,7 +35,7 @@ export function NotificationBell() {
         {!items && <p className="muted">Loading…</p>}
         {items && !items.length && <p className="muted">Nothing yet.</p>}
         {items?.map((n) => { const h = href(n); const inner = <><b style={{ display: 'block' }}>{n.title}</b><span>{n.body}</span>
-          <div className="muted" style={{ fontSize: 12 }}>{new Date(n.created_at).toLocaleString()}</div></>;
+          <div className="muted" style={{ fontSize: 12 }}>{new Date(n.created_at).toLocaleString('en-PK', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div></>;
           return <div key={n.id} style={{ padding: '8px 0', borderTop: '1px solid var(--zb-border)', fontWeight: n.read_at ? 400 : 600 }}>
             {h ? <Link href={h} onClick={() => setOpen(false)} style={{ color: 'inherit' }}>{inner}</Link> : inner}</div>; })}
       </div>}

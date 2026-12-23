@@ -21,6 +21,7 @@ class StoreScreen extends StatelessWidget {
         builder: (context, data, _) {
           final s = data['store'] as Map, items = data['products'] as List;
           final open = s['open'] as Map?;
+          final theme = (s['theme'] as Map?) ?? const {}, banner = s['banner_key'] as String?, notice = '${s['notice'] ?? ''}', photos = ((s['photo_keys'] as List?) ?? const []).cast<String>();
           final about = pickText(context, s['description'], s['description_ur'] ?? s['descriptionUr']);
           return CustomScrollView(slivers: [
             SliverToBoxAdapter(
@@ -28,7 +29,7 @@ class StoreScreen extends StatelessWidget {
                 margin: const EdgeInsets.all(16),
                 padding: EdgeInsets.zero,
                 child: Column(children: [
-                  Container(height: 72, color: const Color(0xFF2F5BFF)),
+                  Container(height: banner == null ? 72 : 140, width: double.infinity, color: shopColor(theme['primary'] ?? (theme['colors'] as Map?)?['primary']), child: banner == null ? null : ProductImage(banner)),
                   Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(children: [
@@ -45,6 +46,12 @@ class StoreScreen extends StatelessWidget {
                 ]),
               ),
             ),
+            if (notice.isNotEmpty) SliverToBoxAdapter(child: Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 14), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), decoration: BoxDecoration(color: zbSun, borderRadius: BorderRadius.circular(20)),
+              child: Row(children: [const Icon(Icons.campaign_outlined, color: zbNavy), const SizedBox(width: 12), Expanded(child: Text(notice, style: const TextStyle(color: zbNavy, fontWeight: FontWeight.w700)))]))),
+            if (photos.isNotEmpty) SliverToBoxAdapter(child: SizedBox(height: 134, child: ListView.separated(
+              scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), itemCount: photos.length, separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => ClipRRect(borderRadius: BorderRadius.circular(20), child: SizedBox(width: 160, child: ProductImage(photos[i])))))),
             if (items.isEmpty) SliverToBoxAdapter(child: EmptyBox(ur ? 'اس دکان پر ابھی سامان نہیں۔' : 'This shop has no items yet.'))
             else SliverPadding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 20), sliver: SliverGrid.builder(gridDelegate: productGrid(context), itemCount: items.length, itemBuilder: (_, i) => ProductTile(items[i] as Map<String, dynamic>))),
           ]);

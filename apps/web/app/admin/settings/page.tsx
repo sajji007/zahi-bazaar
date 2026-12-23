@@ -1,54 +1,46 @@
 'use client';
-import { useState } from 'react';
+// Settings in two parts: "Aasan" has the few that matter, in plain words; "Advanced" has every setting there is.
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { Msg, useAction, useApi } from '@/components/ui';
-import { askReason } from '@/components/admin';
+import { Msg, useApi } from '@/components/ui';
+import { useSave } from '@/components/admin';
+import { SettingField, type Setting } from '@/components/SettingField';
+import { Icon } from '@/components/icons';
 
-type S = { key: string; section: string; label_en: string; label_ur: string | null; help_en: string; help_ur: string | null; value_type: string;
-  value: unknown; default_value: unknown; requires_reauth: boolean; requires_app_build: boolean; override_count: number; allowed_scopes: string[] };
-
-function Row({ s, onSaved, onError }: { s: S; onSaved: () => void; onError: (m: string) => void }) {
-  const [v, setV] = useState(JSON.stringify(s.value));
-  const [hist, setHist] = useState<{ old_value: unknown; new_value: unknown; changed_at: string; reason: string | null }[] | null>(null);
-  const save = async () => {
-    let value: unknown; try { value = JSON.parse(v); } catch { onError(`${s.label_en}: value must be valid (numbers plain, text in "quotes", true/false)`); return; }
-    const reason = askReason(`change ${s.label_en}`); if (!reason) return;
-    try { await api(`/admin/settings/${s.key}`, { method: 'PUT', body: { value, reason } }); onSaved(); } catch (e) { onError((e as Error).message); }
-  };
-  return (
-    <tr>
-      <td><b>{s.label_en}</b>{s.label_ur && <div dir="rtl" className="muted">{s.label_ur}</div>}<div className="muted">{s.help_en}</div>
-        <code className="muted">{s.key}</code> {s.requires_reauth && <span className="badge red">security check</span>} {s.requires_app_build && <span className="badge orange">needs new app build</span>}
-        {s.override_count > 0 && <span className="badge gray">{s.override_count} overrides</span>}</td>
-      <td style={{ minWidth: 220 }}><input value={v} onChange={(e) => setV(e.target.value)} /><div className="muted">Default: {JSON.stringify(s.default_value)}</div></td>
-      <td className="row">
-        <button className="btn secondary" onClick={save}>Save</button>
-        <button className="btn ghost" onClick={async () => { const reason = askReason(`reset ${s.label_en}`); if (reason) { try { await api(`/admin/settings/${s.key}/reset`, { method: 'POST', body: { reason } }); onSaved(); } catch (e) { onError((e as Error).message); } } }}>Reset to default</button>
-        <button className="btn ghost" onClick={async () => setHist((await api<{ history: never[] }>(`/admin/settings/${s.key}/history`)).history)}>History</button>
-        {hist && <div className="muted">{hist.length === 0 ? 'No changes yet' : hist.slice(0, 5).map((h, i) => <div key={i}>{new Date(h.changed_at).toLocaleString()}: {JSON.stringify(h.old_value)} → {JSON.stringify(h.new_value)} ({h.reason})</div>)}</div>}
-      </td>
-    </tr>
-  );
-}
+const EASY: { title: string; icon: string; color: string; link?: [string, string]; items: [key: string, name: string, help: string][] }[] = [
+  { title: 'Gahak aap se kaise baat kare', icon: 'phone', color: '#BDF0D2', items: [
+    ['support_whatsapp', 'WhatsApp number', 'Madad ke page par WhatsApp ka button isi number par khulta hai'], ['general.support_phone', 'Phone number', 'Website ke neeche aur raseed par'], ['general.support_email', 'Email', 'Website ke neeche']] },
+  { title: 'Zaban', icon: 'globe', color: '#C6E6FF', items: [['general.default_locale', 'Pehli zaban', 'Naya aadmi website isi zaban mein dekhega. Woh khud badal sakta hai']] },
+  { title: 'Order', icon: 'cart', color: '#FF7A1F', items: [
+    ['marketplace.min_order_value', 'Kam se kam order', 'Is se chhota order nahi hoga. Khali = koi had nahi'], ['payment.cod_max_order_value', 'Nakad par bara order', 'Is se bara order cash par nahi hoga. Khali = koi had nahi'],
+    ['marketplace.max_items_per_order', 'Aik order mein kitne adad', 'Is se zyada adad aik sath nahi'], ['marketplace.customer_cancel_until', 'Gahak kab tak cancel kare', '']] },
+  { title: 'Delivery', icon: 'truck', color: '#FFD12E', items: [
+    ['delivery.default_seller_charge', 'Nayi dukaan ka delivery charge', 'Dukaandar ise apne liye badal sakta hai'], ['delivery.free_delivery_above', 'Itne se upar delivery muft', 'Yeh kharcha aap uthate hain. Khali = band'], ['rider_delivery_charge', 'Zahi rider ka charge', 'Jab Zahi ka rider le kar jaye']] },
+  { title: 'Dukaandar', icon: 'shop', color: '#FFC3DC', link: ['/admin/commission', 'Commission yahan rakhein'], items: [
+    ['product.require_moderation', 'Naya saman pehle main dekhoon', 'Off: dukaandar ka saman foran nazar aata hai'], ['seller.commission_free_trial_days', 'Shuru mein commission muft', 'Nayi dukaan se itne din commission nahi'],
+    ['payment.cod_stop_after_refused', 'Parcel na lene wale ka cash band', 'Itne parcel wapas karne wala phir cash par order nahi kar sakta. 0 = band'], ['seller.max_shop_photos', 'Dukaan ki kitni tasveerein', 'Dukaan ke page par']] },
+  { title: 'Mera Official Store', icon: 'star', color: '#D9CCFF', link: ['/admin/official-store', 'Naam, logo, banner'], items: [['website.official_home_items', 'Pehle page par mera kitna saman', '0 = sirf dukaan ka naam']] },
+];
 
 export default function SettingsCenter() {
-  const [section, setSection] = useState('');
-  const [q, setQ] = useState('');
-  const { data, error, reload } = useApi<{ sections: { key: string; en: string; ur?: string; help?: string }[] | string[]; settings: S[] }>(`/admin/settings?section=${section}&q=${encodeURIComponent(q)}`, [section, q]);
-  const act = useAction();
-  const sections = (data?.sections ?? []).map((s) => typeof s === 'string' ? { key: s, en: s } : s);
+  const [tab, setTab] = useState<'easy' | 'all'>('easy'), [section, setSection] = useState(''), [q, setQ] = useState(''), save = useSave();
+  const { data, error, reload } = useApi<{ sections: ({ key: string; en: string } | string)[]; settings: Setting[] }>('/admin/settings');
+  useEffect(() => { const w = new URLSearchParams(window.location.search).get('q'); if (w) { setQ(w); setTab('all'); } }, []);
+  const all = data?.settings ?? [], sections = (data?.sections ?? []).map((s) => typeof s === 'string' ? { key: s, en: s } : s);
+  const field = (s: Setting, name?: string, help?: string, full?: boolean) => <SettingField key={s.key + JSON.stringify(s.value)} s={s} name={name} help={help} full={full} save={save} onSaved={reload} />;
+  const hit = all.filter((s) => (!section || s.section === section) && `${s.label_en} ${s.label_ur} ${s.help_en} ${s.key}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const exportAll = async () => { const r = await api('/admin/settings/export'), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' })); a.download = 'zahi-bazaar-settings.json'; a.click(); };
   return (
     <div className="stack">
-      <h1 style={{ margin: 0 }}>Settings Center</h1>
-      <p className="muted">All business rules live here, explained in plain words. Passwords, API keys and other credentials are never shown or stored here — they are kept in server secrets.</p>
-      <div className="row"><input placeholder="Search settings" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320 }} />
-        <select value={section} onChange={(e) => setSection(e.target.value)} style={{ maxWidth: 280 }}><option value="">All sections</option>{sections.map((s) => <option key={s.key} value={s.key}>{s.en}</option>)}</select>
-        <a className="btn ghost" href="#" onClick={async (e) => { e.preventDefault(); const r = await api('/admin/settings/export'); const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' });
-          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'zahi-bazaar-settings.json'; a.click(); }}>Export</a></div>
-      <Msg error={error ?? act.error} ok={act.ok} />
-      <table><thead><tr><th>Setting</th><th>Value</th><th></th></tr></thead><tbody>
-        {data?.settings.map((s) => <Row key={s.key + JSON.stringify(s.value)} s={s} onSaved={() => { act.run(async () => reload(), 'Saved'); }} onError={(m) => act.run(async () => { throw new Error(m); })} />)}
-      </tbody></table>
+      <div className="row between"><h1>Settings</h1><div className="seg" role="group" aria-label="Kitni settings">{([['easy', 'Aasan'], ['all', `Advanced ${all.length}`]] as const).map(([k, l]) => <button key={k} type="button" className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div></div>
+      {save.dialog}<Msg error={error} />
+      {tab === 'easy' ? data && EASY.map((g) => <section key={g.title} className="swgroup"><header style={{ background: g.color }}><Icon name={g.icon} size={26} /><div><h2>{g.title}</h2></div>{g.link && <Link className="btn sm" href={g.link[0]}>{g.link[1]}</Link>}</header>
+        <div className="swlist">{g.items.map(([k, n, h]) => { const s = all.find((x) => x.key === k); return s && field(s, n, h); })}</div></section>)
+      : <><div className="swbar"><input type="search" className="bigsearch" aria-label="Setting talash karein" placeholder="Talash karein" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Hissa" value={section} onChange={(e) => setSection(e.target.value)}><option value="">Tamam hisse</option>{sections.map((s) => <option key={s.key} value={s.key}>{s.en}</option>)}</select></div>
+        {sections.map((g) => { const list = hit.filter((s) => s.section === g.key); return list.length > 0 && <section key={g.key} className="swgroup"><header><div><h2>{g.en}</h2></div></header><div className="swlist">{list.map((s) => field(s, undefined, undefined, true))}</div></section>; })}
+        {data && !hit.length && <p className="muted">Kuch nahi mila.</p>}
+        <p className="muted">Password aur API ki chabiyan yahan nahi hoti, woh server par alag mehfooz hain. <button type="button" className="btn ghost sm" onClick={exportAll}>Tamam settings ki file</button></p></>}
     </div>
   );
 }

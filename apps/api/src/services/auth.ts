@@ -5,7 +5,7 @@ import { AppError, fail } from '../lib/errors';
 import { base32Encode, decryptField, encryptField, hashPassword, randomBytes, randomDigits, randomToken, sha256Hex, totpStep, verifyPassword } from '../lib/crypto';
 import { signJwt } from '../lib/jwt';
 import { codeEmail, emailSender } from '../lib/email';
-import { flagEnabled, loadGrants, securityEvent } from './core';
+import { flagEnabled, loadGrants, notifyStaff, securityEvent } from './core';
 import { getSetting } from './settings';
 
 export const ACCESS_TTL = 15 * 60;
@@ -42,6 +42,7 @@ export async function registerUser(db: Db, inp: { fullName: string; phone?: stri
     VALUES (${phone}, ${email}, ${inp.fullName.trim()}, ${await hashPassword(inp.password)}, ${inp.locale ?? 'ur'}) RETURNING id`;
   await db`INSERT INTO user_roles (user_id, role_code) VALUES (${u.id as string}, 'customer')`;
   await db`INSERT INTO notification_preferences (user_id) VALUES (${u.id as string})`;
+  await notifyStaff(db, 'alert_customers', 'support.handle', 'Naya account', `${inp.fullName.trim()} ne account banaya`, '/admin/people');
   return u.id as string;
 }
 

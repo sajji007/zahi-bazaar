@@ -149,12 +149,33 @@ export async function enqueueJob(db: Db, kind: string, payload: Record<string, u
            ON CONFLICT (dedupe_key) DO NOTHING`;
 }
 
-/** Who answers for a shop: its owner and managers; for the Official Store (it has no owner) the staff who run it. */
+/** Who answers for a shop: its owner and managers; for the Official Store (its owner is a system account) the staff who run it. */
 export async function shopPeople(db: Db, sellerId: string): Promise<string[]> {
   const rows = await db`SELECT ur.user_id FROM user_roles ur WHERE ur.seller_id = ${sellerId} AND ur.role_code IN ('seller_owner','seller_manager')
-    UNION SELECT ur.user_id FROM user_roles ur JOIN sellers s ON s.id = ${sellerId} AND s.owner_user_id IS NULL JOIN users u ON u.id = ur.user_id AND u.status = 'active'
+    UNION SELECT ur.user_id FROM user_roles ur JOIN stores st ON st.seller_id = ${sellerId} AND st.is_official JOIN users u ON u.id = ur.user_id AND u.status = 'active'
        WHERE ur.role_code = 'super_admin' OR ur.role_code IN (SELECT role_code FROM role_permissions WHERE permission_code = 'official_store.manage')`;
   return rows.map((r) => r.user_id as string);
+}
+
+const REFUSED = ['customer_refused', 'customer_unreachable', 'customer_not_home'];
+/** How a customer's other orders ended, on all of Zahi Bazaar: two numbers, never where or what. For a query over seller_orders so, orders o. */
+export const customerRecordSql = (db: Db) => db`(SELECT count(*)::int FROM seller_orders x JOIN orders ox ON ox.id = x.order_id WHERE ox.customer_id = o.customer_id AND x.id <> so.id AND x.status IN ('delivered','completed')) AS took,
+      (SELECT count(*)::int FROM seller_orders x JOIN orders ox ON ox.id = x.order_id WHERE ox.customer_id = o.customer_id AND x.id <> so.id AND x.status NOT IN ('delivered','completed')
+          AND EXISTS (SELECT 1 FROM shipments sh WHERE sh.seller_order_id = x.id AND sh.failed_reason = ANY(${REFUSED}))) AS refused`;
+export async function customerRecord(db: Db, userId: string): Promise<{ refused: number; tookSince: boolean }> {
+  const rows = await db`SELECT so.status IN ('delivered','completed') AS took, EXISTS (SELECT 1 FROM shipments sh WHERE sh.seller_order_id = so.id AND sh.failed_reason = ANY(${REFUSED})) AS refused
+      FROM seller_orders so JOIN orders o ON o.id = so.order_id WHERE o.customer_id = ${userId} ORDER BY o.placed_at DESC LIMIT 50`;
+  const last = rows.findIndex((r) => r.refused && !r.took);
+  return { refused: rows.filter((r) => r.refused && !r.took).length, tookSince: last > 0 && rows.slice(0, last).some((r) => r.took) };
+}
+
+/** News for the people who run Zahi Bazaar: the Super Admin and staff with that permission. Each kind has its own switch (alert_…).
+ *  The one who did it is told too: the owner asked for that. `link` is a page of the admin side. */
+export async function notifyStaff(db: Db, flag: string, perm: string, title: string, body: string, link: string) {
+  if (!(await db`SELECT 1 FROM feature_flags WHERE key = ${flag} AND enabled`).length) return;
+  const to = await db`SELECT DISTINCT ur.user_id FROM user_roles ur JOIN users u ON u.id = ur.user_id AND u.status = 'active'
+       WHERE ur.seller_id IS NULL AND ur.city_id IS NULL AND (ur.role_code = 'super_admin' OR ur.role_code IN (SELECT role_code FROM role_permissions WHERE permission_code = ${perm}))`;
+  for (const r of to) await notify(db, r.user_id as string, `staff.${flag.slice(6)}`, title, body.slice(0, 200), { link });
 }
 
 export async function notify(db: Db, userId: string, event: string, title: string, body: string, data: Record<string, unknown> = {}) {

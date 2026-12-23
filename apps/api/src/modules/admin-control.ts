@@ -267,6 +267,7 @@ adminControlRoutes.get('/official-store', async (c) => {
   const db = c.get('db');
   const id = cfg.OFFICIAL_STORE_ID, k = cfg.storeDocKey(id);
   const [store] = await db`SELECT st.id, st.seller_id, st.slug, st.name, st.is_active, st.is_official, st.show_badge,
+                                  st.name_ur, st.description, st.description_ur, st.logo_key, st.banner_key, st.theme->>'primary' AS color,
                                   (SELECT count(*)::int FROM products WHERE store_id = st.id AND deleted_at IS NULL) AS products,
                                   (SELECT count(*)::int FROM seller_orders WHERE store_id = st.id) AS orders
                              FROM stores st WHERE st.id = ${id}`;

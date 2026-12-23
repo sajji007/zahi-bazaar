@@ -8,7 +8,7 @@ import { askReason } from '@/components/admin';
 type Branding = { name: string; nameUr: string | null; logoKey: string | null; bannerKey: string | null; description: string | null; descriptionUr: string | null;
   colors: { primary: string; secondary: string; accent: string; background: string }; badge: { visible: boolean; labelEn: string; labelUr: string };
   homepage: { visible: boolean; position: number }; isActive: boolean };
-type R = { store: { id: string; slug: string; products: number; orders: number }; docKey: string; default: Branding;
+type R = { store: { id: string; slug: string; products: number; orders: number; name: string; name_ur: string | null; description: string | null; description_ur: string | null; logo_key: string | null; banner_key: string | null; color: string | null }; docKey: string; default: Branding;
   draft: { data: Branding; version_no: number } | null; published: { data: Branding; version_no: number; published_at: string } | null; note: string };
 
 export default function OfficialStoreEditor() {
@@ -16,7 +16,10 @@ export default function OfficialStoreEditor() {
   const [f, setF] = useState<Branding | null>(null);
   const [preview, setPreview] = useState<Branding | null>(null);
   const act = useAction();
-  useEffect(() => { if (data) setF(structuredClone(data.draft?.data ?? data.published?.data ?? data.default)); }, [data]);
+  useEffect(() => { if (!data) return;
+    const b = structuredClone(data.draft?.data ?? data.published?.data ?? data.default), s = data.store;
+    // what was changed in the shop itself (Meri dukaan) is the newest, so publishing here does not undo it
+    setF(data.draft ? b : { ...b, name: s.name, nameUr: s.name_ur, description: s.description, descriptionUr: s.description_ur, logoKey: s.logo_key, bannerKey: s.banner_key, colors: s.color ? { ...b.colors, primary: s.color } : b.colors }); }, [data]);
   if (error) return <Msg error={error} />;
   if (!data || !f) return null;
   const doc = encodeURIComponent(data.docKey);

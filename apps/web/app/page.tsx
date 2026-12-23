@@ -17,7 +17,7 @@ type Home = {
   flashEndsAt?: string | null;
   featuredStores?: { slug: string; name: string; name_ur: string | null; logo_key: string | null; city_name: string }[];
   officialStore: { slug: string; name: string; nameUr: string | null; description: string | null; descriptionUr?: string | null; colors: { primary: string; accent: string };
-    badge: { visible: boolean; labelEn: string; labelUr: string } } | null;
+    badge: { visible: boolean; labelEn: string; labelUr: string }; color?: string | null; bannerKey?: string | null; logoKey?: string | null; notice?: string | null; items?: Card[] } | null;
 };
 
 function CityPicker() {
@@ -94,7 +94,7 @@ function Front({ home, cityName, ur }: { home: Home; cityName: string; ur: boole
     ['/track', 'parcel', ur ? 'آرڈر ٹریک' : 'Track order', true], ['/support', 'help', ur ? 'مدد' : 'Help', on('customer_support')]];
   return <div className="frontgrid">
     <div className="frontmain"><Slides banners={home.banners} cityName={cityName} ur={ur} />
-      <nav className="quick" aria-label={ur ? 'فوری راستے' : 'Shortcuts'}>{quick.filter((q) => q[3]).map(([h, i, l]) => <Link key={h} href={h}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/art/${i}.webp`} alt="" width={46} height={46} />{l}</Link>)}</nav></div>
+      {on('show_shortcuts') && <nav className="quick" aria-label={ur ? 'فوری راستے' : 'Shortcuts'}>{quick.filter((q) => q[3]).map(([h, i, l]) => <Link key={h} href={h}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/art/${i}.webp`} alt="" width={46} height={46} />{l}</Link>)}</nav>}</div>
   </div>;
 }
 
@@ -160,13 +160,14 @@ export default function HomePage() {
         if (s.template === 'official_store' && home.officialStore) {
           const o = home.officialStore;
           return (
-            <Link key={s.id} href={`/store/${o.slug}`} className="section officialbar" style={{ borderInlineStartColor: o.colors.primary }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/zahi-bazaar-logo-transparent.png" alt="" width={44} height={44} />
-              <span><b>{pick(locale, o.name, o.nameUr)}</b> {o.badge.visible && <span className="badge orange">{pick(locale, o.badge.labelEn, o.badge.labelUr)}</span>}
-                {o.description && <small>{pick(locale, o.description, o.descriptionUr)}</small>}</span>
-              <Icon name="right" />
-            </Link>
+            <section key={s.id} className="section official" style={{ '--own': o.color ?? o.colors.primary } as React.CSSProperties}>
+              <Link href={`/store/${o.slug}`} className={`offhead${o.bannerKey ? ' pic' : ''}`}>{o.bannerKey && /* eslint-disable-next-line @next/next/no-img-element */ <img className="offbanner" src={mediaUrl(o.bannerKey)} alt="" loading="lazy" />}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <span className="offlogo"><img src={o.logoKey && !o.logoKey.startsWith('/') ? mediaUrl(o.logoKey) : '/brand/zahi-bazaar-logo-transparent.png'} alt="" width={64} height={64} /></span>
+                <span className="offtext"><b>{pick(locale, o.name, o.nameUr)}</b>{o.badge.visible && <i>{pick(locale, o.badge.labelEn, o.badge.labelUr)}</i>}{(o.notice || o.description) && <small dir="auto">{o.notice || pick(locale, o.description ?? '', o.descriptionUr)}</small>}</span>
+                <span className="btn">{ur ? 'اسٹور کھولیں' : 'Open store'}</span></Link>
+              {(o.items?.length ?? 0) > 0 && <Grid items={o.items!} rail />}
+            </section>
           );
         }
         if (s.template === 'local_stores') {
@@ -200,7 +201,7 @@ export default function HomePage() {
         }
         return null;
       })}
-      <Feed query="mode=all&sort=popular" title={ur ? 'آپ کے لیے' : 'Just for you'} />
+      {on('show_feed') && <Feed query="mode=all&sort=popular" title={ur ? 'آپ کے لیے' : 'Just for you'} />}
     </div>
   );
 }

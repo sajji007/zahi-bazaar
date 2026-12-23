@@ -13,7 +13,8 @@
     "restore-backup": "tsx src/db/restore-backup-cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "accounts-tool": "tsx src/db/accounts-tool.ts"
+    "accounts-tool": "tsx src/db/accounts-tool.ts",
+    "fresh-start": "tsx src/db/fresh-start-cli.ts"
   },
   "dependencies": {
     "hono": "^4",

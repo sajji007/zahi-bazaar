@@ -6,7 +6,7 @@ import type { AppVars, Db, Principal } from '../env';
 import { fail } from '../lib/errors';
 import { pushHostAllowed } from '../lib/webpush';
 import { flagGate, rateLimit } from '../middleware';
-import { can, enqueueJob, notify, requireUser, sellerIdsOf, shopPeople } from '../services/core';
+import { can, enqueueJob, notify, requireFlag, requireUser, sellerIdsOf, shopPeople } from '../services/core';
 import { OFFICIAL_SELLER_ID } from './seller';
 import { vapidKeys } from '../services/push';
 import { body, inTx, param } from './util';
@@ -93,6 +93,7 @@ const b64 = z.string().regex(/^[A-Za-z0-9_-]+$/);
 chatRoutes.post('/push/subscribe', rateLimit('push', 20, 3600), async (c) => {
   const p = requireUser(c.get('principal'));
   const b = await body(c, z.object({ endpoint: z.string().max(1000), p256dh: b64.length(87), auth: b64.min(20).max(24) }));
+  await requireFlag(c.get('db'), 'push_notifications');
   if (!pushHostAllowed(b.endpoint, c.get('env').APP_ENV === 'test')) fail('validation_failed', 'This browser is not supported for notifications');
   await inTx(c, async (tx) => {
     // a phone belongs to whoever signed in last on it

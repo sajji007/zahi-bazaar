@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Db, Principal } from '../env';
 import { fail } from '../lib/errors';
-import { audit, can, flagEnabled, requirePerm, requireSeller, requireUser, type SellerRole } from '../services/core';
+import { audit, can, customerRecordSql, flagEnabled, notifyStaff, requireFlag, requirePerm, requireSeller, requireUser, type SellerRole } from '../services/core';
 import { openState, type Hours } from '../services/hours';
 import { salesReport } from '../services/report';
 import { getSetting } from '../services/settings';
@@ -56,7 +56,7 @@ sellerRoutes.post('/seller/register', async (c) => {
     const [city] = await tx`SELECT seller_registration, name_en FROM cities WHERE id = ${b.cityId}`;
     if (!city) fail('city_unavailable', 'City not found');
     if (!city.seller_registration) fail('feature_disabled', `Seller registration is not open yet in ${city.name_en}`);
-    const [dupe] = await tx`SELECT 1 FROM sellers WHERE owner_user_id = ${p.userId} AND city_id = ${b.cityId} AND status <> 'rejected'`;
+    const [dupe] = await tx`SELECT 1 FROM sellers WHERE owner_user_id = ${p.userId} AND city_id = ${b.cityId} AND status NOT IN ('rejected', 'removed')`;
     if (dupe) fail('conflict', 'You already have a store application in this city');
     const [s] = await tx`INSERT INTO sellers (owner_user_id, business_name, owner_name, contact_phone, contact_email, business_category,
         city_id, area_id, shop_address, status, management_model, created_by, latitude, longitude, location_updated_at)
@@ -73,6 +73,7 @@ sellerRoutes.post('/seller/register', async (c) => {
                commission_due_days = ${Number(await getSetting(tx, 'seller.default_commission_due_days', ctx, 7))} WHERE id = ${s.id as string}`;
     await tx`INSERT INTO seller_delivery_settings (seller_id, default_charge) VALUES (${s.id as string}, ${Number(await getSetting(tx, 'delivery.default_seller_charge', ctx, 10000))})`;
     await tx`INSERT INTO user_roles (user_id, role_code, seller_id) VALUES (${p.userId}, 'seller_owner', ${s.id as string})`;
+    await notifyStaff(tx, 'alert_new_sellers', 'sellers.view', 'Nayi dukaan ki darkhwast', `${b.businessName}, ${city.name_en}`, '/admin/sellers');
     await audit(tx, p, 'seller.register', 'seller', s.id as string, { sellerId: s.id as string, cityId: b.cityId });
     return { sellerId: s.id, storeSlug, status: 'pending_verification' };
   });
@@ -112,6 +113,7 @@ sellerRoutes.get('/seller/:sellerId/dashboard', async (c) => {
 /** Weekly report for a shop: sales, orders, commission, top products, day by day (Pakistan days). */
 sellerRoutes.get('/seller/:sellerId/report', async (c) => {
   const { sellerId } = await gate(c, ['seller_owner', 'seller_manager'], 'sellers.view');
+  await requireFlag(c.get('db'), 'seller_reports');
   const days = Math.min(90, Math.max(1, Number(c.req.query('days') ?? 7) || 7));
   return c.json(await salesReport(c.get('db'), { sellerId, days }));
 });
@@ -156,12 +158,23 @@ sellerRoutes.put('/seller/:sellerId/location', async (c) => {
 
 sellerRoutes.patch('/seller/:sellerId/store', async (c) => {
   const { p, sellerId, staff, cityId } = await gate(c, MANAGERS, 'sellers.manage_catalog');
+  // a picture must be one that was uploaded for this very shop
+  const own = z.string().max(200).refine((k) => k.startsWith(`public/sellers/${sellerId}/`) || (sellerId === OFFICIAL_SELLER_ID && k.startsWith('public/platform/')), 'Upload the picture first');
   const b = await body(c, z.object({ name: z.string().trim().min(2).max(80).optional(), nameUr: z.string().max(80).optional(),
-    description: z.string().max(2000).optional(), descriptionUr: z.string().max(2000).optional(), logoKey: z.string().max(200).optional(),
+    description: z.string().max(2000).optional(), descriptionUr: z.string().max(2000).optional(), logoKey: own.optional(),
+    bannerKey: own.nullable().optional(), photoKeys: z.array(own).max(12).optional(), notice: z.string().trim().max(160).optional(),
+    color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
     pickupEnabled: z.boolean().optional(), pickupAddress: z.string().max(300).optional(), pickupHours: z.record(z.string(), z.string()).optional() }));
+  if (b.bannerKey || b.photoKeys?.length || b.notice || b.color) await requireFlag(c.get('db'), 'shop_look');
+  const most = b.photoKeys?.length ? Number(await getSetting(c.get('db'), 'seller.max_shop_photos', {}, 6)) : 0;
+  if ((b.photoKeys?.length ?? 0) > most) fail('validation_failed', `A shop can show at most ${most} pictures`);
   await c.get('db')`UPDATE stores SET name = coalesce(${b.name ?? null}, name), name_ur = coalesce(${b.nameUr ?? null}, name_ur),
       description = coalesce(${b.description ?? null}, description), description_ur = coalesce(${b.descriptionUr ?? null}, description_ur),
       logo_key = coalesce(${b.logoKey ?? null}, logo_key), pickup_enabled = coalesce(${b.pickupEnabled ?? null}, pickup_enabled),
+      banner_key = CASE WHEN ${b.bannerKey !== undefined} THEN ${b.bannerKey ?? null} ELSE banner_key END,
+      photo_keys = coalesce(${b.photoKeys ?? null}::text[], photo_keys),
+      notice = CASE WHEN ${b.notice !== undefined} THEN ${b.notice || null} ELSE notice END,
+      theme = CASE WHEN ${b.color !== undefined} THEN theme || jsonb_build_object('primary', ${b.color ?? null}::text) ELSE theme END,
       pickup_address = coalesce(${b.pickupAddress ?? null}, pickup_address),
       pickup_hours = coalesce(${b.pickupHours ? c.get('db').json(b.pickupHours as never) : null}, pickup_hours) WHERE seller_id = ${sellerId}`;
   if (staff) await audit(c.get('db'), p, 'store.update_by_staff', 'store', sellerId, { sellerId, cityId, after: b });
@@ -237,6 +250,7 @@ sellerRoutes.post('/seller/:sellerId/documents', async (c) => {
 
 sellerRoutes.post('/seller/:sellerId/staff', async (c) => {
   const { p, sellerId } = await gate(c, OWNER);
+  await requireFlag(c.get('db'), 'seller_team');
   const b = await body(c, z.object({ phoneOrEmail: z.string().min(5).max(120), role: z.enum(['manager', 'catalog', 'delivery']) }));
   const r = await inTx(c, async (tx) => {
     const key = b.phoneOrEmail.includes('@') ? b.phoneOrEmail.toLowerCase() : normalizePhone(b.phoneOrEmail);
@@ -267,6 +281,7 @@ sellerRoutes.post('/seller/:sellerId/appeals', async (c) => {
   const { sellerId } = await gate(c, OWNER);
   const b = await body(c, z.object({ subject: z.string().min(3).max(150), message: z.string().min(5).max(3000) }));
   const [a] = await c.get('db')`INSERT INTO seller_appeals (seller_id, subject, message) VALUES (${sellerId}, ${b.subject}, ${b.message}) RETURNING id`;
+  await notifyStaff(c.get('db'), 'alert_support', 'support.handle', 'Dukaandar ki appeal', b.subject, '/admin/support');
   return c.json({ id: a.id }, 201);
 });
 
@@ -339,7 +354,7 @@ sellerRoutes.get('/seller/:sellerId/products', async (c) => {
   const { sellerId } = await gate(c, CATALOG, 'sellers.view');
   const { limit, offset } = page(c);
   const status = c.req.query('status') ?? null;
-  const rows = await c.get('db')`SELECT p.id, p.slug, p.title_en, p.status, p.moderation_note, p.updated_at,
+  const rows = await c.get('db')`SELECT p.id, p.slug, p.title_en, p.status, p.moderation_note, p.updated_at, p.pinned_at IS NOT NULL AS pinned,
       (SELECT json_agg(json_build_object('id', v.id, 'sku', v.sku, 'price', v.price, 'salePrice', v.sale_price, 'onHand', i.on_hand, 'reserved', i.reserved, 'options', v.options))
          FROM product_variants v LEFT JOIN inventory i ON i.variant_id = v.id WHERE v.product_id = p.id) AS variants
       , (SELECT ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id WHERE pm.product_id = p.id ORDER BY pm.sort_order LIMIT 1) AS image_key
@@ -383,6 +398,7 @@ sellerRoutes.patch('/seller/:sellerId/products/:productId', async (c) => {
         publish_at = CASE WHEN ${b.publishAt !== undefined} THEN ${b.publishAt ?? null}::timestamptz ELSE publish_at END,
         unpublish_at = CASE WHEN ${b.unpublishAt !== undefined} THEN ${b.unpublishAt ?? null}::timestamptz ELSE unpublish_at END,
         status = ${back}, updated_at = now() WHERE id = ${productId}`;
+    if (back === 'pending_review' && cur.status !== back) await notifyStaff(tx, 'alert_products', 'products.moderate', 'Badla hua saman check karein', (b.titleEn ?? cur.title_en) as string, '/admin/products');
     await audit(tx, p, staff ? 'product.update_by_staff' : 'product.update', 'product', productId, { sellerId, cityId, after: b });
   });
   return c.json({ ok: true });
@@ -398,9 +414,10 @@ sellerRoutes.post('/seller/:sellerId/products/:productId/submit', async (c) => {
   const direct = s.status === 'approved' && !(await needsReview(db, sellerId, cur.category_id as string));
   const to = !direct ? 'pending_review' : liveStatus(cur.publish_at);
   const [r] = await db`UPDATE products SET status = ${to}, published_at = CASE WHEN ${direct} THEN coalesce(published_at, now()) ELSE published_at END, updated_at = now()
-                                 WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND status IN ('draft','rejected') RETURNING id`;
+                                 WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND status IN ('draft','rejected') RETURNING id, title_en`;
   if (!r) fail('conflict', 'Only draft or rejected products can be submitted');
   if (direct) return c.json({ status: to });
+  await notifyStaff(db, 'alert_products', 'products.moderate', 'Naya saman check karein', r.title_en as string, '/admin/products');
   return c.json({ status: 'pending_review', note: s.status === 'approved' ? undefined : 'Products go live after your store is approved' });
 });
 
@@ -473,7 +490,7 @@ sellerRoutes.patch('/seller/:sellerId/profile', async (c) => {
 sellerRoutes.get('/seller/:sellerId/shop', async (c) => {
   const { sellerId } = await gate(c, MANAGERS, 'sellers.view');
   const [r] = await c.get('db')`SELECT s.business_name, s.owner_name, s.contact_phone, s.contact_email, s.shop_address, st.name, st.name_ur, st.slug,
-      st.description, st.description_ur, st.logo_key, st.pickup_enabled, st.pickup_address,
+      st.description, st.description_ur, st.logo_key, st.banner_key, st.photo_keys, st.notice, st.theme->>'primary' AS color, st.pickup_enabled, st.pickup_address,
       to_char(st.opens_at, 'HH24:MI') AS opens_at, to_char(st.closes_at, 'HH24:MI') AS closes_at, st.closed_days, st.is_closed_now
       FROM sellers s JOIN stores st ON st.seller_id = s.id WHERE s.id = ${sellerId}`;
   return c.json({ shop: r, open: openState(r as Hours) });
@@ -552,6 +569,7 @@ sellerRoutes.post('/seller/:sellerId/inventory/:variantId/adjust', async (c) => 
  */
 sellerRoutes.post('/seller/:sellerId/products/import', async (c) => {
   const { p, sellerId } = await gate(c, CATALOG, 'sellers.manage_catalog');
+  await requireFlag(c.get('db'), 'product_import');
   const b = await body(c, z.object({ csv: z.string().min(10).max(2_000_000) }));
   const rows = parseCsv(b.csv);
   const header = rows.shift()?.map((h) => h.trim().toLowerCase()) ?? [];
@@ -615,11 +633,41 @@ sellerRoutes.get('/seller/:sellerId/orders', async (c) => {
   const rows = await c.get('db')`SELECT so.id, so.sub_number, so.status, so.delivery_method, so.items_total, so.shipping_charge, so.cod_amount,
       so.created_at, o.order_number, o.payment_method, coalesce(o.address_snapshot->>'recipientName', o.address_snapshot->>'name') AS customer_name, o.address_snapshot->>'phone' AS customer_phone,
       o.address_snapshot->>'line1' AS address_line, o.address_snapshot->>'landmark' AS landmark, ar.name_en AS area_name,
+      (SELECT json_agg(json_build_object('title', oi.title_snapshot, 'options', oi.options_snapshot, 'qty', oi.qty - oi.cancelled_qty, 'unit', oi.unit_price, 'total', oi.line_total,
+          'image', (SELECT ma.storage_key FROM product_variants v JOIN product_media pm ON pm.product_id = v.product_id JOIN media_assets ma ON ma.id = pm.media_id WHERE v.id = oi.variant_id ORDER BY pm.sort_order LIMIT 1)))
+         FROM order_items oi WHERE oi.seller_order_id = so.id) AS items,
+      -- how this customer's earlier orders ended, on all of Zahi Bazaar: two numbers only, never where or what
+      ${customerRecordSql(c.get('db'))},
+      EXISTS (SELECT 1 FROM seller_blocks sb WHERE sb.seller_id = so.seller_id AND sb.customer_id = o.customer_id) AS blocked,
       (SELECT da.assignee_user_id FROM delivery_assignments da JOIN shipments sh ON sh.id = da.shipment_id WHERE sh.seller_order_id = so.id AND da.assignee_type = 'seller_staff' AND da.status <> 'reassigned' ORDER BY da.created_at DESC LIMIT 1) AS staff_id
       FROM seller_orders so JOIN orders o ON o.id = so.order_id LEFT JOIN areas ar ON ar.id = o.dest_area_id
       WHERE so.seller_id = ${sellerId} AND (${status}::text IS NULL OR so.status = ${status})
       ORDER BY so.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
   return c.json({ orders: rows });
+});
+
+/** "No more orders from this customer": the shop's own decision, for its own shop only. Undone the same way. */
+sellerRoutes.post('/seller/:sellerId/orders/:soId/block', async (c) => {
+  const { p, sellerId, cityId } = await gate(c, MANAGERS);
+  const b = await body(c, z.object({ blocked: z.boolean() })), db = c.get('db');
+  if (b.blocked) await requireFlag(db, 'customer_block');
+  const [o] = await db`SELECT o.customer_id FROM seller_orders so JOIN orders o ON o.id = so.order_id WHERE so.id = ${param(c, 'soId')} AND so.seller_id = ${sellerId}`;
+  if (!o?.customer_id) fail('not_found', 'Order not found');
+  if (b.blocked) await db`INSERT INTO seller_blocks (seller_id, customer_id) VALUES (${sellerId}, ${o!.customer_id as string}) ON CONFLICT DO NOTHING`;
+  else await db`DELETE FROM seller_blocks WHERE seller_id = ${sellerId} AND customer_id = ${o!.customer_id as string}`;
+  await audit(db, p, b.blocked ? 'seller.block_customer' : 'seller.unblock_customer', 'user', o!.customer_id as string, { sellerId, cityId });
+  return c.json({ blocked: b.blocked });
+});
+
+/** The shop's best items stand first on its page. */
+sellerRoutes.post('/seller/:sellerId/products/:productId/pin', async (c) => {
+  const { sellerId } = await gate(c, CATALOG);
+  const b = await body(c, z.object({ pinned: z.boolean() })), db = c.get('db'), id = param(c, 'productId'); let most = 8;
+  if (b.pinned && Number((await db`SELECT count(*)::int AS n FROM products WHERE seller_id = ${sellerId} AND pinned_at IS NOT NULL AND deleted_at IS NULL AND id <> ${id}`)[0].n) >= (most = Number(await getSetting(db, 'seller.max_first_items', {}, 8))))
+    fail('conflict', `${most} items are already first. Take one down before adding another.`);
+  const [r] = await db`UPDATE products SET pinned_at = ${b.pinned ? db`now()` : null} WHERE id = ${id} AND seller_id = ${sellerId} AND deleted_at IS NULL RETURNING id`;
+  if (!r) fail('not_found', 'Product not found');
+  return c.json({ pinned: b.pinned });
 });
 
 sellerRoutes.get('/seller/:sellerId/orders/:soId', async (c) => {

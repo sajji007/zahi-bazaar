@@ -2,17 +2,20 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, isLoggedIn, mediaUrl, rs } from '@/lib/api';
-import { useFlagOn } from '@/lib/flags';
+import { useFlagOn, useFlags } from '@/lib/flags';
 import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { ProductFile, ProductOptions, SellerCoupons, SellerMoney, SellerReturns, SellerReviews, SellerTeam } from '@/components/SellerMore';
+import { SellerOrders } from '@/components/SellerOrders';
+import { ShareShop, ShopLook } from '@/components/ShopLook';
+import { Icon } from '@/components/icons';
 import { PushCard } from '@/components/PushCard';
 import { ChatList, ChatRoom } from '@/components/Chat';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
 
 const STATUS_LABEL: Record<string, string> = { pending_verification: 'Waiting for approval', rejected: 'Not approved', suspended: 'Suspended', temporarily_closed: 'Closed for now', draft: 'Draft' };
 const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', chat: 'Chat', products: 'Products', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai', returns: 'Wapsi', money: 'Hisab', coupons: 'Coupons', reviews: 'Raaye', team: 'Team' };
-const TAB_ICON: Record<string, string> = { dashboard: '🏠', orders: '📦', chat: '💬', products: '🏷️', shop: '🏪', delivery: '🚚', documents: '📄', earnings: '💰', returns: '↩️', money: '🧾', coupons: '🎟️', reviews: '⭐', team: '👥' };
+const TAB_ICON: Record<string, string> = { dashboard: 'home', orders: 'box', chat: 'chat', products: 'tag', shop: 'shop', delivery: 'truck', documents: 'page', earnings: 'chart', returns: 'back', money: 'cash', coupons: 'bolt', reviews: 'star', team: 'user' };
 const UR_DAYS = ['Itwar', 'Peer', 'Mangal', 'Budh', 'Jumeraat', 'Juma', 'Hafta'];
 const PRODUCT_STATUS: Record<string, string> = { draft: 'Draft (not sent)', pending_review: 'Waiting for Zahi Bazaar check', published: 'Live', rejected: 'Needs changes', archived: 'Hidden' };
 const ORDER_STATUS: Record<string, string> = {
@@ -113,7 +116,7 @@ function Documents({ sellerId, compact }: { sellerId: string; compact?: boolean 
   );
 }
 
-type ProductRow = { id: string; slug: string; title_en: string; status: string; moderation_note: string | null; image_key: string | null;
+type ProductRow = { pinned?: boolean; id: string; slug: string; title_en: string; status: string; moderation_note: string | null; image_key: string | null;
   variants: { id: string; sku: string; price: number; salePrice: number | null; onHand: number | null; reserved: number | null }[] | null };
 type ProductDetail = { product: { id: string; slug: string; status: string; title_en: string; title_ur: string | null; description_en: string | null;
   category_id: string; moderation_note: string | null; was_live: boolean; publish_at: string | null; unpublish_at: string | null };
@@ -207,7 +210,8 @@ function Products({ sellerId }: { sellerId: string }) {
   const cats = useApi<{ categories: { id: string; name_en: string }[] }>('/categories');
   const [editing, setEditing] = useState<string | null>(null);
   const [f, setF] = useState({ titleEn: '', titleUr: '', categoryId: '', descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false });
-  const [img, setImg] = useState<File | null>(null);
+  const fromFile = useFlagOn('product_import');
+  const [imgs, setImgs] = useState<File[]>([]);
   const act = useAction();
   const rowAct = useAction();
   // Checked here first, so the seller sees exactly what to fix next to the field.
@@ -219,8 +223,8 @@ function Products({ sellerId }: { sellerId: string }) {
     const r = await api<{ id: string }>(`/seller/${sellerId}/products`, { method: 'POST', body: {
       titleEn: f.titleEn, titleUr: f.titleUr || undefined, categoryId: f.categoryId, descriptionEn: f.descriptionEn || undefined, allowCourier: f.allowCourier,
       variants: [{ sku: f.sku || `SKU-${Date.now()}`, price: Math.round(Number(f.price) * 100), salePrice: f.salePrice ? Math.round(Number(f.salePrice) * 100) : null, stock: Number(f.stock) }] } });
-    if (img) { const u = await uploadFile(img, 'product', sellerId); await api(`/seller/${sellerId}/products/${r.id}/media`, { method: 'POST', body: { mediaId: u.id } }); }
-    setF({ titleEn: '', titleUr: '', categoryId: f.categoryId, descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false }); setImg(null);
+    for (const [n, img] of imgs.entries()) { const u = await uploadFile(img, 'product', sellerId); await api(`/seller/${sellerId}/products/${r.id}/media`, { method: 'POST', body: { mediaId: u.id, sortOrder: n } }); }
+    setF({ titleEn: '', titleUr: '', categoryId: f.categoryId, descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false }); setImgs([]);
     list.reload();
   }, 'Product saved. Tap "Send for check" next to it so Zahi Bazaar can put it live.');
   const rowDo = (path: string, method: string, ok: string, ask?: string) => { if (ask && !confirm(ask)) return; rowAct.run(() => api(`/seller/${sellerId}/products/${path}`, { method }), ok).then(list.reload); };
@@ -228,7 +232,7 @@ function Products({ sellerId }: { sellerId: string }) {
     <div className="two">
       <div className="stack">
         <Msg error={rowAct.error ?? list.error} ok={rowAct.ok} />
-        <ProductFile sellerId={sellerId} onDone={list.reload} />
+        {fromFile && <ProductFile sellerId={sellerId} onDone={list.reload} />}
         {list.data && !list.data.products.length && <p className="muted">No products yet. Add your first one with the form.</p>}
         <table><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th></th></tr></thead><tbody>
           {list.data?.products.map((p) => { const v = p.variants?.[0]; return <tr key={p.id}>
@@ -241,6 +245,7 @@ function Products({ sellerId }: { sellerId: string }) {
               <button className="btn secondary" onClick={() => setEditing(p.id)}>Edit</button>
               {['draft', 'rejected'].includes(p.status) && <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/submit`, 'POST', 'Sent for check')}>Send for check</button>}
               {p.status === 'published' && <Link className="btn ghost" href={`/p/${p.slug}`}>View</Link>}
+              {p.status === 'published' && <button className={`btn${p.pinned ? '' : ' ghost'}`} aria-pressed={!!p.pinned} disabled={rowAct.busy} onClick={() => rowAct.run(() => api(`/seller/${sellerId}/products/${p.id}/pin`, { method: 'POST', body: { pinned: !p.pinned } }), p.pinned ? 'Upar se hata diya' : 'Ab yeh dukaan mein sab se upar hai').then(list.reload)}><Icon name="up" size={17} /> {p.pinned ? 'Sab se upar' : 'Upar rakhein'}</button>}
               <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/duplicate`, 'POST', 'Copy ban gayi (Draft). Edit kar ke stock likhein.')}>Copy</button>
               {p.status !== 'archived' ? <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/archive`, 'POST', 'Hidden from customers', `Hide "${p.title_en}" from customers? You can show it again later.`)}>Hide</button>
                 : <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/unarchive`, 'POST', 'Shown again')}>Show</button>}
@@ -267,46 +272,11 @@ function Products({ sellerId }: { sellerId: string }) {
         {saleErr && <div className="alert err">{saleErr}</div>}
         <label>SKU</label><input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} />
         <label><input type="checkbox" checked={f.allowCourier} onChange={(e) => setF({ ...f, allowCourier: e.target.checked })} /> Also sell nationwide by courier</label>
-        <label>Photo (JPG, PNG or WEBP, up to 5 MB)</label><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setImg(e.target.files?.[0] ?? null)} />
+        <label className="addpic wide"><Icon name="image" size={26} />{imgs.length ? `${imgs.length} tasveer chuni` : 'Tasveerein chunein (aik sath kayi)'}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => setImgs([...(e.target.files ?? [])].slice(0, 8))} /></label>
+        {imgs.length > 0 && <div className="picrow">{imgs.map((x) => <span key={x.name + x.size}><img src={URL.createObjectURL(x)} alt="" /></span>)}</div>}
         <p><button className="btn" disabled={act.busy || !f.titleEn || !f.categoryId || !f.price || !!priceErr || !!saleErr || !!titleErr} onClick={create}>Save product</button></p>
         <Msg error={act.error} ok={act.ok} />
       </div>}
-    </div>
-  );
-}
-
-function Orders({ sellerId }: { sellerId: string }) {
-  const list = useApi<{ orders: { id: string; sub_number: string; order_number: string; status: string; delivery_method: string; items_total: number; cod_amount: number;
-    customer_name: string; customer_phone: string | null; address_line: string | null; landmark: string | null; area_name: string | null; staff_id: string | null; created_at: string }[] }>(`/seller/${sellerId}/orders`);
-  const team = useApi<{ staff: { user_id: string; role_code: string; full_name: string }[] }>(`/seller/${sellerId}/staff`);
-  const drivers = [...new Map((team.data?.staff ?? []).filter((x) => x.role_code !== 'seller_catalog').map((x) => [x.user_id, x])).values()];
-  const act = useAction();
-  useEffect(() => { const t = setInterval(list.reload, 30000); return () => clearInterval(t); }, [list.reload]);
-  const move = (id: string, to: string) => {
-    let body: Record<string, string> = { to };
-    if (to === 'delivered') { const code = prompt('Enter the confirmation code the customer tells you'); if (!code) return; body = { to, code }; }
-    if (['cancelled', 'delivery_failed'].includes(to)) { const r = prompt('Reason (the customer will see it)'); if (!r) return; body = { to, failedReason: r, note: r }; }
-    act.run(() => api(`/seller/${sellerId}/orders/${id}/status`, { method: 'POST', body }), 'Updated').then(list.reload);
-  };
-  const wa = (phone: string, o: { customer_name: string; sub_number: string; status: string }) => `https://wa.me/${phone.replace(/[^0-9]/g, '').replace(/^0/, '92')}?text=${encodeURIComponent(
-    `Assalam o Alaikum ${o.customer_name}, aap ka Zahi Bazaar order ${o.sub_number}: ${ORDER_STATUS[o.status] ?? o.status}.`)}`;
-  return (
-    <div className="stack"><Msg error={act.error ?? list.error} ok={act.ok} />
-      {list.data && !list.data.orders.length && <p className="muted">No orders yet. New orders appear here, and the page checks every 30 seconds.</p>}
-      <table><thead><tr><th>Order</th><th>Customer</th><th>Delivery</th><th>Amount</th><th>Status</th><th>Next step</th></tr></thead><tbody>
-        {list.data?.orders.map((o) => <tr key={o.id} style={o.status === 'pending' ? { background: '#fff6e8' } : undefined}>
-          <td>{o.sub_number}<div className="muted">{new Date(o.created_at).toLocaleString()}</div></td>
-          <td>{o.customer_name}<div className="muted">{[o.address_line, o.area_name, o.landmark].filter(Boolean).join(', ')}</div>
-            {o.customer_phone && <div className="row" style={{ gap: 6 }}><a href={`tel:${o.customer_phone}`}>Call</a><a href={wa(o.customer_phone, o)} target="_blank" rel="noopener noreferrer">WhatsApp</a></div>}</td>
-          <td>{({ seller_delivery: 'Shop delivers', zahi_rider: 'Zahi rider', courier: 'Courier', pickup: 'Customer picks up' } as Record<string, string>)[o.delivery_method] ?? o.delivery_method}
-            {drivers.length > 1 && o.delivery_method === 'seller_delivery' && ['confirmed', 'preparing', 'assigned_for_delivery'].includes(o.status) && <select aria-label="Kaun le kar jaye" style={{ marginTop: 6 }} disabled={act.busy} value={o.staff_id ?? ''}
-              onChange={(e) => act.run(() => api(`/seller/${sellerId}/orders/${o.id}/assign`, { method: 'POST', body: { staffUserId: e.target.value } }), 'Updated').then(list.reload)}><option value="" disabled>Kaun le kar jaye?</option>{drivers.map((x) => <option key={x.user_id} value={x.user_id}>{x.full_name}</option>)}</select>}</td>
-          <td>{rs(o.items_total)}<div className="muted">Collect {rs(o.cod_amount)}</div></td>
-          <td><span className={`badge ${o.status === 'pending' ? 'orange' : ''}`}>{ORDER_STATUS[o.status] ?? o.status}</span></td>
-          <td className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{(NEXT[o.status] ?? []).filter((x) => o.delivery_method === 'courier' || x !== 'shipped')
-            .filter((x) => o.delivery_method !== 'pickup' || !['assigned_for_delivery', 'out_for_delivery'].includes(x))
-            .map((x) => <button key={x} className={x === 'cancelled' || x === 'delivery_failed' ? 'btn ghost' : 'btn secondary'} disabled={act.busy} onClick={() => move(o.id, x)}>{ACTION_LABEL[x] ?? x}</button>)}</td></tr>)}
-      </tbody></table>
     </div>
   );
 }
@@ -388,13 +358,13 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
 }
 
 type ShopData = { shop: { business_name: string; owner_name: string; contact_phone: string | null; contact_email: string | null; shop_address: string | null;
-  name: string; name_ur: string | null; slug: string; description: string | null; description_ur: string | null; logo_key: string | null } };
+  name: string; name_ur: string | null; slug: string; description: string | null; description_ur: string | null; logo_key: string | null; banner_key: string | null; photo_keys: string[]; notice: string | null; color: string | null } };
 
 /** "My shop": what customers see (name, logo, about) and the shop's contact details. Timings and pickup are on the Delivery tab. */
 function MyShop({ sellerId, isOwner, onSaved }: { sellerId: string; isOwner: boolean; onSaved: () => void }) {
   const d = useApi<ShopData>(`/seller/${sellerId}/shop`, [sellerId]);
   const [f, setF] = useState<null | { name: string; nameUr: string; description: string; descriptionUr: string; phone: string; address: string }>(null);
-  const act = useAction();
+  const act = useAction(), look = useFlagOn('shop_look');
   useEffect(() => {
     if (!d.data || f) return;
     const sh = d.data.shop;
@@ -412,9 +382,11 @@ function MyShop({ sellerId, isOwner, onSaved }: { sellerId: string; isOwner: boo
     await api(`/seller/${sellerId}/store`, { method: 'PATCH', body: { logoKey: u.key } });
     d.reload();
   }, 'Logo saved');
-  return (
-    <div className="card stack" style={{ maxWidth: 640 }}>
-      <h3 style={{ marginTop: 0 }}>My shop</h3>
+  return (<div className="stack" style={{ maxWidth: 760 }}>
+    {look && <ShopLook sellerId={sellerId} shop={sh} onSaved={d.reload} />}
+    <ShareShop shop={sh} />
+    <div className="card stack">
+      <h3 style={{ marginTop: 0 }}>Naam, logo aur rabta</h3>
       <div className="row" style={{ gap: 12 }}>
         <img src={mediaUrl(sh.logo_key)} alt="Shop logo" width={72} height={72} style={{ objectFit: 'cover', borderRadius: 12, background: '#fff' }} />
         <label className="btn secondary" style={{ cursor: 'pointer' }}>{sh.logo_key ? 'Change logo' : 'Add logo'}<input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
@@ -432,7 +404,7 @@ function MyShop({ sellerId, isOwner, onSaved }: { sellerId: string; isOwner: boo
       <p className="muted" style={{ margin: 0 }}>Map location is at the top of this page. Timings and delivery are on the Delivery tab.</p>
       <p><button className="btn" disabled={act.busy || f.name.trim().length < 2} onClick={save}>{act.busy ? 'Saving…' : 'Save shop details'}</button></p>
       <Msg error={act.error} ok={act.ok} />
-    </div>
+    </div></div>
   );
 }
 
@@ -557,7 +529,7 @@ function ShopLocation({ seller, onSaved }: { seller: Mine; onSaved: () => void }
 export default function SellerCenter({ official = false }: { official?: boolean }) {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [tab, setTab] = useState('dashboard');
-  const [sel, setSel] = useState<string | null>(null), [chatId, setChatId] = useState<string | null>(null), chat = useFlagOn('chat');
+  const [sel, setSel] = useState<string | null>(null), [chatId, setChatId] = useState<string | null>(null), chat = useFlagOn('chat'), off = useFlags();
   // a notification on the phone opens the right place: /seller?tab=orders, /seller?tab=chat&chat=…
   useEffect(() => { const q = new URLSearchParams(window.location.search), t = q.get('tab'); if (t && t in TAB_LABEL) setTab(t); setChatId(q.get('chat')); }, []);
   useEffect(() => setAuthed(isLoggedIn()), []);
@@ -587,7 +559,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
   if (!mine.data) return <Msg error={mine.error} />;
   if (!seller) return official ? <div className="alert info">Is account ko Official Store chalane ki ijazat nahi (official_store.manage).</div> : <Register onDone={mine.reload} />;
   const approved = seller.status === 'approved';
-  const tabs = ['dashboard', 'orders', ...(chat && approved ? ['chat'] : []), 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings', 'money', 'returns', 'coupons', 'reviews', 'team'] : [])];
+  const tabs = ['dashboard', 'orders', ...(chat && approved ? ['chat'] : []), 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings', 'money', 'returns', 'coupons', 'reviews', 'team'] : [])].filter((t) => !({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t] || off(({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t]));
   const owner = (seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true;
   return (
     <div className="stack seller3">
@@ -610,7 +582,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
         </div>
       )}
       <div className="sgrid" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-        <span className="aico">{TAB_ICON[t]}</span>{TAB_LABEL[t]}{t === 'orders' && newOrders ? <span className="acount">{newOrders}</span> : t === 'chat' && unread ? <span className="acount">{unread}</span> : null}</button>)}</div>
+        <span className="aico"><Icon name={TAB_ICON[t]} /></span>{TAB_LABEL[t]}{t === 'orders' && newOrders ? <span className="acount">{newOrders}</span> : t === 'chat' && unread ? <span className="acount">{unread}</span> : null}</button>)}</div>
       {tab === 'dashboard' && <>
         {approved && <OpenSwitch sellerId={seller.id} />}
         <ShopLocation seller={seller} onSaved={mine.reload} />
@@ -621,7 +593,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
       </>}
       {tab === 'chat' && approved && (chatId ? <ChatRoom key={chatId} id={chatId} ur={false} onBack={() => setChatId(null)} /> : <ChatList key={seller.id} sellerId={seller.id} ur={false} onOpen={setChatId} />)}
       {tab === 'products' && <Products sellerId={seller.id} />}
-      {tab === 'orders' && <Orders sellerId={seller.id} />}
+      {tab === 'orders' && <SellerOrders sellerId={seller.id} shopName={(seller as Mine & { store_name?: string }).store_name ?? seller.business_name} next={NEXT} label={ORDER_STATUS} action={ACTION_LABEL} />}
       {tab === 'delivery' && <Delivery sellerId={seller.id} onSaved={setup.reload} />}
       {tab === 'shop' && <><MyShop sellerId={seller.id} isOwner={(seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true} onSaved={mine.reload} />
         {approved && <ShopHours sellerId={seller.id} />}</>}

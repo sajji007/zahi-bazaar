@@ -3,7 +3,7 @@
 // settlements, audit logs and legal records are never deleted (use reversals, archival or anonymisation instead).
 import type { Db, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
-import { audit } from './core';
+import { audit, notifyStaff } from './core';
 import { getSetting } from './settings';
 
 interface Check { sql: (db: Db, id: string) => Promise<number>; message: string }
@@ -101,6 +101,7 @@ export async function softDelete(db: Db, p: Principal, type: string, id: string,
   if (problems.length) throw new AppError('conflict', problems.map((x) => `${x.message} (${x.count})`).join('; '), { blockedBy: problems });
   await db`UPDATE ${db(e.table)} SET deleted_at = now(), deleted_by = ${p.userId}, delete_reason = ${reason} WHERE ${db(e.idCol)} = ${id}`;
   if (e.onDelete) await e.onDelete(db, id);
+  await notifyStaff(db, 'alert_deletes', 'trash.view', 'Kuch hataya gaya', `${type.replace(/_/g, ' ')}: ${row[e.label] ?? id}. Trash se wapas aa sakta hai.`, '/admin/trash');
   await audit(db, p, 'trash.deleted', type, id, { before: row, reason });
   return { type, id, label: row[e.label] ?? id };
 }

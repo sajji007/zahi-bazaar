@@ -5,7 +5,7 @@ import type { AppVars, Db } from '../env';
 import { fail } from '../lib/errors';
 import { allFlags } from '../services/core';
 import { getPublished, OFFICIAL_STORE_ID, storeDocKey } from '../services/config';
-import { publicSettings } from '../services/settings';
+import { getSetting, publicSettings } from '../services/settings';
 import { platformOf } from '../middleware';
 import { deliverableSql, deliveryOptions } from '../services/shipping';
 import { body, page, uuid, type C } from './util';
@@ -144,11 +144,17 @@ publicRoutes.get('/home', async (c) => {
                             JOIN sellers s ON s.id = st.seller_id WHERE s.city_id = ${cityId} AND s.status = 'approved' AND st.is_active
                               AND NOT st.is_official
                             ORDER BY st.rating_avg DESC, st.created_at LIMIT 12` : Promise.resolve([]);
+  // the owner's own items in his part of the home page: those he put first, then the best sellers
+  const officialItems = async () => {
+    const n = Number(await getSetting(db, 'website.official_home_items', {}, 8));
+    return n > 0 ? db`SELECT ${productCard(db)} FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
+        WHERE p.store_id = ${OFFICIAL_STORE_ID} AND p.status = 'published' AND p.deleted_at IS NULL ORDER BY p.pinned_at IS NULL, p.pinned_at DESC, p.sold_count DESC, p.created_at DESC LIMIT ${n}` : [];
+  };
   const officialQ = (async () => {
     if (!(flags.official_store && sections.some((s) => s.template === 'official_store'))) return null;
     const [b, [st]] = await Promise.all([getPublished<Record<string, unknown>>(db, storeDocKey(OFFICIAL_STORE_ID)),
-      db`SELECT slug, is_active FROM stores WHERE id = ${OFFICIAL_STORE_ID}`]);
-    return b && b.isActive && st?.is_active && (b.homepage as { visible: boolean }).visible ? { id: OFFICIAL_STORE_ID, slug: st.slug, ...b } : null;
+      db`SELECT slug, is_active, name, name_ur, description, description_ur, notice, banner_key, logo_key, theme->>'primary' AS color FROM stores WHERE id = ${OFFICIAL_STORE_ID}`]);
+    return b && b.isActive && st?.is_active && (b.homepage as { visible: boolean }).visible ? { id: OFFICIAL_STORE_ID, slug: st.slug, ...b, name: st.name, nameUr: st.name_ur, description: st.description, descriptionUr: st.description_ur, notice: st.notice, bannerKey: st.banner_key, logoKey: st.logo_key, color: st.color, items: await officialItems() } : null;
   })();
   const featuredQ: Promise<readonly unknown[]> = city && sections.some((s) => s.template === 'featured_stores')
     ? db`SELECT DISTINCT st.slug, st.name, st.name_ur, st.logo_key, st.rating_avg, st.is_verified, ci.name_en AS city_name FROM promotions pr JOIN sellers s ON s.id = pr.seller_id JOIN stores st ON st.seller_id = s.id
@@ -287,7 +293,7 @@ publicRoutes.post('/delivery-options', async (c) => {
 
 publicRoutes.get('/stores/:slug', async (c) => {
   const db = c.get('db');
-  const [st] = await db`SELECT st.id, st.slug, st.name, st.name_ur, st.description, st.description_ur, st.logo_key, st.banner_key, st.is_verified,
+  const [st] = await db`SELECT st.id, st.slug, st.name, st.name_ur, st.description, st.description_ur, st.logo_key, st.banner_key, st.photo_keys, st.notice, st.is_verified,
                                st.is_official, st.show_badge, st.theme, st.is_active,
                                st.pickup_enabled, st.pickup_address, st.pickup_hours, st.rating_avg, st.rating_count,
                                st.opens_at, st.closes_at, st.closed_days, st.is_closed_now,
@@ -295,10 +301,12 @@ publicRoutes.get('/stores/:slug', async (c) => {
                           FROM stores st JOIN sellers s ON s.id = st.seller_id JOIN cities ci ON ci.id = s.city_id
                          WHERE st.slug = ${c.req.param('slug')}`;
   if (!st || st.status !== 'approved' || !st.is_active) fail('not_found', 'Store not found');
-  if (st.is_official && !(await allFlags(db, null, { platform: platformOf(c) })).official_store) fail('not_found', 'Store not found');
+  const flags = await allFlags(db, null, { platform: platformOf(c) });
+  if (st.is_official && !flags.official_store) fail('not_found', 'Store not found');
+  if (flags.shop_look === false && !st.is_official) Object.assign(st, { banner_key: null, photo_keys: [], notice: null, theme: {} });
   const { limit, offset } = page(c);
   const products = await db`SELECT ${productCard(db)} FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
-                             WHERE p.store_id = ${st.id as string} AND p.status = 'published' AND p.deleted_at IS NULL ORDER BY p.sold_count DESC LIMIT ${limit} OFFSET ${offset}`;
+                             WHERE p.store_id = ${st.id as string} AND p.status = 'published' AND p.deleted_at IS NULL ORDER BY p.pinned_at IS NULL, p.pinned_at DESC, p.sold_count DESC LIMIT ${limit} OFFSET ${offset}`;
   const { status: _s, is_active: _a, ...store } = st;
   return c.json({ store: { ...store, open: openState(st as Hours) }, products });
 });

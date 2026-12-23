@@ -45,3 +45,6 @@ diff "$TMP/restored" "$TMP/after" || { echo "UPGRADE REHEARSAL FAILED: the numbe
 [ "$(q "$COPY" "SELECT coalesce(sum(debit),0) = coalesce(sum(credit),0) FROM ledger_entries")" = t ] || { echo "UPGRADE REHEARSAL FAILED: ledger not balanced"; exit 1; }
 echo "UPGRADE REHEARSAL PASSED: the same numbers before and after"
 echo "Open orders: $(q "$COPY" "SELECT count(*) FROM seller_orders WHERE status NOT IN ('delivered','completed','cancelled','returned')"); staff logins with email: $(q "$COPY" "SELECT count(DISTINCT u.id) FROM users u JOIN user_roles r ON r.user_id = u.id WHERE r.role_code = 'super_admin' AND u.email IS NOT NULL")"
+# The start from zero is tried on the copy too, so that a table or link nobody thought of shows up here and not on the live site.
+DATABASE_URL="$COPY" MODE=run CONFIRM="START FROM ZERO" SETUP_HASH=$(printf rehearsal | sha256sum | cut -d' ' -f1) pnpm --silent --filter ./apps/api fresh-start | sed 's/^/  copy: /'
+echo "FRESH START REHEARSAL PASSED (on the copy only)"

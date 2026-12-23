@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AppVars } from '../env';
 import { fail } from '../lib/errors';
 import { quoteOrPlace } from '../services/checkout';
-import { flagEnabled, requireUser } from '../services/core';
+import { flagEnabled, notifyStaff, requireUser } from '../services/core';
 import { normalizePhone } from '../services/auth';
 import { deliveryCode, transition, type SubStatus } from '../services/orders';
 import { requestReturn } from '../services/finance';
@@ -276,6 +276,7 @@ customerRoutes.post('/support/tickets', rateLimit('ticket', 10, 3600), async (c)
     const [t] = await tx`INSERT INTO support_tickets (ticket_number, opened_by, category, order_id, city_id, subject)
                          VALUES (${num}, ${p.userId}, ${b.category}, ${b.orderId ?? null}, ${cityId}, ${b.subject}) RETURNING id, ticket_number`;
     await tx`INSERT INTO ticket_messages (ticket_id, author_id, body) VALUES (${t.id as string}, ${p.userId}, ${b.message})`;
+    await notifyStaff(tx, 'alert_support', 'support.handle', 'Madad ki darkhwast', `${b.subject}`, '/admin/support');
     return t;
   });
   return c.json(r, 201);
@@ -306,6 +307,7 @@ customerRoutes.post('/support/tickets/:id/messages', async (c) => {
   if (!t) fail('not_found', 'Ticket not found');
   if (t.status === 'closed') fail('conflict', 'This ticket is closed. Please open a new one.');
   await db`INSERT INTO ticket_messages (ticket_id, author_id, body) VALUES (${t.id as string}, ${p.userId}, ${b.body})`;
+  await notifyStaff(db, 'alert_support', 'support.handle', 'Shikayat par naya jawab', b.body, '/admin/support');
   await db`UPDATE support_tickets SET status = CASE WHEN status = 'waiting_customer' THEN 'assigned' ELSE status END, updated_at = now() WHERE id = ${t.id as string}`;
   return c.json({ ok: true }, 201);
 });

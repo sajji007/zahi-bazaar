@@ -83,6 +83,12 @@ class Panel extends StatelessWidget {
       );
 }
 
+/// "#0A7D4F" → a colour; the shop's own, or [other] when it has none.
+Color shopColor(Object? hex, [Color other = const Color(0xFF2F5BFF)]) {
+  final n = hex is String && RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(hex) ? int.parse(hex.substring(1), radix: 16) : null;
+  return n == null ? other : Color(0xFF000000 | n);
+}
+
 class SectionHead extends StatelessWidget {
   const SectionHead(this.text, {super.key, this.onAll, this.end});
   final Widget? end;

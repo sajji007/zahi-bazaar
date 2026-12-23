@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, isLoggedIn, setSession } from '@/lib/api';
 import { useApi } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import { ROOMS, roomCount, whereAmI } from '@/lib/admin-nav';
 
 // Roles that are NOT staff. Every other role (super_admin, admin_staff, finance, city_manager, support_agent, custom staff roles) is staff.
@@ -38,7 +39,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/admin/login'); });
   };
 
-  const door = path === '/admin/login';
+  const door = path === '/admin/login' || path === '/admin/setup';
   useEffect(() => { if (st.kind === 'out' && !door) router.replace(`/admin/login?next=${encodeURIComponent(path)}`); }, [st.kind, door, path, router]);
   if (door) return <>{children}</>;
   if (st.kind === 'loading' || st.kind === 'out') return <div className="card">Checking your account…</div>;
@@ -63,14 +64,14 @@ function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaW
   return (
     <div className="admin3">
       <nav className="rooms" aria-label="Admin rooms">{ROOMS.map((r) => { const n = roomCount(r, counts.data); return (
-        <Link key={r.id} href={r.href} className={r.id === room.id ? 'on' : ''} aria-current={r.id === room.id ? 'true' : undefined}><span className="aico" aria-hidden>{r.icon}</span><span>{r.label}</span>{n > 0 && <b className="acount">{n}</b>}</Link>); })}
+        <Link key={r.id} href={r.href} className={r.id === room.id ? 'on' : ''} aria-current={r.id === room.id ? 'true' : undefined}><span className="aico"><Icon name={r.icon} /></span><span>{r.label}</span>{n > 0 && <b className="acount">{n}</b>}</Link>); })}
         <button type="button" onClick={onRelogin}>Logout</button></nav>
       <div className="admin2">
         <aside aria-label={room.label}>
-          {room.id === 'settings' && <Link href="/admin" className={path === '/admin' ? 'on' : ''}><span className="aico" aria-hidden>🏠</span><span className="alabel">Tamam settings</span></Link>}
+          {room.id === 'settings' && <Link href="/admin" className={path === '/admin' ? 'on' : ''}><span className="aico"><Icon name="home" size={20} /></span><span className="alabel">Tamam settings</span></Link>}
           {room.groups.map((g) => <div key={g.title}><div className="agroup">{g.title}</div>
             {g.items.map((i) => { const n = i.key ? Number(counts.data?.[i.key] ?? 0) : 0; return (
-              <Link key={i.href} href={i.href} className={item?.href === i.href ? 'on' : ''}><span className="aico" aria-hidden>{i.icon}</span><span className="alabel">{i.label}</span>{n > 0 && <span className="acount">{n}</span>}</Link>); })}</div>)}
+              <Link key={i.href} href={i.href} className={item?.href === i.href ? 'on' : ''}><span className="aico"><Icon name={i.icon} size={20} /></span><span className="alabel">{i.label}</span>{n > 0 && <span className="acount">{n}</span>}</Link>); })}</div>)}
         </aside>
         <section>
           {room.id === 'settings' ? path !== '/admin' && <Link href="/admin" className="amobile">← Tamam settings</Link>
