@@ -116,43 +116,48 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ]);
 
-  /// The owner's banners, or our own two slides until he has added some.
+  /// The owner's banners, or our own three slides until he has added some.
   Widget _front(String city) {
     final banners = ((home?['banners'] as List?) ?? []).cast<Map<String, dynamic>>();
     final w = MediaQuery.sizeOf(context).width;
-    Widget own(Color back, (Color, Color) cloth, String title, String line, String button, VoidCallback f) => Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(16)),
-          clipBehavior: Clip.antiAlias,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Awning(color: cloth.$1, pale: cloth.$2),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Flexible(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: ur ? 19 : 22, height: ur ? 1.6 : 1.2, fontWeight: FontWeight.w800))),
-                  Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFE3EAF7), fontSize: 14, height: 1.5)),
-                  const SizedBox(height: 6),
-                  FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 16), textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)), onPressed: f, child: Text(button)),
-                ]),
-              ),
-            ),
-          ]),
-        );
-    final words = MediaQuery.textScalerOf(context).scale(ur ? 100 : 88);
+    final wide = w >= 600, inner = w - 32;
+    final words = MediaQuery.textScalerOf(context).scale(ur ? 128 : 96) + 74;
+    final tall = wide ? (inner * .5 * 320 / 568 + 40).clamp(words, 420).toDouble() : words + inner * .84 * 320 / 568 + 24;
+    // one of our own slides: real words and a drawn scene (the same as on the website)
+    Widget own(String art, Color back, String title, String line, String button, VoidCallback f, {bool dark = true}) {
+      final text = Padding(
+        padding: EdgeInsets.fromLTRB(20, wide ? 0 : 16, 20, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: dark ? Colors.white : zbNavy, fontSize: ur ? 21 : 25, height: ur ? 1.8 : 1.12, fontWeight: FontWeight.w800)),
+          Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: dark ? const Color(0xFFE3EAF7) : const Color(0xFF4A3520), fontSize: 14, height: ur ? 1.9 : 1.6)),
+          const SizedBox(height: 6),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: dark ? zbOrange : zbNavy, foregroundColor: dark ? zbNavy : Colors.white, minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 18)), onPressed: f, child: Text(button)),
+        ]),
+      );
+      final scene = Image.asset('assets/art/scene-$art.png', width: wide ? inner * .5 : inner * .84, fit: BoxFit.contain, excludeFromSemantics: true);
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(22)),
+        clipBehavior: Clip.antiAlias,
+        child: wide ? Row(children: [Expanded(child: text), Align(alignment: Alignment.bottomCenter, child: scene)])
+            : Stack(children: [PositionedDirectional(start: 0, end: 0, top: 0, child: text), Positioned(left: 0, right: 0, bottom: 22, child: Center(child: scene))]),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: Slider2(
         key: ValueKey('${banners.length}$ur'),
-        height: banners.isEmpty ? 122 + words : ((w - 32) * .4).clamp(120, 320).toDouble(),
+        height: banners.isEmpty ? tall : ((w - 32) * .4).clamp(120, 320).toDouble(),
         children: banners.isNotEmpty ? [for (final b in banners) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Semantics(
               label: pickText(context, b['alt_en'] ?? (ur ? 'پیشکش' : 'Offer'), b['alt_ur']), button: b['link_url'] != null,
               child: Material(borderRadius: BorderRadius.circular(16), clipBehavior: Clip.antiAlias, color: Colors.white,
                   child: InkWell(onTap: b['link_url'] == null ? null : () => _openBanner('${b['link_url']}'), child: SizedBox.expand(child: ProductImage(b['image_key'] as String?))))))]
             : [
-                own(zbNavy, (zbOrange, const Color(0xFFFCE7D2)), ur ? '$city کا بازار، آپ کے گھر تک' : "$city's bazaar, at your door", ur ? 'پیسے سامان ملنے پر دیں' : 'Pay when it reaches you',
+                own('street', zbNavy, ur ? '$city کا بازار، آپ کے فون پر' : "$city's bazaar on your phone", ur ? 'کپڑے، کریانہ، موبائل: جانی پہچانی دکانوں سے' : 'Clothes, groceries, mobiles: shops you know',
                     ur ? 'خریداری شروع کریں' : 'Start shopping', () => RootScreen.tab.value = RootScreen.categories),
-                if (Flags.instance.on('show_sell_link')) own(const Color(0xFF8A3F06), (zbBlue, const Color(0xFFDCE8FB)), ur ? 'اپنی دکان آن لائن لائیں' : 'Bring your shop online', ur ? 'سامان ڈالیں، آرڈر لیں' : 'Add items, take orders',
+                own('rider', const Color(0xFFFBD3A8), ur ? 'سامان دروازے پر، پیسے تب ہی' : 'Pay when it reaches your door', ur ? 'دیکھیں، لیں، پھر نقد ادا کریں' : 'See it, take it, then pay in cash',
+                    ur ? 'نیا سامان دیکھیں' : 'See new items', () => go(context, const BrowseScreen(newest: true)), dark: false),
+                if (Flags.instance.on('show_sell_link')) own('shop', zbBlue, ur ? 'آپ کی دکان، پورے شہر کے سامنے' : 'Your shop, open to the whole city', ur ? 'سامان ڈالیں، آرڈر فون پر لیں' : 'Add items, take orders on your phone',
                     ur ? 'اپنی دکان کھولیں' : 'Open your shop', () => openLink(context, '$buildApiUrl/seller')),
               ],
       ),
@@ -172,16 +177,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _quick() {
     final official = home?['officialStore'] as Map?;
-    Widget one(IconData i, String t, VoidCallback f, {bool hot = false}) => Expanded(
+    Widget one(IconData i, String t, VoidCallback f, int k, Color ink) => Expanded(
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: f,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
               child: Column(children: [
-                Container(width: 42, height: 42, decoration: BoxDecoration(color: hot ? const Color(0xFFFCE7D2) : const Color(0xFFEAF0FB), borderRadius: BorderRadius.circular(13)), child: Icon(i, size: 23, color: hot ? zbOrangeDeep : zbBlue)),
+                Container(width: 48, height: 48, decoration: BoxDecoration(color: tileColors[k], borderRadius: BorderRadius.circular(16)), child: Icon(i, size: 25, color: ink)),
                 const SizedBox(height: 5),
-                Text(t, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, height: ur ? 1.5 : 1.2, fontWeight: FontWeight.w600)),
+                Text(t, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, height: ur ? 1.7 : 1.2, fontWeight: FontWeight.w600)),
               ]),
             ),
           ),
@@ -190,22 +195,22 @@ class _HomeScreenState extends State<HomeScreen> {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        one(Icons.bolt_outlined, ur ? 'رعایت' : 'Deals', () => go(context, const BrowseScreen(onSale: true)), hot: true),
-        if (official != null) one(Icons.star_outline_rounded, ur ? 'آفیشل اسٹور' : 'Official Store', () => go(context, StoreScreen(slug: '${official['slug'] ?? 'official'}'))),
-        one(Icons.sell_outlined, ur ? 'نیا سامان' : 'New items', () => go(context, const BrowseScreen(newest: true))),
-        one(Icons.local_shipping_outlined, ur ? 'آرڈر ٹریک' : 'Track order', () => go(context, const TrackScreen())),
+        one(Icons.bolt_outlined, ur ? 'رعایت' : 'Deals', () => go(context, const BrowseScreen(onSale: true)), 0, zbOrangeDeep),
+        if (official != null) one(Icons.star_outline_rounded, ur ? 'آفیشل اسٹور' : 'Official Store', () => go(context, StoreScreen(slug: '${official['slug'] ?? 'official'}')), 1, zbBlue),
+        one(Icons.sell_outlined, ur ? 'نیا سامان' : 'New items', () => go(context, const BrowseScreen(newest: true)), 2, zbGreen),
+        one(Icons.local_shipping_outlined, ur ? 'آرڈر ٹریک' : 'Track order', () => go(context, const TrackScreen()), 4, zbRed),
       ]),
     );
   }
 
   Widget _cats() {
-    final cell = 60 + MediaQuery.textScalerOf(context).scale(ur ? 50 : 32), rows = cats.length > 5 ? 2 : 1;
+    final cell = 72 + MediaQuery.textScalerOf(context).scale(ur ? 46 : 32), rows = cats.length > 5 ? 2 : 1;
     return SizedBox(
       height: rows * cell + (rows - 1) * 10,
       child: GridView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: rows, mainAxisSpacing: 2, crossAxisSpacing: 10, mainAxisExtent: 82),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: rows, mainAxisSpacing: 4, crossAxisSpacing: 10, mainAxisExtent: 84),
         itemCount: cats.length,
         itemBuilder: (_, i) => CategoryDot(cats[i] as Map<String, dynamic>, i),
       ),
@@ -215,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _shops() {
     final list = (home?['localStores'] as List?) ?? [];
     return SizedBox(
-      height: ur ? 158 : 146,
+      height: ur ? 176 : 150,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -228,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
             width: 150,
             child: Material(
               color: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: zbLine)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => go(context, StoreScreen(slug: s['slug'] as String)),
@@ -340,6 +345,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onNotification: (n) { if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 700) _next(); return false; },
                 child: CustomScrollView(slivers: [
                 SliverList.list(children: [
+                  const Awning(height: 28, stripe: 28),
                   if (home!['comingSoon'] == true)
                     Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: Note(ur ? '$cityName میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to $cityName.'))
                   else

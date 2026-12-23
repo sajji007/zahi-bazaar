@@ -45,17 +45,16 @@ class CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
         color: tileColors[index % tileColors.length],
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(22),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => go(context, BrowseScreen(category: c['slug'] as String)),
           child: Padding(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(13),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(catIcon[c['slug']] ?? Icons.sell_outlined, size: 28, color: zbNavy),
-              const Spacer(),
               Text(pickText(context, c['name_en'], c['name_ur']), maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w600)),
+                  style: TextStyle(fontSize: 16, height: isUrdu(context) ? 1.7 : 1.2, fontWeight: FontWeight.w700)),
+              Expanded(child: Align(alignment: AlignmentDirectional.bottomEnd, child: Image.asset(catArt(c['slug']), width: 64, height: 64, excludeFromSemantics: true))),
             ]),
           ),
         ),
@@ -72,10 +71,10 @@ class CategoryDot extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: () => go(context, BrowseScreen(category: c['slug'] as String)),
         child: Column(children: [
-          Container(width: 54, height: 54, decoration: BoxDecoration(shape: BoxShape.circle, color: tileColors[index % tileColors.length]), child: Icon(catIcon[c['slug']] ?? Icons.sell_outlined, size: 27, color: zbNavy)),
+          Container(width: 66, height: 66, padding: const EdgeInsets.all(11), decoration: BoxDecoration(borderRadius: BorderRadius.circular(21), color: tileColors[index % tileColors.length]), child: Image.asset(catArt(c['slug']), excludeFromSemantics: true)),
           const SizedBox(height: 4),
           Flexible(child: Text(pickText(context, c['name_en'], c['name_ur']), maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, height: isUrdu(context) ? 1.5 : 1.2, fontWeight: FontWeight.w600))),
+              style: TextStyle(fontSize: 12, height: isUrdu(context) ? 1.7 : 1.2, fontWeight: FontWeight.w600))),
         ]),
       );
 }
@@ -143,7 +142,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
             final top = cats.where((c) => c['parent_id'] == null).toList();
             return GridView.builder(
               padding: const EdgeInsets.all(16),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 104),
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 210, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 72 + MediaQuery.textScalerOf(context).scale(isUrdu(context) ? 70 : 60)),
               itemCount: top.length,
               itemBuilder: (_, i) => CategoryTile(top[i], i),
             );

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import '../flags.dart';
 import '../labels.dart';
 import '../main.dart';
 import '../place.dart';
 import '../root.dart';
 import '../widgets.dart';
 import 'auth.dart';
+import 'chat.dart';
 import 'more.dart';
 
 Color statusColor(String s) => const ['delivered', 'completed'].contains(s) ? zbGreen : isStopped(s) ? zbRed : s == 'pending' ? zbOrangeDeep : zbBlue;
@@ -193,6 +195,7 @@ class _SubOrder extends StatelessWidget {
               if (sent == true) await reload();
             },
             icon: const Icon(Icons.assignment_return_outlined, size: 20), label: Text(ur ? 'واپس کرنا ہے' : 'Return something')),
+          if (own && Flags.instance.surelyOn('chat') && s['store_slug'] != null) OutlinedButton.icon(onPressed: () => askShop(context, '${s['store_slug']}'), icon: const Icon(Icons.chat_bubble_outline, size: 20), label: Text(ur ? 'دکان سے پوچھیں' : 'Ask the shop')),
           if (phone != null) ...[
             OutlinedButton.icon(onPressed: () => openLink(context, 'tel:$phone'), icon: const Icon(Icons.call_outlined, size: 20), label: Text(ur ? 'دکان کو کال' : 'Call the shop')),
             OutlinedButton.icon(onPressed: () => openLink(context, whatsappLink(phone, 'Assalam o Alaikum, Zahi Bazaar order ${s['sub_number']} ke baare mein baat karni hai.')), icon: const Icon(Icons.chat_outlined, size: 20), label: const Text('WhatsApp')),
@@ -204,6 +207,7 @@ class _SubOrder extends StatelessWidget {
   }
 }
 
+/// The order's road: the truck stands where the order is.
 class StepBar extends StatelessWidget {
   const StepBar({super.key, required this.steps, required this.at, required this.done});
   final List<String> steps;
@@ -212,22 +216,24 @@ class StepBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         label: steps[at],
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (var i = 0; i < steps.length; i++)
-            Expanded(child: Column(children: [
-              Row(children: [
-                Expanded(child: Container(height: 2, color: i == 0 ? Colors.transparent : (i <= at ? zbGreen : const Color(0xFFC3CDDD)))),
-                Container(
-                  width: 24, height: 24, alignment: Alignment.center,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: i < at || done ? zbGreen : Colors.white,
-                      border: Border.all(color: i < at || done ? zbGreen : i == at ? zbOrangeDeep : const Color(0xFFC3CDDD), width: i == at && !done ? 7 : 2)),
-                  child: i < at || done ? const Icon(Icons.check, size: 15, color: Colors.white) : null,
-                ),
-                Expanded(child: Container(height: 2, color: i == steps.length - 1 ? Colors.transparent : (i < at ? zbGreen : const Color(0xFFC3CDDD)))),
-              ]),
-              const SizedBox(height: 4),
-              Text(steps[i], textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: i <= at ? zbNavy : zbSoft, fontWeight: i <= at ? FontWeight.w700 : FontWeight.normal)),
-            ])),
+        child: Column(children: [
+          LayoutBuilder(builder: (context, box) {
+            final side = box.maxWidth / steps.length / 2, road = box.maxWidth - 2 * side;
+            return TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: done ? 1 : at / (steps.length - 1)),
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (context, go, _) => SizedBox(height: 44, child: Stack(children: [
+                PositionedDirectional(start: side, top: 17, child: Container(width: road, height: 10, decoration: BoxDecoration(color: const Color(0xFFE3E9F3), borderRadius: BorderRadius.circular(8)))),
+                PositionedDirectional(start: side, top: 17, child: Container(width: road * go, height: 10, decoration: BoxDecoration(color: zbOrange, borderRadius: BorderRadius.circular(8)))),
+                PositionedDirectional(start: side + road * go - 21, top: 1, child: Container(width: 42, height: 42, decoration: BoxDecoration(color: zbNavy, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+                    child: Icon(done ? Icons.check_rounded : Icons.local_shipping_rounded, size: 20, color: Colors.white))),
+              ])),
+            );
+          }),
+          const SizedBox(height: 4),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (var i = 0; i < steps.length; i++)
+            Expanded(child: Text(steps[i], textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: i <= at ? zbNavy : zbSoft, fontWeight: i == at ? FontWeight.w700 : FontWeight.w400)))]),
         ]),
       );
 }

@@ -7,6 +7,7 @@ import '../main.dart';
 import '../place.dart';
 import '../root.dart';
 import '../widgets.dart';
+import 'chat.dart';
 import 'more.dart';
 import 'store.dart';
 
@@ -129,7 +130,7 @@ class _ProductScreenState extends State<ProductScreen> {
         ),
         Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Flexible(child: Text(rs(price), style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: zbOrangeDeep))),
+          Flexible(child: Text(rs(price), style: const TextStyle(fontSize: 32, height: 1.2, fontWeight: FontWeight.w800, color: zbInk))),
           if (list > price) ...[
             Padding(padding: const EdgeInsetsDirectional.only(start: 8, bottom: 4), child: Text(rs(list), style: const TextStyle(color: zbSoft, decoration: TextDecoration.lineThrough))),
             Padding(padding: const EdgeInsetsDirectional.only(start: 8, bottom: 4), child: Badge2('-${((1 - price / list) * 100).round()}%', zbRed)),
@@ -143,6 +144,8 @@ class _ProductScreenState extends State<ProductScreen> {
         ])),
         Panel(padding: EdgeInsets.zero, child: ListTile(leading: ShopLogo('${p['store_name']}', size: 42), title: Text('${p['store_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(p['store_verified'] == true ? (ur ? 'تصدیق شدہ دکان' : 'Verified shop') : '${p['origin_city_name'] ?? ''}'), trailing: const Icon(Icons.chevron_right), onTap: () => go(context, StoreScreen(slug: p['store_slug'] as String)))),
+        if (Flags.instance.surelyOn('chat')) Padding(padding: const EdgeInsets.only(bottom: 12), child: SizedBox(width: double.infinity, child: OutlinedButton.icon(
+            onPressed: () => askShop(context, '${p['store_slug']}', productSlug: '${p['slug']}', about: title), icon: const Icon(Icons.chat_bubble_outline, size: 20), label: Text(ur ? 'دکان سے پوچھیں' : 'Ask the shop')))),
         if (closed) Note('${p['store_name']} ${ur ? 'ابھی بند ہے' : 'is closed right now'}${(p['storeOpen'] as Map)['opensText'] != null ? ' · ${(p['storeOpen'] as Map)['opensText']}' : ''}', bad: true),
         if (variants.length > 1) Padding(padding: const EdgeInsets.only(bottom: 12), child: Wrap(spacing: 8, children: [
           for (var i = 0; i < variants.length; i++)

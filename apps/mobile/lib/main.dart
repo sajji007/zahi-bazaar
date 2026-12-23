@@ -60,19 +60,21 @@ class ZahiBazaarApp extends StatelessWidget {
         supportedLocales: const [Locale('en'), Locale('ur')],
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
         theme: ThemeData(
+          fontFamily: 'Anek',
+          fontFamilyFallback: const ['ZahiNastaliq'],
           colorScheme: ColorScheme.fromSeed(seedColor: zbBlue, primary: zbBlue, secondary: zbOrange, surface: Colors.white, onSurface: zbNavy, error: const Color(0xFFB42318)),
           scaffoldBackgroundColor: zbGrey,
           appBarTheme: const AppBarTheme(backgroundColor: zbNavy, foregroundColor: Colors.white, elevation: 0, scrolledUnderElevation: 0,
-              systemOverlayStyle: SystemUiOverlayStyle.light, titleTextStyle: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700)),
+              systemOverlayStyle: SystemUiOverlayStyle.light, titleTextStyle: TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
           filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: zbOrange, foregroundColor: zbNavy, minimumSize: const Size(64, 48),
-              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))),
+              textStyle: const TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], fontSize: 16, fontWeight: FontWeight.w700), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
           outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: zbBlue, minimumSize: const Size(64, 46), side: const BorderSide(color: Color(0xFFC3CDDD)),
-              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)))),
+              textStyle: const TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], fontSize: 15, fontWeight: FontWeight.w700), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
           inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFC3CDDD))),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
-          navigationBarTheme: NavigationBarThemeData(backgroundColor: Colors.white, indicatorColor: const Color(0xFFFCE7D2), height: 66,
-              labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: st.contains(WidgetState.selected) ? zbNavy : const Color(0xFF5A6882)))),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFC3CDDD))),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+          navigationBarTheme: NavigationBarThemeData(backgroundColor: Colors.white, indicatorColor: const Color(0xFFFCE7D2), height: 70,
+              labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(fontFamily: 'Anek', fontFamilyFallback: const ['ZahiNastaliq'], fontSize: 12, fontWeight: FontWeight.w600, color: st.contains(WidgetState.selected) ? zbNavy : const Color(0xFF5A6882)))),
           useMaterial3: true,
         ),
         home: ValueListenableBuilder<String?>(valueListenable: Flags.instance.mustUpdate, builder: (context, msg, _) => msg == null ? const RootScreen() : UpdateScreen(msg)),
@@ -152,11 +154,3 @@ class LangPill extends StatelessWidget {
     );
   }
 }
-
-/// Category icons, by the category's address name.
-const catIcon = <String, IconData>{
-  'grocery': Icons.local_grocery_store_outlined, 'drinking-water': Icons.water_drop_outlined, 'food': Icons.ramen_dining_outlined, 'mobiles': Icons.smartphone,
-  'electronics': Icons.lightbulb_outline, 'fashion': Icons.checkroom, 'home-kitchen': Icons.kitchen_outlined, 'health-beauty': Icons.spa_outlined,
-  'baby-kids': Icons.toys_outlined, 'books-stationery': Icons.menu_book_outlined, 'clothes': Icons.checkroom, 'shoes': Icons.directions_walk,
-  'jewelry': Icons.diamond_outlined, 'bakery': Icons.bakery_dining_outlined, 'vegetables': Icons.eco_outlined, 'fruits': Icons.apple, 'pharmacy': Icons.local_pharmacy_outlined,
-};

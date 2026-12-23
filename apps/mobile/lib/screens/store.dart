@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import '../flags.dart';
 import '../widgets.dart';
+import 'chat.dart';
 
 /// One shop: its sign, whether it is open, and everything it sells.
 class StoreScreen extends StatelessWidget {
@@ -10,7 +12,9 @@ class StoreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final ur = isUrdu(context);
     return Scaffold(
-      appBar: AppBar(title: Text(ur ? 'دکان' : 'Shop')),
+      appBar: AppBar(title: Text(ur ? 'دکان' : 'Shop'), actions: [
+        if (Flags.instance.surelyOn('chat')) IconButton(tooltip: ur ? 'دکان سے پوچھیں' : 'Ask the shop', icon: const Icon(Icons.chat_bubble_outline), onPressed: () => askShop(context, slug)),
+      ]),
       body: Loader(
         load: () => Api.instance.call('GET', '/stores/$slug?limit=100'),
         builder: (context, data, _) {

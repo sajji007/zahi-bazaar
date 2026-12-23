@@ -29,20 +29,22 @@ Future<void> openLink(BuildContext c, String url) async {
 
 /// The striped bazaar awning with a scalloped edge: the sign of Zahi Bazaar over the front page and every shop.
 class Awning extends StatelessWidget {
-  const Awning({super.key, this.color = zbOrange, this.pale = const Color(0xFFFCE7D2), this.height = 22});
+  const Awning({super.key, this.color = zbOrange, this.pale = const Color(0xFFFCE7D2), this.height = 22, this.stripe = 22});
+  final double stripe;
   final Color color, pale;
   final double height;
   @override
   Widget build(BuildContext context) =>
-      ExcludeSemantics(child: SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: _AwningPainter(color, pale))));
+      ExcludeSemantics(child: SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: _AwningPainter(color, pale, stripe))));
 }
 
 class _AwningPainter extends CustomPainter {
-  _AwningPainter(this.a, this.b);
+  _AwningPainter(this.a, this.b, this.stripe);
+  final double stripe;
   final Color a, b;
   @override
   void paint(Canvas canvas, Size size) {
-    final n = (size.width / 22).round().clamp(4, 80);
+    final n = (size.width / stripe).round().clamp(4, 80);
     final w = size.width / n, r = w / 2;
     for (var i = 0; i < n; i++) {
       final p = Paint()..color = i.isEven ? a : b;
@@ -58,7 +60,12 @@ class _AwningPainter extends CustomPainter {
 const shopColors = <(Color, Color)>[
   (zbOrange, Color(0xFFFCE7D2)), (zbBlue, Color(0xFFDCE8FB)), (zbGreen, Color(0xFFDDF0E6)), (Color(0xFFA8325E), Color(0xFFF8E0E6)),
 ];
-const tileColors = <Color>[Color(0xFFFCE9D6), Color(0xFFDCE8FB), Color(0xFFDDF0E6), Color(0xFFEAE4F7), Color(0xFFFBEFC9), Color(0xFFF8E0E6)];
+const tileColors = <Color>[Color(0xFFFFE7CF), Color(0xFFDDE8FC), Color(0xFFDAF1E5), Color(0xFFFFF0C4), Color(0xFFFBDFDC), Color(0xFFE6E3FA)];
+
+/// Zahi Bazaar's own category pictures (the same as on the website).
+const _art = {'grocery', 'drinking-water', 'food', 'mobiles', 'electronics', 'fashion', 'home-kitchen', 'health-beauty', 'baby-kids', 'books-stationery', 'shoes', 'jewelry', 'bakery', 'meat', 'vegetables', 'fruits', 'pharmacy', 'sports'};
+const _artOther = {'clothes': 'fashion-w', 'kapre': 'fashion-w', 'jewellery': 'jewelry', 'medicine': 'pharmacy', 'cosmetics': 'health-beauty', 'toys': 'baby-kids'};
+String catArt(Object? slug) => 'assets/art/cat-${_art.contains(slug) ? slug : _artOther[slug] ?? 'tag'}.png';
 
 class Panel extends StatelessWidget {
   const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.margin = const EdgeInsets.only(bottom: 12)});
@@ -68,7 +75,7 @@ class Panel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         margin: margin,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: zbLine)),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: zbLine)),
         clipBehavior: Clip.antiAlias,
         child: Material(type: MaterialType.transparency, child: Padding(padding: padding, child: child)),
       );
@@ -83,7 +90,7 @@ class SectionHead extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 18, 8, 8),
         child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+          Expanded(child: Text(text, style: TextStyle(fontSize: isUrdu(context) ? 18 : 21, fontWeight: FontWeight.w700))),
           if (end != null) end!,
           if (onAll != null) TextButton(onPressed: onAll, child: Text(isUrdu(context) ? 'سب دیکھیں' : 'See all')),
         ]),
@@ -171,30 +178,30 @@ class ProductTile extends StatelessWidget {
     const small = TextStyle(fontSize: 12, height: 1.35, color: zbSoft);
     return Material(
       color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: zbLine)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => go(context, ProductScreen(slug: p['slug'] as String)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
               child: Stack(fit: StackFit.expand, children: [
-            ProductImage(p['image_key'] as String?),
+            ClipRRect(borderRadius: BorderRadius.circular(18), child: ProductImage(p['image_key'] as String?)),
             if (off > 0)
               PositionedDirectional(
-                  top: 0,
-                  end: 0,
+                  top: 8,
+                  end: 8,
                   child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: const BoxDecoration(color: zbRed, borderRadius: BorderRadiusDirectional.only(bottomStart: Radius.circular(10))),
+                      decoration: const BoxDecoration(color: zbRed, borderRadius: BorderRadius.all(Radius.circular(8))),
                       child: Text(ur ? '$off٪ رعایت' : '$off% off', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)))),
           ])),
           Padding(
             padding: const EdgeInsets.fromLTRB(9, 7, 9, 9),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(pickText(context, p['title_en'], p['title_ur']), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: ur ? 1.55 : 1.25)),
+              Text(pickText(context, p['title_en'], p['title_ur']), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: ur ? 1.75 : 1.25)),
               const SizedBox(height: 2),
               Row(children: [
-                Text(rs(price), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, height: 1.25, color: zbOrangeDeep)),
+                Text(rs(price), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, height: 1.2, color: zbInk)),
                 if (off > 0) ...[
                   const SizedBox(width: 5),
                   Flexible(child: Text(rs(list), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: zbSoft, fontSize: 11, height: 1.25, decoration: TextDecoration.lineThrough))),
@@ -214,7 +221,7 @@ class ProductTile extends StatelessWidget {
 }
 
 /// Height of the words under a product picture; follows the letter size chosen on the phone.
-double tileWords(BuildContext c) => 22 + MediaQuery.textScalerOf(c).scale(isUrdu(c) ? 100 : 91);
+double tileWords(BuildContext c) => 22 + MediaQuery.textScalerOf(c).scale(isUrdu(c) ? 106 : 92);
 
 /// Two items per row, more on a tablet; the text area keeps its room when the phone's letters are large.
 SliverGridDelegate productGrid(BuildContext c) {

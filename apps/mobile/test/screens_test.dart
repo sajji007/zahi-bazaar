@@ -31,6 +31,17 @@ void main() {
     }
   });
 
+  setUpAll(() async {
+    // the app's own letters, so a word that does not fit shows up here
+    for (final (family, files) in const [('Anek', ['Anek-400', 'Anek-600', 'Anek-700', 'Anek-800']), ('ZahiNastaliq', ['ZahiNastaliq-400', 'ZahiNastaliq-700'])]) {
+      final l = FontLoader(family);
+      for (final n in files) {
+        l.addFont(Future.value(ByteData.sublistView(File('assets/fonts/$n.ttf').readAsBytesSync())));
+      }
+      await l.load();
+    }
+  });
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
@@ -69,7 +80,8 @@ void main() {
       for (final i in [1, 2, 3, 4, 0]) {
         RootScreen.tab.value = i;
         await wait();
-        if (i == 2) expect(find.text('Home delivery'), findsOneWidget);
+        if (i == 2) expect(find.text('Create an account to order'), findsOneWidget); // no order without an account
+        if (i == 2) expect(find.textContaining('Place order'), findsNothing);
       }
       await setAppLanguage('ur');
       await wait();
@@ -168,13 +180,14 @@ void main() {
     expect(whatsappLink('0300 1234567', 'a b'), 'https://wa.me/923001234567?text=a%20b');
   });
 
-  test('demo: an order without an account can be tracked, and lists show what was bought', () async {
+  test('demo: no order without an account; with one it can be tracked, and lists show what was bought', () async {
     final v = ((await Api.instance.call('GET', '/products/${((await Api.instance.call('GET', '/search?q=sugar'))['items'] as List).first['slug']}'))['variants'] as List).first;
-    final placed = await Api.instance.call('POST', '/checkout/place', body: {'items': [{'variantId': v['id'], 'qty': 1, 'method': 'seller_delivery'}], 'paymentMethod': 'cod',
-      'guest': {'name': 'Test', 'phone': '03001112223', 'line1': 'Main Bazaar'}});
+    final body = {'items': [{'variantId': v['id'], 'qty': 1, 'method': 'seller_delivery'}], 'paymentMethod': 'cod', 'guest': {'name': 'Test', 'phone': '03001112223', 'line1': 'Main Bazaar'}};
+    await expectLater(Api.instance.call('POST', '/checkout/place', body: body), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'unauthenticated')));
+    await Api.instance.call('POST', '/auth/login', body: {'identifier': '03000000001', 'password': 'x'});
+    final placed = await Api.instance.call('POST', '/checkout/place', body: body);
     final o = await Api.instance.call('POST', '/orders/track', body: {'orderNumber': placed['orderNumber'], 'phone': '03001112223'});
     expect((o['items'] as List).first['title_snapshot'], 'Sugar 1 kg');
-    await Api.instance.call('POST', '/auth/login', body: {'identifier': '03000000001', 'password': 'x'});
     final list = (await Api.instance.call('GET', '/orders?limit=50'))['orders'] as List;
     expect(list.first['item_titles'], isNotEmpty);
     expect((await Api.instance.call('GET', '/search?category=grocery'))['items'], isNotEmpty);

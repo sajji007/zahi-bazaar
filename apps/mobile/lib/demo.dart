@@ -143,7 +143,7 @@ class Demo {
       return {'user': {'full_name': (cust?['user'] as Map?)?['full_name'] ?? (_state['registered'] as Map?)?[user]?['full_name'] ?? 'Demo', 'phone': user, 'email': (_state['registered'] as Map?)?[user]?['email']}, 'roles': []};
     }
     if (method == 'POST' && path == '/orders/track') {
-      final g = ((_state['guest'] as List?) ?? []).where((o) => (o['summary'] as Map)['order_number'] == b['orderNumber']).firstOrNull;
+      final g = [for (final l in ((_state['orders'] as Map?) ?? {}).values) ...(l as List)].where((o) => (o['summary'] as Map)['order_number'] == b['orderNumber']).firstOrNull;
       if (g == null) throw _err(404, 'not_found', 'No order was found with this order number and mobile number');
       return g['detail'];
     }
@@ -172,6 +172,7 @@ class Demo {
     if (method == 'POST' && (path == '/checkout/quote' || path == '/checkout/place')) {
       final quote = _quote(b);
       if (path == '/checkout/quote') return {'quote': quote};
+      if (user == null) throw _err(401, 'unauthenticated', 'Please log in or create an account to order');
       return _place(b, quote, d);
     }
     throw _err(404, 'not_found', 'This screen is not part of the demo yet');
@@ -235,14 +236,9 @@ class Demo {
       'sellerOrders': sellerOrders, 'events': [],
       'items': [for (final (k, s) in (q['shipments'] as List).indexed) for (final l in s['lines'] as List)
         {'id': '$id-${l['variantId']}', 'seller_order_id': '$id-${k + 1}', 'title_snapshot': l['title'], 'qty': l['qty'], 'line_total': (l['unit'] as int) * (l['qty'] as int)}]};
-    final user = _user;
-    if (user != null) {
-      final orders = ((_state['orders'] as Map?) ?? {}).cast<String, dynamic>();
-      orders[user] = [{'summary': summary, 'detail': detail}, ...((orders[user] as List?) ?? [])];
-      _state['orders'] = orders;
-    } else {
-      _state['guest'] = [{'summary': summary, 'detail': detail}, ...((_state['guest'] as List?) ?? [])];
-    }
+    final user = _user!, orders = ((_state['orders'] as Map?) ?? {}).cast<String, dynamic>();
+    orders[user] = [{'summary': summary, 'detail': detail}, ...((orders[user] as List?) ?? [])];
+    _state['orders'] = orders;
     await _save();
     return {'orderId': id, 'orderNumber': number};
   }

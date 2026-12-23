@@ -47,7 +47,8 @@ class _CartScreenState extends State<CartScreen> {
   Map<String, dynamic>? get saved => authed ? addresses.where((a) => a['id'] == addressId).firstOrNull : null;
   String? get destCity => (saved?['city_id'] ?? Api.instance.cityId) as String?;
   String? get destArea => saved != null ? saved!['area_id'] as String? : Place.instance.areaId;
-  bool get mayOrder => authed || Flags.instance.surelyOn('guest_checkout');
+  /// An order always needs an account (the owner's rule).
+  bool get mayOrder => authed;
 
   @override
   void initState() {

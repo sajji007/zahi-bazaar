@@ -7,6 +7,7 @@ import '../main.dart';
 import '../root.dart';
 import '../widgets.dart';
 import 'auth.dart';
+import 'chat.dart';
 import 'more.dart';
 import 'orders.dart';
 import 'shop_server.dart';
@@ -48,9 +49,11 @@ class AccountScreen extends StatelessWidget {
           final seller = ((d['roles'] as List?) ?? []).any((r) => '$r'.startsWith('seller_'));
           return ListView(padding: const EdgeInsets.all(16), children: [
             if (user != null)
-              Panel(child: Row(children: [ShopLogo('${user['full_name']}'), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${user['full_name']}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                Directionality(textDirection: TextDirection.ltr, child: Text('${user['phone'] ?? user['email'] ?? ''}', style: const TextStyle(color: zbSoft)))]))]))
+              Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: zbNavy, borderRadius: BorderRadius.circular(18)), child: Row(children: [
+                CircleAvatar(radius: 28, backgroundColor: zbOrange, foregroundColor: zbNavy, child: Text('${user['full_name']}'.isEmpty ? '?' : '${user['full_name']}'.substring(0, 1).toUpperCase(), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
+                const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${user['full_name']}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                Directionality(textDirection: TextDirection.ltr, child: Text('${user['phone'] ?? user['email'] ?? ''}', style: const TextStyle(color: Color(0xFFC6D2EA))))]))]))
             else
               Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(ur ? 'آرڈر کرنے اور ٹریک کرنے کے لیے اکاؤنٹ بنائیں۔' : 'Create an account to order and follow your orders.', style: const TextStyle(fontSize: 16)),
@@ -68,6 +71,7 @@ class AccountScreen extends StatelessWidget {
             Panel(padding: EdgeInsets.zero, child: Column(children: [
               if (user == null) row(Icons.inventory_2_outlined, ur ? 'میرے آرڈر' : 'My orders', () => RootScreen.tab.value = RootScreen.orders),
               if (user != null && !Demo.instance.on.value) ...[
+                if (Flags.instance.surelyOn('chat')) row(Icons.chat_bubble_outline, ur ? 'دکانوں سے بات چیت' : 'Chats with shops', () => go(context, const ChatsScreen())),
                 row(Icons.notifications_none, ur ? 'پیغامات' : 'Messages', () => go(context, const MessagesScreen())),
                 if (Flags.instance.surelyOn('wishlist')) row(Icons.favorite_border, ur ? 'محفوظ چیزیں' : 'Saved items', () => go(context, const SavedScreen())),
                 if (Flags.instance.surelyOn('customer_support')) row(Icons.support_agent, ur ? 'مدد اور شکایت' : 'Help and complaints', () => go(context, const HelpScreen())),
