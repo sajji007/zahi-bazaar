@@ -23,7 +23,7 @@ export default function StorePage() {
   return (
     <div className="stack">
       {s.banner_key && /* eslint-disable-next-line @next/next/no-img-element */ <img src={mediaUrl(s.banner_key)} alt="" style={{ borderRadius: 12, maxHeight: 240, objectFit: 'cover', width: '100%' }} />}
-      <div className="card storehead"><span className="band" aria-hidden style={{ background: s.theme?.primary ?? '#1649A5' }} />
+      <div className="card storehead"><span className="band" aria-hidden style={{ background: s.theme?.primary ?? '#2F5BFF' }} />
         <span className="shoplogo">{s.logo_key && !s.logo_key.startsWith('/')
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={mediaUrl(s.logo_key)} alt="" /> : s.name.replace(/^Demo\s+/i, '').slice(0, 1).toUpperCase()}</span>

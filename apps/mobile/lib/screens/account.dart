@@ -37,7 +37,7 @@ class AccountScreen extends StatelessWidget {
     final ur = isUrdu(context);
     final on = Flags.instance.on;
     Widget row(IconData i, String t, VoidCallback f, {Color? color, String? end}) => ListTile(
-          leading: Icon(i, color: color ?? zbBlue), title: Text(t, style: TextStyle(color: color)), trailing: end == null ? const Icon(Icons.chevron_right) : Text(end, style: const TextStyle(color: zbSoft, fontSize: 14)), onTap: f);
+          leading: Icon(i, color: color ?? zbNavy), title: Text(t, style: TextStyle(color: color)), trailing: end == null ? const Icon(Icons.chevron_right) : Text(end, style: const TextStyle(color: zbSoft, fontSize: 14)), onTap: f);
     void web(String path) => openLink(context, '$buildApiUrl$path');
     return Scaffold(
       appBar: AppBar(title: Text(ur ? 'اکاؤنٹ' : 'Account')),
@@ -49,11 +49,11 @@ class AccountScreen extends StatelessWidget {
           final seller = ((d['roles'] as List?) ?? []).any((r) => '$r'.startsWith('seller_'));
           return ListView(padding: const EdgeInsets.all(16), children: [
             if (user != null)
-              Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: zbNavy, borderRadius: BorderRadius.circular(18)), child: Row(children: [
-                CircleAvatar(radius: 28, backgroundColor: zbOrange, foregroundColor: zbNavy, child: Text('${user['full_name']}'.isEmpty ? '?' : '${user['full_name']}'.substring(0, 1).toUpperCase(), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
+              Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: zbViolet, borderRadius: BorderRadius.circular(18)), child: Row(children: [
+                CircleAvatar(radius: 28, backgroundColor: zbSun, foregroundColor: zbNavy, child: Text('${user['full_name']}'.isEmpty ? '?' : '${user['full_name']}'.substring(0, 1).toUpperCase(), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
                 const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${user['full_name']}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-                Directionality(textDirection: TextDirection.ltr, child: Text('${user['phone'] ?? user['email'] ?? ''}', style: const TextStyle(color: Color(0xFFC6D2EA))))]))]))
+                Directionality(textDirection: TextDirection.ltr, child: Text('${user['phone'] ?? user['email'] ?? ''}', style: const TextStyle(color: Color(0xFFDCD0FF))))]))]))
             else
               Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(ur ? 'آرڈر کرنے اور ٹریک کرنے کے لیے اکاؤنٹ بنائیں۔' : 'Create an account to order and follow your orders.', style: const TextStyle(fontSize: 16)),
@@ -128,7 +128,7 @@ class _OrderRow extends StatelessWidget {
     Widget one(String k, IconData i, String t) {
       final n = k == 'wait' || k == 'way' ? orders.where((o) => orderGroup(o as Map) == k).length : 0;
       return Expanded(child: InkWell(borderRadius: BorderRadius.circular(10), onTap: () => open(k), child: Padding(padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2), child: Column(children: [
-        Badge(isLabelVisible: n > 0, label: Text('$n'), child: Icon(i, color: zbBlue, size: 27)), const SizedBox(height: 5),
+        Badge(isLabelVisible: n > 0, label: Text('$n'), child: Icon(i, color: zbNavy, size: 27)), const SizedBox(height: 5),
         Text(t, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, height: 1.3))]))));
     }
     return Panel(padding: const EdgeInsets.fromLTRB(8, 4, 8, 8), child: Column(children: [

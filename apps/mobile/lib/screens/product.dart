@@ -82,11 +82,11 @@ class _ProductScreenState extends State<ProductScreen> {
       ]),
       bottomNavigationBar: !Flags.instance.on('show_cart_button') ? null : BottomAction(
         child: Row(children: [
-          IconButton(tooltip: ur ? 'دکان' : 'Shop', color: zbBlue, icon: const Icon(Icons.storefront_outlined, size: 26), onPressed: () => go(context, StoreScreen(slug: p['store_slug'] as String))),
+          IconButton(tooltip: ur ? 'دکان' : 'Shop', color: zbNavy, icon: const Icon(Icons.storefront_outlined, size: 26), onPressed: () => go(context, StoreScreen(slug: p['store_slug'] as String))),
           const SizedBox(width: 6),
           Expanded(
             child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: zbBlue, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
+              style: FilledButton.styleFrom(backgroundColor: zbGrey, foregroundColor: zbNavy, padding: const EdgeInsets.symmetric(horizontal: 8)),
               onPressed: !canAdd ? null : () async {
                 await Cart.instance.add(line());
                 if (context.mounted) RootScreen.open(context, RootScreen.cart);

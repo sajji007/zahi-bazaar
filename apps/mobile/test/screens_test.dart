@@ -76,7 +76,7 @@ void main() {
       await t.pumpWidget(const ZahiBazaarApp());
       await wait();
       expect(find.byType(NavigationBar), findsOneWidget);
-      expect(find.byType(Kashi), findsWidgets);
+      expect(find.byType(Block), findsWidgets);
       for (final i in [1, 2, 3, 4, 0]) {
         RootScreen.tab.value = i;
         await wait();

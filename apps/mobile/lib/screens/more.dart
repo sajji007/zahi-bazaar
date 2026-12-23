@@ -237,7 +237,7 @@ class _TicketScreenState extends State<TicketScreen> {
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(12),
               constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .8),
-              decoration: BoxDecoration(color: m['mine'] == true ? const Color(0xFFFCE9D6) : const Color(0xFFEDF1F8), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: m['mine'] == true ? const Color(0xFFFFE9A0) : const Color(0xFFF3F3F6), borderRadius: BorderRadius.circular(12)),
               child: Text('${m['body']}'),
             ),
           ),

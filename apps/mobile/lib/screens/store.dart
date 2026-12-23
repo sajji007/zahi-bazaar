@@ -28,7 +28,7 @@ class StoreScreen extends StatelessWidget {
                 margin: const EdgeInsets.all(16),
                 padding: EdgeInsets.zero,
                 child: Column(children: [
-                  const Kashi(color: zbBlue, height: 64),
+                  Container(height: 72, color: const Color(0xFF2F5BFF)),
                   Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(children: [

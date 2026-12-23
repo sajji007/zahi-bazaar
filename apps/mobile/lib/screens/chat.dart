@@ -146,11 +146,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .8),
-        decoration: BoxDecoration(color: mine ? zbBlue : Colors.white, borderRadius: BorderRadiusDirectional.only(topStart: const Radius.circular(18), topEnd: const Radius.circular(18), bottomStart: Radius.circular(mine ? 18 : 5), bottomEnd: Radius.circular(mine ? 5 : 18))),
+        decoration: BoxDecoration(color: mine ? const Color(0xFF2F5BFF) : zbGrey, borderRadius: BorderRadiusDirectional.only(topStart: const Radius.circular(18), topEnd: const Radius.circular(18), bottomStart: Radius.circular(mine ? 18 : 5), bottomEnd: Radius.circular(mine ? 5 : 18))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           if (m['product_slug'] != null) InkWell(
             onTap: () => go(context, ProductScreen(slug: '${m['product_slug']}')),
-            child: Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(pickText(context, m['title_en'], m['title_ur']), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: mine ? const Color(0xFFFCE7D2) : zbBlue, decoration: TextDecoration.underline, decorationColor: mine ? const Color(0xFFFCE7D2) : zbBlue))),
+            child: Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(pickText(context, m['title_en'], m['title_ur']), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: mine ? const Color(0xFFFFE9A0) : zbBlue, decoration: TextDecoration.underline, decorationColor: mine ? const Color(0xFFFFE9A0) : zbBlue))),
           ),
           Text('${m['body']}', style: TextStyle(color: mine ? Colors.white : zbInk)),
           Text(dayText(m['created_at'] as String?, ur, time: true), style: TextStyle(fontSize: 11, color: mine ? const Color(0xFFD5DEF0) : zbSoft)),
@@ -182,7 +182,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           else ...[
             if (messages.isEmpty) SizedBox(height: ur ? 54 : 46, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
               for (final q in quick) Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ActionChip(label: Text(q), onPressed: () => _send(q)))])),
-            if (product != null && widget.about != null) Container(color: tileColors[0], width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            if (product != null && widget.about != null) Container(color: zbSun, width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 child: Text('${ur ? 'اس چیز کے بارے میں' : 'About'}: ${widget.about}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
             Material(color: Colors.white, child: Padding(padding: const EdgeInsets.all(10), child: Row(children: [
               Expanded(child: TextField(controller: text, minLines: 1, maxLines: 4, maxLength: 1000, textInputAction: TextInputAction.send, onSubmitted: _send, decoration: InputDecoration(hintText: ur ? 'پیغام لکھیں' : 'Write a message', counterText: ''))),

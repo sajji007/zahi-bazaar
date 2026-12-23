@@ -55,16 +55,16 @@ function CityPicker() {
   );
 }
 
-/** The band on top of a shop: its own colour under the fine star lattice of old Multani tiles. */
+/** The block of colour on top of a shop. */
 function Band({ color }: { color: string }) { return <span className="band" aria-hidden style={{ background: color }} />; }
 
 type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null };
 const catName = (c: Cat, ur: boolean) => (ur ? c.name_ur ?? c.name_en : c.name_en);
 
 /** Our own three slides, shown until the owner has added banners (Admin → Banners). Real text, so both languages read it. */
-const OWN_SLIDES: { art: 'street' | 'rider' | 'shop'; href: string; en: string[]; ur: string[] }[] = [
-  { art: 'street', href: '/categories', en: ["{c}'s bazaar on your phone", 'Clothes, groceries, mobiles: from shops you know', 'Start shopping'], ur: ['{c} کا بازار، آپ کے فون پر', 'کپڑے، کریانہ، موبائل: جانی پہچانی دکانوں سے', 'خریداری شروع کریں'] },
-  { art: 'rider', href: '/search?sort=popular', en: ['Pay when it reaches your door', 'See it, take it, then pay in cash', 'See popular items'], ur: ['سامان دروازے پر، پیسے تب ہی', 'دیکھیں، لیں، پھر نقد ادا کریں', 'پسندیدہ چیزیں دیکھیں'] },
+const OWN_SLIDES: { art: 'scooter' | 'tag' | 'shop'; href: string; en: string[]; ur: string[] }[] = [
+  { art: 'scooter', href: '/categories', en: ["{c}'s bazaar comes home", 'Clothes, groceries, mobiles: from shops you know', 'Start shopping'], ur: ['{c} کا بازار، گھر بیٹھے', 'کپڑے، کریانہ، موبائل: جانی پہچانی دکانوں سے', 'خریداری شروع کریں'] },
+  { art: 'tag', href: '/search?sort=popular', en: ['Pay when it reaches your door', 'See it, take it, then pay in cash', 'See popular items'], ur: ['سامان دروازے پر، پیسے تب ہی', 'دیکھیں، لیں، پھر نقد ادا کریں', 'پسندیدہ چیزیں دیکھیں'] },
   { art: 'shop', href: '/seller', en: ['Your shop, open to the whole city', 'Add your items and take orders on your phone', 'Open your shop'], ur: ['آپ کی دکان، پورے شہر کے سامنے', 'سامان ڈالیں، آرڈر فون پر لیں', 'اپنی دکان کھولیں'] }];
 /** The sliding front window: the owner's banners, or our own slides until he has added some. */
 function Slides({ banners, cityName, ur }: { banners: Home['banners']; cityName: string; ur: boolean }) {
@@ -80,22 +80,21 @@ function Slides({ banners, cityName, ur }: { banners: Home['banners']; cityName:
         {own.map((x, k) => { const H = k ? 'h2' : 'h1'; const w = ur ? x.ur : x.en; return <div key={x.art} className={`slide own s-${x.art}`}>
           <div><H>{w[0].replace('{c}', cityName)}</H><p>{w[1]}</p><Link className="btn big" href={x.href}>{w[2]}</Link></div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/art/scene-${x.art}.svg`} alt="" width={568} height={320} loading={k ? 'lazy' : undefined} /></div>; })}</>}
+          <img src={`/art/${x.art}.webp`} alt="" width={256} height={256} loading={k ? 'lazy' : undefined} /></div>; })}</>}
     </div>
     {n > 1 && <div className="dots">{Array.from({ length: n }, (_, i) => <button key={i} type="button" className={i === at ? 'on' : ''} aria-label={`${i + 1} / ${n}`} onClick={() => to(i)} />)}</div>}
   </section>;
 }
 
-function Front({ home, cityName, ur, cats }: { home: Home; cityName: string; ur: boolean; cats: Cat[] }) {
+function Front({ home, cityName, ur }: { home: Home; cityName: string; ur: boolean }) {
   const on = useFlags();
   const quick: [string, string, string, boolean][] = [
-    ['/search?sale=1', 'bolt', ur ? 'رعایت' : 'Deals', true], ['/store/official', 'star', ur ? 'آفیشل اسٹور' : 'Official Store', !!home.officialStore],
-    ['/search?sort=newest', 'tag', ur ? 'نیا سامان' : 'New items', true], ['#shops', 'shop', ur ? 'دکانیں' : 'Shops', home.localStores.length > 0],
-    ['/track', 'truck', ur ? 'آرڈر ٹریک' : 'Track order', true], ['/support', 'help', ur ? 'مدد' : 'Help', on('customer_support')]];
+    ['/search?sale=1', 'deal', ur ? 'رعایت' : 'Deals', true], ['/store/official', 'star', ur ? 'آفیشل اسٹور' : 'Official Store', !!home.officialStore],
+    ['/search?sort=newest', 'new', ur ? 'نیا سامان' : 'New items', true], ['#shops', 'shop', ur ? 'دکانیں' : 'Shops', home.localStores.length > 0],
+    ['/track', 'parcel', ur ? 'آرڈر ٹریک' : 'Track order', true], ['/support', 'help', ur ? 'مدد' : 'Help', on('customer_support')]];
   return <div className="frontgrid">
-    {on('show_category_menu') && cats.length > 0 && <nav className="sidecats" aria-label={ur ? 'کیٹیگریز' : 'Categories'}>{cats.slice(0, 9).map((c) => <Link key={c.id} href={`/search?category=${c.slug}`}><CatArt slug={c.slug} size={30} />{catName(c, ur)}</Link>)}</nav>}
     <div className="frontmain"><Slides banners={home.banners} cityName={cityName} ur={ur} />
-      <nav className="quick" aria-label={ur ? 'فوری راستے' : 'Shortcuts'}>{quick.filter((q) => q[3]).map(([h, i, l]) => <Link key={h} href={h}><span><Icon name={i} /></span>{l}</Link>)}</nav></div>
+      <nav className="quick" aria-label={ur ? 'فوری راستے' : 'Shortcuts'}>{quick.filter((q) => q[3]).map(([h, i, l]) => <Link key={h} href={h}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/art/${i}.webp`} alt="" width={46} height={46} />{l}</Link>)}</nav></div>
   </div>;
 }
 
@@ -104,7 +103,7 @@ function Categories({ ur, cats }: { ur: boolean; cats: Cat[] }) {
   return (
     <section className="section homecats">
       <div className="shead"><h2>{ur ? 'کیٹیگریز' : 'Categories'}</h2><Link href="/categories">{ur ? 'سب دیکھیں' : 'See all'}</Link></div>
-      <div className="catdots rail2">{cats.map((c, i) => <Link key={c.id} href={`/search?category=${c.slug}`} className={`t${i % 6}`}><span aria-hidden><CatArt slug={c.slug} size={52} /></span>{catName(c, ur)}</Link>)}</div>
+      <div className="bento">{cats.map((c, i) => <Link key={c.id} href={`/search?category=${c.slug}`} className={`k${i % 10}`}>{catName(c, ur)}<CatArt slug={c.slug} size={120} /></Link>)}</div>
     </section>
   );
 }
@@ -118,7 +117,7 @@ function Countdown({ until, ur }: { until: string; ur: boolean }) {
   return <span className="clock" dir="ltr" role="timer" aria-label={ur ? 'باقی وقت' : 'Time left'}>{d > 0 && <b>{d}{ur ? ' دن' : 'd'}</b>}<b>{two(Math.floor(s / 3600) % 24)}</b>:<b>{two(Math.floor(s / 60) % 60)}</b>:<b>{two(s % 60)}</b></span>;
 }
 
-const SHOP_COLORS = ['#1649A5', '#0E5F59', '#A34A0C', '#7A2748'];
+const SHOP_COLORS = ['#2F5BFF', '#FFD12E', '#FF7A1F', '#5B2BD9', '#BDF0D2', '#FFC3DC'];
 
 /** A homepage product row. Hidden when it has nothing to show, so the page never shows empty sections. */
 function Showcase({ title, source, limit, onSale, until }: { title: string; source?: string; limit?: number; onSale?: boolean; until?: string | null }) {
@@ -145,7 +144,7 @@ export default function HomePage() {
   const ur = locale === 'ur';
   return (
     <div className="homepage">
-      {!home.comingSoon && <Front home={home} cityName={cityName} ur={ur} cats={cats} />}
+      {!home.comingSoon && <Front home={home} cityName={cityName} ur={ur} />}
       {on('show_category_menu') && <Categories ur={ur} cats={cats} />}
       {home.comingSoon && (
         <div className="coming section">

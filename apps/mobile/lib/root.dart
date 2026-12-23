@@ -52,7 +52,7 @@ class _RootScreenState extends State<RootScreen> {
           onPopInvokedWithResult: (did, _) { if (!did) RootScreen.tab.value = 0; },
           child: Scaffold(
             body: IndexedStack(index: i, children: [for (var k = 0; k < screens.length; k++) _seen.contains(k) ? screens[k] : const SizedBox.shrink()]),
-            bottomNavigationBar: NavigationBar(
+            bottomNavigationBar: _Floating(child: NavigationBar(
               selectedIndex: i,
               onDestinationSelected: (v) {
                 ScaffoldMessenger.of(context).clearSnackBars();
@@ -66,10 +66,25 @@ class _RootScreenState extends State<RootScreen> {
                 NavigationDestination(icon: const Icon(Icons.inventory_2_outlined), selectedIcon: const Icon(Icons.inventory_2), label: ur ? 'آرڈر' : 'Orders'),
                 NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: ur ? 'اکاؤنٹ' : 'Account'),
               ],
-            ),
+            )),
           ),
         );
       },
     );
   }
+}
+
+/// The five places on a dark pill that stands free of the edges.
+class _Floating extends StatelessWidget {
+  const _Floating({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: Colors.white,
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          child: ClipRRect(borderRadius: BorderRadius.circular(32), child: MediaQuery.removePadding(context: context, removeBottom: true, child: child)),
+        ),
+      );
 }

@@ -31,7 +31,8 @@ class _SearchFieldState extends State<SearchField> {
             hintText: isUrdu(context) ? 'چیز یا دکان تلاش کریں' : 'Search items or shops',
             prefixIcon: const Icon(Icons.search, color: zbSoft),
             contentPadding: EdgeInsets.zero,
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+            fillColor: zbGrey,
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
           ),
           onSubmitted: (v) { if (v.trim().isNotEmpty) widget.onSearch(v.trim()); },
         ),
@@ -39,44 +40,13 @@ class _SearchFieldState extends State<SearchField> {
 }
 
 class CategoryTile extends StatelessWidget {
-  const CategoryTile(this.c, this.index, {super.key});
+  const CategoryTile(this.c, this.index, {super.key, this.big = false});
   final Map<String, dynamic> c;
   final int index;
+  final bool big;
   @override
-  Widget build(BuildContext context) => Material(
-        color: tileColors[index % tileColors.length],
-        borderRadius: BorderRadius.circular(22),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => go(context, BrowseScreen(category: c['slug'] as String)),
-          child: Padding(
-            padding: const EdgeInsets.all(13),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(pickText(context, c['name_en'], c['name_ur']), maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, height: isUrdu(context) ? 1.7 : 1.2, fontWeight: FontWeight.w700)),
-              Expanded(child: Align(alignment: AlignmentDirectional.bottomEnd, child: Image.asset(catArt(c['slug']), width: 64, height: 64, excludeFromSemantics: true))),
-            ]),
-          ),
-        ),
-      );
-}
-
-/// A round category picture for the front page.
-class CategoryDot extends StatelessWidget {
-  const CategoryDot(this.c, this.index, {super.key});
-  final Map<String, dynamic> c;
-  final int index;
-  @override
-  Widget build(BuildContext context) => InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => go(context, BrowseScreen(category: c['slug'] as String)),
-        child: Column(children: [
-          ClipPath(clipper: const ArchClip(), child: Container(width: 74, height: 84, padding: const EdgeInsets.fromLTRB(15, 26, 15, 12), color: tileColors[index % tileColors.length], child: Image.asset(catArt(c['slug']), excludeFromSemantics: true))),
-          const SizedBox(height: 4),
-          Flexible(child: Text(pickText(context, c['name_en'], c['name_ur']), maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, height: isUrdu(context) ? 1.7 : 1.2, fontWeight: FontWeight.w600))),
-        ]),
-      );
+  Widget build(BuildContext context) => Block(
+      text: pickText(context, c['name_en'], c['name_ur']), picture: catArt(c['slug']), color: tileColors[index % tileColors.length], big: big, onTap: () => go(context, BrowseScreen(category: c['slug'] as String)));
 }
 
 /// Categories (as one of the five places), or the items of a category or search.

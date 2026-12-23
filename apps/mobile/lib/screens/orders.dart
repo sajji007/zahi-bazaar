@@ -170,11 +170,11 @@ class _SubOrder extends StatelessWidget {
           width: double.infinity,
           margin: const EdgeInsets.symmetric(vertical: 8),
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: const Color(0xFFFFF4E8), borderRadius: BorderRadius.circular(12), border: Border.all(color: zbOrange)),
+          decoration: BoxDecoration(color: zbSun, borderRadius: BorderRadius.circular(20)),
           child: Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(method == 'pickup' ? (ur ? 'پک اپ کوڈ' : 'Pickup code') : (ur ? 'ڈیلیوری کوڈ' : 'Delivery code'), style: const TextStyle(fontWeight: FontWeight.w700)),
-              Text(ur ? 'یہ کوڈ صرف سامان ہاتھ میں لینے کے بعد بتائیں۔' : 'Tell this code only when the goods are in your hands.', style: const TextStyle(fontSize: 13, color: Color(0xFF5E4A35))),
+              Text(ur ? 'یہ کوڈ صرف سامان ہاتھ میں لینے کے بعد بتائیں۔' : 'Tell this code only when the goods are in your hands.', style: const TextStyle(fontSize: 13, color: zbNavy)),
             ])),
             const SizedBox(width: 12),
             Directionality(textDirection: TextDirection.ltr, child: Text('${s['confirmationCode']}', style: const TextStyle(fontSize: 28, letterSpacing: 4, fontWeight: FontWeight.w800))),
@@ -224,7 +224,7 @@ class StepBar extends StatelessWidget {
               duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 900),
               curve: Curves.easeOutCubic,
               builder: (context, go, _) => SizedBox(height: 44, child: Stack(children: [
-                PositionedDirectional(start: side, top: 17, child: Container(width: road, height: 10, decoration: BoxDecoration(color: const Color(0xFFE3E9F3), borderRadius: BorderRadius.circular(8)))),
+                PositionedDirectional(start: side, top: 17, child: Container(width: road, height: 10, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)))),
                 PositionedDirectional(start: side, top: 17, child: Container(width: road * go, height: 10, decoration: BoxDecoration(color: zbOrange, borderRadius: BorderRadius.circular(8)))),
                 PositionedDirectional(start: side + road * go - 21, top: 1, child: Container(width: 42, height: 42, decoration: BoxDecoration(color: zbNavy, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
                     child: Icon(done ? Icons.check_rounded : Icons.local_shipping_rounded, size: 20, color: Colors.white))),

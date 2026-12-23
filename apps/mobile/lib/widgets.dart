@@ -6,11 +6,11 @@ import 'main.dart';
 import 'screens/product.dart';
 
 const zbInk = zbNavy;
-const zbSoft = Color(0xFF5A6882);
-const zbLine = Color(0xFFDDE3ED);
-const zbGreen = Color(0xFF12734F);
-const zbRed = Color(0xFFB42318);
-const zbOrangeDeep = Color(0xFFB9560A);
+const zbSoft = Color(0xFF666275);
+const zbLine = Color(0xFFE9E8EE);
+const zbGreen = Color(0xFF0C7A4B);
+const zbRed = Color(0xFFD0241B);
+const zbOrangeDeep = Color(0xFFC24E00);
 
 /// Urdu or English text of a record field.
 String pickText(BuildContext c, Object? en, Object? ur) => isUrdu(c) && ur != null && '$ur'.isNotEmpty ? '$ur' : '${en ?? ur ?? ''}';
@@ -27,80 +27,42 @@ Future<void> openLink(BuildContext c, String url) async {
   if (!ok) m.showSnackBar(SnackBar(content: Text(ur ? 'یہ لنک نہیں کھل سکا۔' : 'This link could not be opened.')));
 }
 
-const zbBrass = Color(0xFFD9B36C);
+const shopColors = <Color>[Color(0xFF2F5BFF), zbSun, zbOrange, zbViolet, Color(0xFFBDF0D2), Color(0xFFFFC3DC)];
+const tileColors = <Color>[Color(0xFFBDF0D2), Color(0xFFC6E6FF), zbSun, Color(0xFFFFC3DC), Color(0xFFD9CCFF), Color(0xFF2F5BFF), Color(0xFFFFB78A), Color(0xFFFFC3DC), Color(0xFFBDF0D2), Color(0xFFC6E6FF)];
 
-/// A colour under the fine brass star lattice of old Multani tiles: the top of every shop, the back of the front window.
-class Kashi extends StatelessWidget {
-  const Kashi({super.key, required this.color, this.height, this.strength = .38, this.tile = 56, this.child});
+/// A category as a solid block of colour with its 3D picture in the corner.
+class Block extends StatelessWidget {
+  const Block({super.key, required this.text, required this.picture, required this.color, required this.onTap, this.big = false});
+  final String text, picture;
   final Color color;
-  final double? height;
-  final double strength, tile;
-  final Widget? child;
+  final VoidCallback onTap;
+  final bool big;
   @override
-  Widget build(BuildContext context) => SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: _KashiPainter(color, strength, tile), child: child));
-}
-
-class _KashiPainter extends CustomPainter {
-  _KashiPainter(this.color, this.strength, this.tile);
-  final Color color;
-  final double strength, tile;
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.clipRect(Offset.zero & size);
-    canvas.drawRect(Offset.zero & size, Paint()..color = color);
-    final pen = Paint()..color = zbBrass.withValues(alpha: strength)..style = PaintingStyle.stroke..strokeWidth = .7;
-    final one = Path(), u = tile / 96;
-    void star(double r) {
-      final q = r * .7071;
-      one.addRect(Rect.fromCenter(center: Offset(48 * u, 48 * u), width: 2 * q * u, height: 2 * q * u));
-      one.addPolygon([Offset(48 * u, (48 - r) * u), Offset((48 + r) * u, 48 * u), Offset(48 * u, (48 + r) * u), Offset((48 - r) * u, 48 * u)], true);
-    }
-
-    star(34);
-    star(14);
-    for (final l in const [[48, 0, 48, 14], [48, 82, 48, 96], [0, 48, 14, 48], [82, 48, 96, 48], [0, 0, 24, 24], [96, 0, 72, 24], [0, 96, 24, 72], [96, 96, 72, 72]]) {
-      one..moveTo(l[0] * u, l[1] * u)..lineTo(l[2] * u, l[3] * u);
-    }
-    for (var x = (size.width % tile) / 2 - tile; x < size.width; x += tile) {
-      for (var y = (size.height % tile) / 2 - tile; y < size.height; y += tile) {
-        canvas.drawPath(one.shift(Offset(x, y)), pen);
-      }
-    }
+  Widget build(BuildContext context) {
+    final ur = isUrdu(context), ink = color.computeLuminance() < .25 ? Colors.white : zbInk;
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(26),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: LayoutBuilder(builder: (_, box) {
+          final size = big ? box.maxWidth * .8 : (box.maxHeight * .72).clamp(40, 96).toDouble();
+          return Stack(children: [
+            PositionedDirectional(end: big ? 2 : 4, bottom: -5, child: Image.asset(picture, width: size, height: size, fit: BoxFit.contain, excludeFromSemantics: true)),
+            PositionedDirectional(start: 15, end: 10, top: ur ? 4 : 13, child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: ink, fontSize: big ? 23 : 16.5, height: ur ? 1.8 : 1.15, fontWeight: FontWeight.w700))),
+          ]);
+        }),
+      ),
+    );
   }
-
-  @override
-  bool shouldRepaint(_KashiPainter o) => o.color != color || o.strength != strength || o.tile != tile;
 }
 
-/// The pointed arch (mehrab) around a category picture.
-class ArchClip extends CustomClipper<Path> {
-  const ArchClip();
-  @override
-  Path getClip(Size z) {
-    final w = z.width, h = z.height, s = w * .52;
-    return Path()
-      ..moveTo(0, h - 9)
-      ..lineTo(0, s)
-      ..cubicTo(0, s * .45, w * .30, s * .34, w / 2, 0)
-      ..cubicTo(w * .70, s * .34, w, s * .45, w, s)
-      ..lineTo(w, h - 9)
-      ..quadraticBezierTo(w, h, w - 9, h)
-      ..lineTo(9, h)
-      ..quadraticBezierTo(0, h, 0, h - 9)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(ArchClip o) => false;
-}
-
-const shopColors = <Color>[zbBlue, Color(0xFF0E5F59), Color(0xFFA34A0C), Color(0xFF7A2748)];
-const tileColors = <Color>[Color(0xFFFFE7CF), Color(0xFFDDE8FC), Color(0xFFDAF1E5), Color(0xFFFFF0C4), Color(0xFFFBDFDC), Color(0xFFE6E3FA)];
-
-/// Zahi Bazaar's own category pictures (the same as on the website).
-const _art = {'grocery', 'drinking-water', 'food', 'mobiles', 'electronics', 'fashion', 'home-kitchen', 'health-beauty', 'baby-kids', 'books-stationery', 'shoes', 'jewelry', 'bakery', 'meat', 'vegetables', 'fruits', 'pharmacy', 'sports'};
-const _artOther = {'clothes': 'fashion-w', 'kapre': 'fashion-w', 'jewellery': 'jewelry', 'medicine': 'pharmacy', 'cosmetics': 'health-beauty', 'toys': 'baby-kids'};
-String catArt(Object? slug) => 'assets/art/cat-${_art.contains(slug) ? slug : _artOther[slug] ?? 'tag'}.png';
+/// The 3D category pictures (the same as on the website).
+const _art = {'clothes', 'bags', 'furniture', 'tools', 'grocery', 'drinking-water', 'food', 'mobiles', 'electronics', 'fashion', 'home-kitchen', 'health-beauty', 'baby-kids', 'books-stationery', 'shoes', 'jewelry', 'bakery', 'meat', 'vegetables', 'fruits', 'pharmacy', 'sports'};
+const _artOther = {'kapre': 'clothes', 'jewellery': 'jewelry', 'medicine': 'pharmacy', 'cosmetics': 'health-beauty', 'toys': 'baby-kids'};
+String catArt(Object? slug) => 'assets/art/${_art.contains(slug) ? slug : _artOther[slug] ?? 'tag'}.webp';
 
 class Panel extends StatelessWidget {
   const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.margin = const EdgeInsets.only(bottom: 12)});
@@ -110,7 +72,7 @@ class Panel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: double.infinity,
         margin: margin,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: zbLine)),
+        decoration: BoxDecoration(color: zbGrey, borderRadius: BorderRadius.circular(24)),
         clipBehavior: Clip.antiAlias,
         child: Material(type: MaterialType.transparency, child: Padding(padding: padding, child: child)),
       );
@@ -190,13 +152,13 @@ class ShopLogo extends StatelessWidget {
     final letter = name.replaceFirst(RegExp(r'^Demo\s+', caseSensitive: false), '');
     final url = logoKey == null || logoKey!.startsWith('/') ? '' : mediaUrl(logoKey);
     final text = Text(letter.isEmpty ? '?' : letter.substring(0, 1).toUpperCase(),
-        style: TextStyle(color: zbBlue, fontWeight: FontWeight.w800, fontSize: size * .4));
+        style: TextStyle(color: zbInk, fontWeight: FontWeight.w800, fontSize: size * .4));
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFEDF1F8)),
+      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
       child: url.isEmpty ? text : Image.network(url, width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, __, ___) => text),
     );
   }
@@ -220,18 +182,18 @@ class ProductTile extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
               child: Stack(fit: StackFit.expand, children: [
-            ClipRRect(borderRadius: BorderRadius.circular(18), child: ProductImage(p['image_key'] as String?)),
+            ClipRRect(borderRadius: BorderRadius.circular(22), child: ProductImage(p['image_key'] as String?)),
             if (off > 0)
               PositionedDirectional(
                   top: 8,
                   end: 8,
                   child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: const BoxDecoration(color: zbRed, borderRadius: BorderRadius.all(Radius.circular(8))),
-                      child: Text(ur ? '$off٪ رعایت' : '$off% off', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)))),
+                      decoration: const BoxDecoration(color: zbOrange, borderRadius: BorderRadius.all(Radius.circular(20))),
+                      child: Text(ur ? '$off٪ رعایت' : '$off% off', style: const TextStyle(color: zbInk, fontSize: 12, fontWeight: FontWeight.w700)))),
           ])),
           Padding(
-            padding: const EdgeInsets.fromLTRB(9, 7, 9, 9),
+            padding: const EdgeInsets.fromLTRB(4, 7, 4, 9),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(pickText(context, p['title_en'], p['title_ur']), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: ur ? 1.75 : 1.25)),
               const SizedBox(height: 2),
@@ -338,15 +300,15 @@ class WayTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Material(
-            color: selected ? const Color(0xFFF3F7FF) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: selected ? zbBlue : const Color(0xFFC3CDDD), width: selected ? 2 : 1)),
+            color: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: selected ? zbInk : Colors.transparent, width: 2)),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Row(children: [
-                  Icon(icon, color: selected ? zbBlue : zbSoft),
+                  Icon(icon, color: selected ? zbInk : zbSoft),
                   const SizedBox(width: 12),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -370,7 +332,7 @@ class QtyStepper extends StatelessWidget {
   Widget build(BuildContext context) {
     final ur = isUrdu(context);
     return Container(
-      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFC3CDDD)), borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFD2D0DB)), borderRadius: BorderRadius.circular(26)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
             visualDensity: VisualDensity.compact,
@@ -423,9 +385,9 @@ class _Slider2State extends State<Slider2> {
           child: Stack(children: [
             PageView(controller: pages, onPageChanged: (i) => setState(() => at = i), children: widget.children),
             if (widget.children.length > 1)
-              Positioned(left: 0, right: 0, bottom: 8, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              PositionedDirectional(start: 36, bottom: 9, child: Row(mainAxisSize: MainAxisSize.min, children: [
                 for (var i = 0; i < widget.children.length; i++)
-                  AnimatedContainer(duration: const Duration(milliseconds: 200), margin: const EdgeInsets.all(3), width: i == at ? 20 : 7, height: 7, decoration: BoxDecoration(color: i == at ? zbOrange : Colors.white, borderRadius: BorderRadius.circular(7))),
+                  AnimatedContainer(duration: const Duration(milliseconds: 200), margin: const EdgeInsets.all(3), width: i == at ? 20 : 7, height: 7, decoration: BoxDecoration(color: i == at ? zbInk : const Color(0x4714121F), borderRadius: BorderRadius.circular(7))),
               ])),
           ]),
         ),

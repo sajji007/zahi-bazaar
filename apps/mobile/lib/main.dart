@@ -11,10 +11,12 @@ import 'widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 
-const zbBlue = Color(0xFF1649A5);
-const zbNavy = Color(0xFF10254C);
-const zbOrange = Color(0xFFE87918);
-const zbGrey = Color(0xFFF3F5F8);
+const zbBlue = Color(0xFF2347D9);
+const zbNavy = Color(0xFF14121F);
+const zbOrange = Color(0xFFFF7A1F);
+const zbSun = Color(0xFFFFD12E);
+const zbViolet = Color(0xFF5B2BD9);
+const zbGrey = Color(0xFFF3F3F6);
 
 /// Tools for trying the app out (offline demo, shop server on the WiFi). Never part of the Play Store app.
 const devTools = !kReleaseMode || bool.fromEnvironment('DEMO_TOOLS');
@@ -63,18 +65,19 @@ class ZahiBazaarApp extends StatelessWidget {
           fontFamily: 'Anek',
           fontFamilyFallback: const ['ZahiNastaliq'],
           colorScheme: ColorScheme.fromSeed(seedColor: zbBlue, primary: zbBlue, secondary: zbOrange, surface: Colors.white, onSurface: zbNavy, error: const Color(0xFFB42318)),
-          scaffoldBackgroundColor: zbGrey,
-          appBarTheme: const AppBarTheme(backgroundColor: zbNavy, foregroundColor: Colors.white, elevation: 0, scrolledUnderElevation: 0,
-              systemOverlayStyle: SystemUiOverlayStyle.light, titleTextStyle: TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
-          filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: zbOrange, foregroundColor: zbNavy, minimumSize: const Size(64, 48),
-              textStyle: const TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], fontSize: 16, fontWeight: FontWeight.w700), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
-          outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: zbBlue, minimumSize: const Size(64, 46), side: const BorderSide(color: Color(0xFFC3CDDD)),
-              textStyle: const TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], fontSize: 15, fontWeight: FontWeight.w700), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
+          scaffoldBackgroundColor: Colors.white,
+          appBarTheme: const AppBarTheme(backgroundColor: Colors.white, foregroundColor: zbNavy, surfaceTintColor: Colors.transparent, elevation: 0, scrolledUnderElevation: 0,
+              systemOverlayStyle: SystemUiOverlayStyle.dark, titleTextStyle: TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], color: zbNavy, fontSize: 22, fontWeight: FontWeight.w800)),
+          filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: zbNavy, foregroundColor: Colors.white, minimumSize: const Size(64, 50),
+              textStyle: const TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], fontSize: 16, fontWeight: FontWeight.w700), shape: const StadiumBorder())),
+          outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(foregroundColor: zbNavy, backgroundColor: zbGrey, minimumSize: const Size(64, 48), side: BorderSide.none,
+              textStyle: const TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], fontSize: 15, fontWeight: FontWeight.w700), shape: const StadiumBorder())),
           inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFC3CDDD))),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
-          navigationBarTheme: NavigationBarThemeData(backgroundColor: Colors.white, indicatorColor: const Color(0xFFFCE7D2), height: 70,
-              labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(fontFamily: 'Anek', fontFamilyFallback: const ['ZahiNastaliq'], fontSize: 12, fontWeight: FontWeight.w600, color: st.contains(WidgetState.selected) ? zbNavy : const Color(0xFF5A6882)))),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFD2D0DB))),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16))),
+          navigationBarTheme: NavigationBarThemeData(backgroundColor: zbNavy, surfaceTintColor: Colors.transparent, indicatorColor: zbSun, height: 68,
+              iconTheme: WidgetStateProperty.resolveWith((st) => IconThemeData(color: st.contains(WidgetState.selected) ? zbNavy : const Color(0xFFA9A4BD))),
+              labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(fontFamily: 'Anek', fontFamilyFallback: const ['ZahiNastaliq'], fontSize: 12, fontWeight: FontWeight.w600, color: st.contains(WidgetState.selected) ? Colors.white : const Color(0xFFA9A4BD)))),
           useMaterial3: true,
         ),
         home: ValueListenableBuilder<String?>(valueListenable: Flags.instance.mustUpdate, builder: (context, msg, _) => msg == null ? const RootScreen() : UpdateScreen(msg)),
@@ -142,14 +145,14 @@ class LangPill extends StatelessWidget {
           onTap: () => setAppLanguage(code),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: on ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(16)),
-            child: Text(label, style: TextStyle(color: on ? zbNavy : Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+            decoration: BoxDecoration(color: on ? zbNavy : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+            child: Text(label, style: TextStyle(color: on ? Colors.white : zbNavy, fontWeight: FontWeight.w700, fontSize: 12)),
           ),
         );
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: zbGrey, borderRadius: BorderRadius.circular(20)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [seg('EN', !ur, 'en'), seg('اردو', ur, 'ur')]),
     );
   }
