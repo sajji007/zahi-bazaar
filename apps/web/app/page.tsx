@@ -55,10 +55,8 @@ function CityPicker() {
   );
 }
 
-/** The bazaar awning: striped cloth with a scalloped edge, the sign of this shop front. */
-function Awning({ colors }: { colors?: [string, string] }) {
-  return <span className="awning" aria-hidden style={colors ? { ['--a1' as string]: colors[0], ['--a2' as string]: colors[1] } : undefined} />;
-}
+/** The band on top of a shop: its own colour under the fine star lattice of old Multani tiles. */
+function Band({ color }: { color: string }) { return <span className="band" aria-hidden style={{ background: color }} />; }
 
 type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null };
 const catName = (c: Cat, ur: boolean) => (ur ? c.name_ur ?? c.name_en : c.name_en);
@@ -120,7 +118,7 @@ function Countdown({ until, ur }: { until: string; ur: boolean }) {
   return <span className="clock" dir="ltr" role="timer" aria-label={ur ? 'باقی وقت' : 'Time left'}>{d > 0 && <b>{d}{ur ? ' دن' : 'd'}</b>}<b>{two(Math.floor(s / 3600) % 24)}</b>:<b>{two(Math.floor(s / 60) % 60)}</b>:<b>{two(s % 60)}</b></span>;
 }
 
-const SHOP_COLORS: [string, string][] = [['#E87918', '#FCE7D2'], ['#1649A5', '#DCE8FB'], ['#12734F', '#DDF0E6'], ['#A8325E', '#F8E0E6']];
+const SHOP_COLORS = ['#1649A5', '#0E5F59', '#A34A0C', '#7A2748'];
 
 /** A homepage product row. Hidden when it has nothing to show, so the page never shows empty sections. */
 function Showcase({ title, source, limit, onSale, until }: { title: string; source?: string; limit?: number; onSale?: boolean; until?: string | null }) {
@@ -147,7 +145,6 @@ export default function HomePage() {
   const ur = locale === 'ur';
   return (
     <div className="homepage">
-      <Awning />
       {!home.comingSoon && <Front home={home} cityName={cityName} ur={ur} cats={cats} />}
       {on('show_category_menu') && <Categories ur={ur} cats={cats} />}
       {home.comingSoon && (
@@ -180,7 +177,7 @@ export default function HomePage() {
               <div className="shead"><h2>{title || t('localStores')}</h2></div>
               <div className="shops rail2">{home.localStores.map((st, i) => (
                 <Link key={st.slug} className="shopcard" href={`/store/${st.slug}`}>
-                  <Awning colors={SHOP_COLORS[i % SHOP_COLORS.length]} />
+                  <Band color={SHOP_COLORS[i % SHOP_COLORS.length]} />
                   <span className="shoplogo">{st.logo_key
                     // eslint-disable-next-line @next/next/no-img-element
                     ? <img src={mediaUrl(st.logo_key)} alt="" loading="lazy" /> : st.name.replace(/^Demo\s+/i, '').slice(0, 1).toUpperCase()}</span>
@@ -195,7 +192,7 @@ export default function HomePage() {
         }
         if (s.template === 'featured_stores' && home.featuredStores?.length) return (
           <section key={s.id} className="section"><div className="shead"><h2>{title}</h2></div><div className="shops rail2">{home.featuredStores.map((st, i) => (
-            <Link key={st.slug} className="shopcard" href={`/store/${st.slug}`}><Awning colors={SHOP_COLORS[i % SHOP_COLORS.length]} /><span className="shoplogo">{st.logo_key
+            <Link key={st.slug} className="shopcard" href={`/store/${st.slug}`}><Band color={SHOP_COLORS[i % SHOP_COLORS.length]} /><span className="shoplogo">{st.logo_key
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={mediaUrl(st.logo_key)} alt="" loading="lazy" /> : st.name.slice(0, 1).toUpperCase()}</span><b>{pick(locale, st.name, st.name_ur)}</b><small>{st.city_name}</small></Link>))}</div></section>);
         if (s.template === 'recently_viewed') { const seen = recentlyViewed(); return seen.length ? <section key={s.id} className="section"><div className="shead"><h2>{title}</h2></div><Grid items={seen} rail /></section> : null; }

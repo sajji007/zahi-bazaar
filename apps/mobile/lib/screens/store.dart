@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../flags.dart';
+import '../main.dart';
 import '../widgets.dart';
 import 'chat.dart';
 
@@ -27,7 +28,7 @@ class StoreScreen extends StatelessWidget {
                 margin: const EdgeInsets.all(16),
                 padding: EdgeInsets.zero,
                 child: Column(children: [
-                  const Awning(),
+                  const Kashi(color: zbBlue, height: 64),
                   Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(children: [

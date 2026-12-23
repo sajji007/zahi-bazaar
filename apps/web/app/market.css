@@ -17,7 +17,6 @@
 .slide { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; position: relative; min-height: 250px; display: block; }
 .slide > img { width: 100%; height: 100%; aspect-ratio: 5 / 2; object-fit: cover; }
 .slide.own { display: flex; flex-direction: column; color: #fff; } .slide.own.a { background: var(--navy); } .slide.own.b { background: #8A3F06; }
-.slide.own > .awning { height: 34px; }
 .slide.own > div { padding: 20px 40px 44px; margin: auto 0; max-width: 640px; } .slide.own h1, .slide.own h2 { font-size: 34px; line-height: 1.2; text-wrap: balance; } html[dir="rtl"] .slide.own :is(h1, h2) { font-size: 29px; line-height: 1.75; } .slide.own p { margin: 8px 0 18px; font-size: 17px; color: #E3EAF7; } .slide.own.b p { color: #FCE7D2; }
 @media (min-width: 1000px) { .slide.own::after { content: ""; position: absolute; inset-inline-end: 7%; top: 74px; bottom: 40px; width: 26%; background: var(--card) url(/brand/zahi-bazaar-logo-transparent.png) center / 74% no-repeat; border-radius: 24px; } }
 .dots { position: absolute; inset: auto 0 10px; display: flex; justify-content: center; gap: 2px; pointer-events: none; }
@@ -87,7 +86,7 @@ html:has(.adlogin), body:has(.adlogin) { background: #0B1B3A; } body:has(.adlogi
 
 @media (max-width: 860px) {
   .frontgrid { grid-template-columns: minmax(0, 1fr); } .sidecats { display: none; }
-  .slide { min-height: 0; } .slide.own > div { padding: 14px 20px 36px; } .slide.own h1, .slide.own h2 { font-size: 24px; } html[dir="rtl"] .slide.own :is(h1, h2) { font-size: 21px; } .slide.own p { font-size: 15px; margin: 4px 0 12px; } .slide.own > .awning { height: 24px; } .slides.ghostcard { height: 190px; }
+  .slide { min-height: 0; } .slide.own > div { padding: 14px 20px 36px; } .slide.own h1, .slide.own h2 { font-size: 24px; } html[dir="rtl"] .slide.own :is(h1, h2) { font-size: 21px; } .slide.own p { font-size: 15px; margin: 4px 0 12px; } .slides.ghostcard { height: 190px; }
   .roomchips { display: flex; margin-bottom: 14px; } .rooms { position: sticky; top: 58px; z-index: 12; } .rooms a, .rooms button { flex: 1; flex-direction: column; gap: 2px; padding: 8px 4px; font-size: 12px; white-space: normal; text-align: center; line-height: 1.2; position: relative; justify-content: center; } .rooms .aico { font-size: 19px; width: auto; } .rooms button { flex: 0 1 60px; } .rooms .acount { position: absolute; top: 3px; inset-inline-end: 10px; }
 }
 @media (max-width: 760px) {

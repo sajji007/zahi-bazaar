@@ -1,5 +1,5 @@
 /* Zahi Bazaar look, 23 Dec 2026. Loaded last.
-   One loud thing: the shop cloth (.awning) hangs across the whole front page under the signboard (the header). Everything else stays calm.
+   A present-day shop with an old soul: the pointed arch (mehrab) and the fine brass star lattice of Multani tiles. The front window carries them; the rest stays calm.
    Type: Anek Latin (Ek Type) for English and numbers, Noto Nastaliq Urdu for Urdu. Both are served from this site. */
 @font-face { font-family: "Anek Latin"; src: url(/fonts/anek-latin.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
 @font-face { font-family: "Zahi Nastaliq"; src: url(/fonts/noto-nastaliq-urdu.woff2) format("woff2"); font-weight: 400 700; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
@@ -28,8 +28,6 @@ html[data-theme="dark"] .msgline.us { background: var(--t0); } html[data-theme="
 /* signboard and cloth */
 .zh-brand b { font-size: 21px; font-weight: 800; letter-spacing: -.01em; } .zh-brand small { font-size: 13px; line-height: 1.7; }
 .zh-search { min-height: 46px; border-radius: 14px; } .zh-search button[type=submit] { border-start-end-radius: 14px; border-end-end-radius: 14px; }
-.homepage > .awning { --a1: var(--orange); --a2: var(--cloth); height: 40px; margin: -16px calc(50% - 50vw) 18px; background: repeating-linear-gradient(90deg, var(--a1) 0 40px, var(--a2) 40px 80px); filter: drop-shadow(0 5px 0 rgba(16, 37, 76, .10));
-  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 19.5px) no-repeat, radial-gradient(20px at 50% 0, #000 97%, transparent) 0 100% / 40px 20px repeat-x; mask: linear-gradient(#000 0 0) top / 100% calc(100% - 19.5px) no-repeat, radial-gradient(20px at 50% 0, #000 97%, transparent) 0 100% / 40px 20px repeat-x; }
 main { overflow-x: clip; }
 
 /* front window */
@@ -37,7 +35,7 @@ main { overflow-x: clip; }
 .slides { border: 0; border-radius: 22px; background: none; } .slide.own { min-height: 330px; display: grid; grid-template-columns: 1fr 1.12fr; align-items: end; overflow: hidden; } .slide.own::after { display: none; }
 .slide.own > div { padding: 24px 12px 44px 36px; margin: auto 0; max-width: none; } html[dir="rtl"] .slide.own > div { padding: 18px 36px 40px 12px; } .slide.own > img { width: 100%; height: auto; aspect-ratio: auto; object-fit: contain; align-self: end; }
 .slide.own :is(h1, h2) { font-size: clamp(27px, 2.900vw, 42px); line-height: 1.08; letter-spacing: -.02em; font-weight: 780; } html[dir="rtl"] .slide.own :is(h1, h2) { font-size: clamp(23px, 2.300vw, 33px); line-height: 1.95; letter-spacing: 0; } .slide.own p { font-size: 18px; margin: 12px 0 22px; line-height: 1.4; } html[dir="rtl"] .slide.own p { font-size: 16px; line-height: 2; margin: 4px 0 14px; }
-.s-street { background: #10254C; } .s-rider { background: #FBD3A8; color: #10254C !important; } .slide.s-rider p { color: #4A3520; } .s-rider .btn { background: #10254C; color: #fff !important; } .s-rider .btn:hover { background: #1649A5; } .s-shop { background: #1649A5; }
+.s-street { background: #10254C; } .s-rider { background: #0B5650; } .slide.s-rider p { color: #D3EBE7; } .s-shop { background: #1649A5; }
 html[data-theme="dark"] .s-street { background: #13295A; }
 .dots { bottom: 6px; inset-inline-end: auto; inset-inline-start: 30px; } .dots button::before { border-color: rgba(16, 37, 76, .35); }
 .quick { border-radius: 18px; padding: 14px 10px; } .quick span { width: 50px; height: 50px; border-radius: 16px; transition: transform .15s; } .quick a:active span { transform: scale(.92); } .quick a:nth-child(6n+1) span { background: var(--t0); color: var(--orange-deep); } .quick a:nth-child(6n+3) span { background: var(--t2); color: #12734F; } .quick a:nth-child(6n+4) span { background: var(--t3); color: #8A5A00; } .quick a:nth-child(6n+5) span { background: var(--t4); color: #B42318; } .quick a:nth-child(6n) span { background: var(--t5); color: #4B3FA8; }
@@ -86,7 +84,6 @@ html[data-theme="light"] .pushcard small { color: #4B4336; }
 .bnav a.on { color: var(--ink); } .bnav a.on span { color: var(--orange-deep); } .bnav a.on::before { content: ""; position: absolute; top: 0; width: 34px; height: 4px; border-radius: 0 0 6px 6px; background: var(--orange); } .bnav a { position: relative; } .bnav { padding-top: 8px; }
 
 @media (max-width: 860px) {
-  .homepage > .awning { height: 28px; background: repeating-linear-gradient(90deg, var(--a1) 0 28px, var(--a2) 28px 56px); margin-bottom: 14px; -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 13.5px) no-repeat, radial-gradient(14px at 50% 0, #000 97%, transparent) 0 100% / 28px 14px repeat-x; mask: linear-gradient(#000 0 0) top / 100% calc(100% - 13.5px) no-repeat, radial-gradient(14px at 50% 0, #000 97%, transparent) 0 100% / 28px 14px repeat-x; }
   .frontgrid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
@@ -103,3 +100,21 @@ html[data-theme="light"] .pushcard small { color: #4B4336; }
 .zh-place { margin-top: -1px; position: relative; } .tcat .catart { margin-top: auto; } .emailrow { flex-wrap: nowrap; }
 .chatpage .chatroom { margin: 0; }
 :where(html[data-theme="dark"]) a { color: var(--blue); }
+
+/* the lattice and the arch */
+:root { --brass: #D9B36C; --kashi: url(/art/kashi.svg); }
+.homepage { position: relative; isolation: isolate; } .homepage::before { content: ""; position: absolute; z-index: -1; inset: -16px calc(50% - 50vw) auto; height: 330px; background: linear-gradient(#10254C 0 0); } .homepage::after { content: ""; position: absolute; z-index: -1; inset: -16px calc(50% - 50vw) auto; height: 330px; background: var(--kashi) center top / 84px; opacity: .13; border-bottom: 1px solid var(--brass); }
+html[data-theme="dark"] .homepage::before { background: #0D1D3D; }
+.slide.own { position: relative; } .slide.own::before { content: ""; position: absolute; inset: 0; background: var(--kashi) 0 0 / 84px; opacity: .1; } .slide.own > * { position: relative; } .slides { box-shadow: 0 0 0 1px rgba(217, 179, 108, .55); } .slide.s-street { background: linear-gradient(160deg, #1B3C7A, #10254C 70%); }
+.sidecats, .quick { border: 0; } .slides, .sidecats, .quick { position: relative; }
+.catdots span { width: 88px; height: 102px; border-radius: 0; padding-top: 22px; -webkit-mask: url(/art/arch.svg) center / 100% 100% no-repeat; mask: url(/art/arch.svg) center / 100% 100% no-repeat; }
+.band { display: block; align-self: stretch; height: 70px; position: relative; } .band::after { content: ""; position: absolute; inset: 0; background: var(--kashi) center / 56px; opacity: .38; border-bottom: 1px solid var(--brass); }
+.shopcard .shoplogo { width: 64px; height: 64px; margin: -34px 0 8px; position: relative; box-shadow: 0 0 0 4px var(--card); } .storehead { padding-top: 92px; align-items: flex-start; } .storehead .band { position: absolute; inset: 0 0 auto; height: 76px; } .storehead .shoplogo { width: 76px; height: 76px; margin: -46px 0 0; position: relative; box-shadow: 0 0 0 5px var(--card); font-size: 28px; }
+.who, .auth-side, .footer { position: relative; isolation: isolate; overflow: hidden; } .who::before, .auth-side::before, .footer::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--kashi) 0 0 / 84px; opacity: .1; } .footer { border-top: 1px solid var(--brass); }
+.zh-place { border-bottom: 1px solid rgba(217, 179, 108, .45); }
+@media (max-width: 860px) {
+  .bnav { inset: auto 10px calc(10px + env(safe-area-inset-bottom)); border: 0; border-radius: 22px; padding: 7px 6px; background: rgba(255, 255, 255, .94); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 0 0 1px var(--line), 0 12px 30px rgba(16, 37, 76, .22); } html[data-theme="dark"] .bnav { background: rgba(20, 36, 74, .95); }
+  .bnav a.on::before { display: none; } .bnav a span { width: 46px; height: 30px; display: grid; place-items: center; border-radius: 12px; } .bnav a.on span { background: var(--orange); color: #10254C; } .bnav b { inset-inline-start: 26px; } body:has(.bnav) .footer { padding-bottom: 104px; } body:has(.bnav):not(:has(.footer)) main { padding-bottom: 110px; }
+}
+@media (max-width: 760px) { .homepage::before, .homepage::after { height: 230px; } .catdots.rail2 { grid-auto-columns: 84px; } .catdots span { width: 76px; height: 88px; border-radius: 0; padding-top: 18px; } .catdots .catart { width: 44px; height: 44px; } }
+html[data-theme="dark"] .dots button:not(.on)::before { background: rgba(255, 255, 255, .45); border-color: transparent; }

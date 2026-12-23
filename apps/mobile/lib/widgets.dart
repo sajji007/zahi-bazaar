@@ -27,39 +27,74 @@ Future<void> openLink(BuildContext c, String url) async {
   if (!ok) m.showSnackBar(SnackBar(content: Text(ur ? 'یہ لنک نہیں کھل سکا۔' : 'This link could not be opened.')));
 }
 
-/// The striped bazaar awning with a scalloped edge: the sign of Zahi Bazaar over the front page and every shop.
-class Awning extends StatelessWidget {
-  const Awning({super.key, this.color = zbOrange, this.pale = const Color(0xFFFCE7D2), this.height = 22, this.stripe = 22});
-  final double stripe;
-  final Color color, pale;
-  final double height;
+const zbBrass = Color(0xFFD9B36C);
+
+/// A colour under the fine brass star lattice of old Multani tiles: the top of every shop, the back of the front window.
+class Kashi extends StatelessWidget {
+  const Kashi({super.key, required this.color, this.height, this.strength = .38, this.tile = 56, this.child});
+  final Color color;
+  final double? height;
+  final double strength, tile;
+  final Widget? child;
   @override
-  Widget build(BuildContext context) =>
-      ExcludeSemantics(child: SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: _AwningPainter(color, pale, stripe))));
+  Widget build(BuildContext context) => SizedBox(height: height, width: double.infinity, child: CustomPaint(painter: _KashiPainter(color, strength, tile), child: child));
 }
 
-class _AwningPainter extends CustomPainter {
-  _AwningPainter(this.a, this.b, this.stripe);
-  final double stripe;
-  final Color a, b;
+class _KashiPainter extends CustomPainter {
+  _KashiPainter(this.color, this.strength, this.tile);
+  final Color color;
+  final double strength, tile;
   @override
   void paint(Canvas canvas, Size size) {
-    final n = (size.width / stripe).round().clamp(4, 80);
-    final w = size.width / n, r = w / 2;
-    for (var i = 0; i < n; i++) {
-      final p = Paint()..color = i.isEven ? a : b;
-      canvas.drawRect(Rect.fromLTWH(i * w, 0, w + .3, size.height - r), p);
-      canvas.drawCircle(Offset(i * w + r, size.height - r), r, p);
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, Paint()..color = color);
+    final pen = Paint()..color = zbBrass.withValues(alpha: strength)..style = PaintingStyle.stroke..strokeWidth = .7;
+    final one = Path(), u = tile / 96;
+    void star(double r) {
+      final q = r * .7071;
+      one.addRect(Rect.fromCenter(center: Offset(48 * u, 48 * u), width: 2 * q * u, height: 2 * q * u));
+      one.addPolygon([Offset(48 * u, (48 - r) * u), Offset((48 + r) * u, 48 * u), Offset(48 * u, (48 + r) * u), Offset((48 - r) * u, 48 * u)], true);
+    }
+
+    star(34);
+    star(14);
+    for (final l in const [[48, 0, 48, 14], [48, 82, 48, 96], [0, 48, 14, 48], [82, 48, 96, 48], [0, 0, 24, 24], [96, 0, 72, 24], [0, 96, 24, 72], [96, 96, 72, 72]]) {
+      one..moveTo(l[0] * u, l[1] * u)..lineTo(l[2] * u, l[3] * u);
+    }
+    for (var x = (size.width % tile) / 2 - tile; x < size.width; x += tile) {
+      for (var y = (size.height % tile) / 2 - tile; y < size.height; y += tile) {
+        canvas.drawPath(one.shift(Offset(x, y)), pen);
+      }
     }
   }
 
   @override
-  bool shouldRepaint(_AwningPainter old) => old.a != a || old.b != b;
+  bool shouldRepaint(_KashiPainter o) => o.color != color || o.strength != strength || o.tile != tile;
 }
 
-const shopColors = <(Color, Color)>[
-  (zbOrange, Color(0xFFFCE7D2)), (zbBlue, Color(0xFFDCE8FB)), (zbGreen, Color(0xFFDDF0E6)), (Color(0xFFA8325E), Color(0xFFF8E0E6)),
-];
+/// The pointed arch (mehrab) around a category picture.
+class ArchClip extends CustomClipper<Path> {
+  const ArchClip();
+  @override
+  Path getClip(Size z) {
+    final w = z.width, h = z.height, s = w * .52;
+    return Path()
+      ..moveTo(0, h - 9)
+      ..lineTo(0, s)
+      ..cubicTo(0, s * .45, w * .30, s * .34, w / 2, 0)
+      ..cubicTo(w * .70, s * .34, w, s * .45, w, s)
+      ..lineTo(w, h - 9)
+      ..quadraticBezierTo(w, h, w - 9, h)
+      ..lineTo(9, h)
+      ..quadraticBezierTo(0, h, 0, h - 9)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(ArchClip o) => false;
+}
+
+const shopColors = <Color>[zbBlue, Color(0xFF0E5F59), Color(0xFFA34A0C), Color(0xFF7A2748)];
 const tileColors = <Color>[Color(0xFFFFE7CF), Color(0xFFDDE8FC), Color(0xFFDAF1E5), Color(0xFFFFF0C4), Color(0xFFFBDFDC), Color(0xFFE6E3FA)];
 
 /// Zahi Bazaar's own category pictures (the same as on the website).

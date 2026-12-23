@@ -71,7 +71,7 @@ class CategoryDot extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: () => go(context, BrowseScreen(category: c['slug'] as String)),
         child: Column(children: [
-          Container(width: 66, height: 66, padding: const EdgeInsets.all(11), decoration: BoxDecoration(borderRadius: BorderRadius.circular(21), color: tileColors[index % tileColors.length]), child: Image.asset(catArt(c['slug']), excludeFromSemantics: true)),
+          ClipPath(clipper: const ArchClip(), child: Container(width: 74, height: 84, padding: const EdgeInsets.fromLTRB(15, 26, 15, 12), color: tileColors[index % tileColors.length], child: Image.asset(catArt(c['slug']), excludeFromSemantics: true))),
           const SizedBox(height: 4),
           Flexible(child: Text(pickText(context, c['name_en'], c['name_ur']), maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, height: isUrdu(context) ? 1.7 : 1.2, fontWeight: FontWeight.w600))),

@@ -84,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Panel(
             padding: EdgeInsets.zero,
             child: Column(children: [
-              const Awning(height: 26),
+              const Kashi(color: zbNavy, height: 56),
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
                 child: Column(children: [
@@ -124,20 +124,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final words = MediaQuery.textScalerOf(context).scale(ur ? 108 : 90) + 72;
     final tall = wide ? (inner * .5 * 320 / 568 + 40).clamp(words, 420).toDouble() : words + inner * .84 * 320 / 568 + 24;
     // one of our own slides: real words and a drawn scene (the same as on the website)
-    Widget own(String art, Color back, String title, String line, String button, VoidCallback f, {bool dark = true}) {
+    Widget own(String art, Color back, String title, String line, String button, VoidCallback f) {
       final text = Padding(
         padding: EdgeInsets.fromLTRB(20, wide ? 0 : 16, 20, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: dark ? Colors.white : zbNavy, fontSize: ur ? 21 : 25, height: ur ? 1.8 : 1.12, fontWeight: FontWeight.w800)),
-          Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: dark ? const Color(0xFFE3EAF7) : const Color(0xFF4A3520), fontSize: 14, height: ur ? 1.9 : 1.6)),
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: ur ? 21 : 25, height: ur ? 1.8 : 1.12, fontWeight: FontWeight.w800)),
+          Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: const Color(0xFFE3EAF7), fontSize: 14, height: ur ? 1.9 : 1.6)),
           const SizedBox(height: 6),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: dark ? zbOrange : zbNavy, foregroundColor: dark ? zbNavy : Colors.white, minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 18)), onPressed: f, child: Text(button)),
+          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(64, 40), padding: const EdgeInsets.symmetric(horizontal: 18)), onPressed: f, child: Text(button)),
         ]),
       );
       final scene = Image.asset('assets/art/scene-$art.png', width: wide ? inner * .5 : inner * .84, fit: BoxFit.contain, excludeFromSemantics: true);
       return Container(
         margin: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(22)),
+        decoration: BoxDecoration(color: back, borderRadius: BorderRadius.circular(22), border: Border.all(color: zbBrass.withValues(alpha: .55))),
         clipBehavior: Clip.antiAlias,
         child: wide ? Row(children: [Expanded(child: text), Align(alignment: Alignment.bottomCenter, child: scene)])
             : Stack(children: [PositionedDirectional(start: 0, end: 0, top: 0, child: text), Positioned(left: 0, right: 0, bottom: 22, child: Center(child: scene))]),
@@ -153,10 +153,10 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Material(borderRadius: BorderRadius.circular(16), clipBehavior: Clip.antiAlias, color: Colors.white,
                   child: InkWell(onTap: b['link_url'] == null ? null : () => _openBanner('${b['link_url']}'), child: SizedBox.expand(child: ProductImage(b['image_key'] as String?))))))]
             : [
-                own('street', zbNavy, ur ? '$city کا بازار، آپ کے فون پر' : "$city's bazaar on your phone", ur ? 'کپڑے، کریانہ، موبائل: جانی پہچانی دکانوں سے' : 'Clothes, groceries, mobiles: shops you know',
+                own('street', const Color(0xFF16305F), ur ? '$city کا بازار، آپ کے فون پر' : "$city's bazaar on your phone", ur ? 'کپڑے، کریانہ، موبائل: جانی پہچانی دکانوں سے' : 'Clothes, groceries, mobiles: shops you know',
                     ur ? 'خریداری شروع کریں' : 'Start shopping', () => RootScreen.tab.value = RootScreen.categories),
-                own('rider', const Color(0xFFFBD3A8), ur ? 'سامان دروازے پر، پیسے تب ہی' : 'Pay when it reaches your door', ur ? 'دیکھیں، لیں، پھر نقد ادا کریں' : 'See it, take it, then pay in cash',
-                    ur ? 'نیا سامان دیکھیں' : 'See new items', () => go(context, const BrowseScreen(newest: true)), dark: false),
+                own('rider', const Color(0xFF0B5650), ur ? 'سامان دروازے پر، پیسے تب ہی' : 'Pay when it reaches your door', ur ? 'دیکھیں، لیں، پھر نقد ادا کریں' : 'See it, take it, then pay in cash',
+                    ur ? 'نیا سامان دیکھیں' : 'See new items', () => go(context, const BrowseScreen(newest: true))),
                 if (Flags.instance.on('show_sell_link')) own('shop', zbBlue, ur ? 'آپ کی دکان، پورے شہر کے سامنے' : 'Your shop, open to the whole city', ur ? 'سامان ڈالیں، آرڈر فون پر لیں' : 'Add items, take orders on your phone',
                     ur ? 'اپنی دکان کھولیں' : 'Open your shop', () => openLink(context, '$buildApiUrl/seller')),
               ],
@@ -204,7 +204,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _cats() {
-    final cell = 72 + MediaQuery.textScalerOf(context).scale(ur ? 46 : 32), rows = cats.length > 5 ? 2 : 1;
+    final cell = 90 + MediaQuery.textScalerOf(context).scale(ur ? 46 : 32), rows = cats.length > 5 ? 2 : 1;
     return SizedBox(
       height: rows * cell + (rows - 1) * 10,
       child: GridView.builder(
@@ -220,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _shops() {
     final list = (home?['localStores'] as List?) ?? [];
     return SizedBox(
-      height: ur ? 176 : 150,
+      height: ur ? 178 : 154,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -238,9 +238,10 @@ class _HomeScreenState extends State<HomeScreen> {
               child: InkWell(
                 onTap: () => go(context, StoreScreen(slug: s['slug'] as String)),
                 child: Column(children: [
-                  Awning(color: c.$1, pale: c.$2, height: 20),
-                  const SizedBox(height: 8),
-                  ShopLogo('${s['name']}', logoKey: s['logo_key'] as String?, size: 48),
+                  SizedBox(height: 88, child: Stack(alignment: Alignment.topCenter, children: [
+                    Kashi(color: c, height: 58),
+                    Positioned(bottom: 0, child: Container(padding: const EdgeInsets.all(4), decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: ShopLogo('${s['name']}', logoKey: s['logo_key'] as String?, size: 52))),
+                  ])),
                   const SizedBox(height: 6),
                   Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(pickText(context, s['name'], s['name_ur']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
                   Text(s['is_verified'] == true ? (ur ? 'تصدیق شدہ' : 'Verified shop') : (ur ? 'مقامی دکان' : 'Local shop'), style: const TextStyle(fontSize: 12, color: zbSoft)),
@@ -345,11 +346,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 onNotification: (n) { if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 700) _next(); return false; },
                 child: CustomScrollView(slivers: [
                 SliverList.list(children: [
-                  const Awning(height: 28, stripe: 28),
                   if (home!['comingSoon'] == true)
                     Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: Note(ur ? '$cityName میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to $cityName.'))
                   else
-                    _front(cityName),
+                    Stack(children: [const Kashi(color: zbNavy, height: 210, strength: .14, tile: 84), _front(cityName)]),
                   _quick(),
                   if (flash.isNotEmpty) ...[SectionHead(ur ? 'فلیش سیل' : 'Flash Sale', end: CountdownText(DateTime.parse('${home!['flashEndsAt']}').toLocal())), _rail(flash)],
                   if (cats.isNotEmpty && on('show_category_menu')) ...[
