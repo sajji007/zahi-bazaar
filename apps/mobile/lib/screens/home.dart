@@ -121,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final banners = ((home?['banners'] as List?) ?? []).cast<Map<String, dynamic>>();
     final w = MediaQuery.sizeOf(context).width;
     final wide = w >= 600, inner = w - 32;
-    final words = MediaQuery.textScalerOf(context).scale(ur ? 128 : 96) + 74;
+    final words = MediaQuery.textScalerOf(context).scale(ur ? 108 : 90) + 72;
     final tall = wide ? (inner * .5 * 320 / 568 + 40).clamp(words, 420).toDouble() : words + inner * .84 * 320 / 568 + 24;
     // one of our own slides: real words and a drawn scene (the same as on the website)
     Widget own(String art, Color back, String title, String line, String button, VoidCallback f, {bool dark = true}) {

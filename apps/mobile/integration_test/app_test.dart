@@ -81,7 +81,7 @@ void main() {
     await t.pageBack();
     await settle();
     await tapOn(tab('Orders'));
-    await see(find.textContaining('DEMO-'));
+    await see(find.text('Waiting for the shop'));
     await tapOn(tab('Account'));
     await see(find.text('+923000000001'));
     await shot('09-account');

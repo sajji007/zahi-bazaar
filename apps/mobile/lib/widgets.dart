@@ -88,7 +88,7 @@ class SectionHead extends StatelessWidget {
   final VoidCallback? onAll;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 8, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 18, 8, 8),
         child: Row(children: [
           Expanded(child: Text(text, style: TextStyle(fontSize: isUrdu(context) ? 18 : 21, fontWeight: FontWeight.w700))),
           if (end != null) end!,
