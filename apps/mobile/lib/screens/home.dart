@@ -99,7 +99,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       padding: const EdgeInsets.only(top: 8),
                       child: SizedBox(
                           width: double.infinity,
-                          child: OutlinedButton(
+                          child: FilledButton(
+                              style: FilledButton.styleFrom(backgroundColor: zbSun, foregroundColor: zbNavy),
                               onPressed: () => Api.instance.setCity(c['slug'] as String, c['id'] as String),
                               child: Text('${ur ? c['name_ur'] : c['name_en']}${c['launch_state'] == 'coming_soon' ? (ur ? ' · جلد آ رہا ہے' : ' · Coming soon') : ''}'))),
                     ),
@@ -132,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
         clipBehavior: Clip.antiAlias,
         child: Stack(children: [
           PositionedDirectional(end: 6, bottom: 2, child: picture),
-          PositionedDirectional(start: 22, end: 18, top: ur ? 6 : 20, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          PositionedDirectional(start: 22, end: 18, top: ur ? 12 : 20, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: ur ? 25 : 32, height: ur ? 1.8 : 1.05, letterSpacing: ur ? 0 : -.8, fontWeight: FontWeight.w800)),
             Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink.withValues(alpha: .85), fontSize: 14.5, height: ur ? 1.9 : 1.7)),
           ])),

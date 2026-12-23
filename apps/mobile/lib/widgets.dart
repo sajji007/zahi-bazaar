@@ -74,7 +74,12 @@ class Panel extends StatelessWidget {
         margin: margin,
         decoration: BoxDecoration(color: zbGrey, borderRadius: BorderRadius.circular(24)),
         clipBehavior: Clip.antiAlias,
-        child: Material(type: MaterialType.transparency, child: Padding(padding: padding, child: child)),
+        child: Material(
+            type: MaterialType.transparency,
+            // light buttons turn white on the grey panel, so they stay visible
+            child: OutlinedButtonTheme(
+                data: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(backgroundColor: Colors.white).merge(OutlinedButtonTheme.of(context).style)),
+                child: Padding(padding: padding, child: child))),
       );
 }
 

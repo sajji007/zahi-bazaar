@@ -78,6 +78,7 @@ class ZahiBazaarApp extends StatelessWidget {
           navigationBarTheme: NavigationBarThemeData(backgroundColor: zbNavy, surfaceTintColor: Colors.transparent, indicatorColor: zbSun, height: 68,
               iconTheme: WidgetStateProperty.resolveWith((st) => IconThemeData(color: st.contains(WidgetState.selected) ? zbNavy : const Color(0xFFA9A4BD))),
               labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(fontFamily: 'Anek', fontFamilyFallback: const ['ZahiNastaliq'], fontSize: 12, fontWeight: FontWeight.w600, color: st.contains(WidgetState.selected) ? Colors.white : const Color(0xFFA9A4BD)))),
+          chipTheme: const ChipThemeData(backgroundColor: zbGrey, selectedColor: zbSun, side: BorderSide.none, shape: StadiumBorder(), labelStyle: TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], color: zbNavy, fontSize: 14, fontWeight: FontWeight.w600)),
           useMaterial3: true,
         ),
         home: ValueListenableBuilder<String?>(valueListenable: Flags.instance.mustUpdate, builder: (context, msg, _) => msg == null ? const RootScreen() : UpdateScreen(msg)),

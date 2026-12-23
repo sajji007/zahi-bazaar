@@ -10,7 +10,7 @@ def shop(p):
     from PIL import Image
     im=Image.open(p).convert('RGBA'); a=im.load(); w,h=im.size
     top=next(y for y in range(h//5,h) if sum(1 for x in range(w) if a[x,y][3]>200 and a[x,y][0]>200 and a[x,y][1]<90)>w*.5)
-    im=im.crop((0,top-2,w,h)); c=Image.new('RGBA',(w,w)); c.paste(im,(0,(w-im.height)//2)); c.save(p,quality=92)
+    im=im.crop((0,top+3,w,h)); c=Image.new('RGBA',(w,w)); c.paste(im,(0,(w-im.height)//2)); c.save(p,quality=92)
 for d in (R/'apps/web/public/art',R/'apps/mobile/assets/art'):
     d.mkdir(parents=True,exist_ok=True)
     for n,c in USE.items(): shutil.copy(SRC/f'{c}.webp',d/f'{n}.webp')
