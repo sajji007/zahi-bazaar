@@ -18,7 +18,7 @@ Date: 2026-12-22. Nothing here was decided, bought or switched on for the owner.
 | 5 | Android upload key saved in GitHub (free) and a Play Console account | app on the Play Store; Google asks new personal accounts for 12 testers over 14 days |
 | 5b | **Email account** for codes: a free Brevo account (300 emails a day), sender `no-reply@zahi.pk` confirmed there, its key in GitHub as secret `EMAIL_API_KEY` and variable `EMAIL_FROM` | forgotten password and confirming an email, without staff. Until then login by email works, and a forgotten password goes through WhatsApp |
 | 6 | SMS company | phone codes, forgotten password without staff |
-| 7 | Firebase project (free) | push messages on a closed phone |
+| 7 | Firebase project (free) | notifications of the Android app on a closed phone (the website already has them) |
 | 8 | JazzCash, Easypaisa or card gateway | online payment |
 | 9 | A courier company and its rates | delivery to other cities |
 | 10 | Cloudflare R2 (needs a card) | more photos than 300 MB |

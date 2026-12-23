@@ -264,7 +264,7 @@ class _CartScreenState extends State<CartScreen> {
           Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(ur ? 'آرڈر کے لیے اکاؤنٹ بنائیں' : 'Create an account to order', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Text(ur ? 'صرف نام، موبائل نمبر اور پاس ورڈ۔ آپ کی کارٹ محفوظ رہے گی۔' : 'Just your name, mobile number and a password. Your cart stays as it is.', style: const TextStyle(color: zbSoft)),
+            Text(ur ? 'صرف نام، ای میل، موبائل نمبر اور پاس ورڈ۔ آپ کی کارٹ محفوظ رہے گی۔' : 'Just your name, email, mobile number and a password. Your cart stays as it is.', style: const TextStyle(color: zbSoft)),
             const SizedBox(height: 14),
             FilledButton(onPressed: () => go(context, const AuthScreen(register: true)), child: Text(ur ? 'اکاؤنٹ بنائیں' : 'Create account')),
             const SizedBox(height: 8),

@@ -56,12 +56,10 @@ with sync_playwright() as p:
     pg.goto(W + '/account', wait_until='networkidle'); snap(pg, 'f5-account')
     # 2. searching with a Roman Urdu word
     pg.goto(W + '/search?q=chini', wait_until='networkidle'); pg.get_by_text('Showing results for').wait_for(); snap(pg, 'f6-search')
-    # 3. without an account, when the owner has switched that on
-    if api('GET', '/flags', None, None, **{'x-city': city['slug']})['flags'].get('guest_checkout'):
-        g = person(); buy(g); g.get_by_label('Name', exact=True).fill('Guest Person'); g.get_by_label('Mobile number').fill('03017654321'); g.get_by_label('House and street').fill('Main Bazaar')
-        go = g.get_by_role('button', name=re.compile(r'Place order · Rs')); go.wait_for(); go.click(); g.wait_for_url('**/orders/placed**')
-        code = g.locator('.codebox strong').inner_text(); no = re.search(r'ZB\d+-\d+', g.locator('h1').inner_text()).group(); snap(g, 'f7-guest-order')
-        deliver(no, code); g.goto(W + '/orders', wait_until='networkidle'); g.get_by_text(no).click(); g.locator('.badge.green').wait_for(); print('guest order OK')
+    # 3. without an account there is no order: not in the cart, and not by asking the server directly
+    g = person(); buy(g); g.get_by_role('link', name='Create account').first.wait_for(); assert g.get_by_role('button', name=re.compile('Place order')).count() == 0; snap(g, 'f7-no-account')
+    # 4. a question to the shop, and the answer
+    pg.goto(W + f'/chat?shop={sugar["store_slug"]}', wait_until='networkidle'); pg.get_by_role('button', name='Is this available?').click(); pg.locator('.bub.me').first.wait_for(); snap(pg, 'f8-chat'); print('chat OK')
     for path in ('/', '/categories', '/track', '/forgot', '/delete-account', '/login', '/register', '/legal/privacy', '/seller'):
         u = person('ur'); u.goto(W + path, wait_until='networkidle'); snap(u, 'u' + path.replace('/', '-'))
     b.close()

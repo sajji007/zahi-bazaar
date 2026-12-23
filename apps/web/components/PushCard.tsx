@@ -1,14 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { pushState, turnOff, turnOn, type PushState } from '@/lib/push';
+import { useLocalMode } from '@/lib/demo';
 import { Icon } from './icons';
 import { Msg, useAction } from './ui';
 
 /** Turn notifications on for this phone. `quiet`: shown only while they are off (order page); otherwise it also says that they are on. */
 export function PushCard({ ur, shop, quiet }: { ur: boolean; shop?: boolean; quiet?: boolean }) {
-  const [st, setSt] = useState<PushState | null>(null), act = useAction();
+  const [st, setSt] = useState<PushState | null>(null), act = useAction(), local = useLocalMode();
   useEffect(() => { pushState().then(setSt).catch(() => setSt('unsupported')); }, []);
-  if (!st || (quiet && st !== 'off')) return null;
+  if (local || !st || (quiet && st !== 'off')) return null;
   const say = st === 'on' ? [ur ? 'اس فون پر اطلاعات آن ہیں' : 'Notifications are on for this phone', shop ? (ur ? 'نیا آرڈر آتے ہی فون بجے گا۔' : 'Your phone rings as soon as an order comes.') : (ur ? 'آرڈر کی ہر خبر یہیں آئے گی۔' : 'Every step of your order comes here.')]
     : st === 'denied' ? [ur ? 'اطلاعات بند ہیں' : 'Notifications are blocked', ur ? 'براؤزر کی سیٹنگز میں اس ویب سائٹ کو اطلاعات کی اجازت دیں۔' : 'Allow notifications for this website in your browser settings.']
     : st === 'install' ? [ur ? 'آئی فون پر اطلاعات' : 'Notifications on iPhone', ur ? 'شیئر کا بٹن دبائیں، Add to Home Screen چنیں، پھر وہاں سے کھولیں۔' : 'Tap Share, choose Add to Home Screen, then open Zahi Bazaar from there.']

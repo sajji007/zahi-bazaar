@@ -42,7 +42,7 @@ COMPLETE means it works on this branch in those checks; it does not mean it was 
 | 3.1.13 | Checkout | COMPLETE | orders.test; pilot-flow.py |
 | 3.1.14 | Order history | COMPLETE | /orders; orders.test |
 | 3.1.15 | Order tracking | COMPLETE | pilot.test 'needs the right order number and the right mobile number together' |
-| 3.1.16 | Customer notifications | PARTIALLY COMPLETE | In-app list and unread count work (seller-manage.test); push to a closed phone needs Firebase |
+| 3.1.16 | Customer notifications | PARTIALLY COMPLETE | In-app list, unread count and browser push work (chat-push.test); the Android app on a closed phone needs Firebase |
 | 3.1.17 | Reviews and ratings | COMPLETE | seller-manage.test 'a customer uploads a review photo'; seller answers and staff hiding in the screens |
 | 3.1.18 | Customer support | COMPLETE | desk-flow.py (question sent, staff answer read by the customer) |
 | 3.1.19 | Returns and refunds | PARTIALLY COMPLETE | Return with photos, answer, refund and stock work (orders.test, official.test, desk-flow.py); replacement instead of money is not built; the app cannot attach photos |
@@ -190,8 +190,8 @@ COMPLETE means it works on this branch in those checks; it does not mean it was 
 | 5.2.16 | Taxes | COMPLETE | hardening.test 'tax is added only when prices do not already include it' |
 | 5.2.17 | Financial rules | COMPLETE | settlement day, limits (hardening.test) |
 | 5.2.18 | Marketing | PARTIALLY COMPLETE | coupons, flash sale, featured shops; referral, loyalty and sponsored products not built |
-| 5.2.19 | Notifications | PARTIALLY COMPLETE | in-app only; SMS, e-mail and push not connected |
-| 5.2.20 | Customers | COMPLETE | guest checkout and limits (seller-manage.test, hardening.test) |
+| 5.2.19 | Notifications | PARTIALLY COMPLETE | in-app and browser push; SMS and e-mail not connected |
+| 5.2.20 | Customers | COMPLETE | orders only with an account (chat-push.test), limits (hardening.test) |
 | 5.2.21 | Security | COMPLETE | hardening.test; lockout and session settings |
 | 5.2.22 | Backup | COMPLETE | scripts/backup.sh reads the retention setting |
 | 5.2.23 | Integrations | BLOCKED | every outside service needs an account; switches refuse to turn on (hardening.test SMS) |
@@ -387,7 +387,7 @@ COMPLETE means it works on this branch in those checks; it does not mean it was 
 | 10.2.2 | Adaptive icons | COMPLETE | APK inspected on CI |
 | 10.2.3 | Splash screen | COMPLETE | in the APK; seen on the CI emulator |
 | 10.2.4 | Navigation | COMPLETE | emulator test on CI 'All tests passed' |
-| 10.2.5 | Notifications | PARTIALLY COMPLETE | in-app messages; push needs Firebase |
+| 10.2.5 | Notifications | PARTIALLY COMPLETE | in-app messages and browser push; push of the Android app needs Firebase |
 | 10.2.6 | Responsive layouts | COMPLETE | Flutter tests and emulator; not tried on a real phone |
 | 10.2.7 | App permissions | COMPLETE | only INTERNET |
 | 10.2.8 | Deep links where implemented | NOT APPLICABLE | none promised; links open the website |

@@ -1,7 +1,17 @@
 # Zahi Bazaar — Project Status
 
 Zahi Bazaar (زاہی بازار) · A Product of Zahi Tech · bazaar.zahi.pk · package `pk.zahi.bazaar`
-Last updated: 2026-12-22, after the full audit. `main` is live on bazaar.zahi.pk. No paid service was activated.
+Last updated: 2026-12-23. `main` is live on bazaar.zahi.pk. No paid service was activated.
+
+## Built on 2026-12-23, branch `pilot-v1` (not live until the owner says yes)
+
+- **An order always needs an account** (owner's fixed rule). The `guest_checkout` switch refuses to turn on; the app and its demo have no guest order either.
+- **Phone notifications** through the browser (Web Push), with no outside account: new order for the shop, every order step and chat messages. The server makes
+  its own key pair on first use and keeps it encrypted. Before this nobody was told about a new order in the Official Store; now its staff are.
+- **Chat between customer and shop** on the website and in the app, with "Ask the shop" on items, shops and orders. Off/on: switch `chat`.
+- **New look:** shop cloth across the front page, three drawn slides (shown until the owner adds banners), own category pictures, own fonts for Urdu and English,
+  dark colours for the shop pages (website), an order road with a moving truck. App 1.3.0 has the same look (light colours only).
+- Migration `0018_push_and_chat.sql` adds four tables and changes no existing one; seed `0008` turns chat on.
 
 ## LIVE since 2026-12-22, evening
 

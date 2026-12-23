@@ -33,7 +33,7 @@ We are starting in Khairpur Tamewali. Zahi Bazaar is a product of Zahi Tech.
 | Location, contacts, photos, ads, analytics | Not collected by the app |
 
 App access for the reviewer: give a test customer's number and password in Play Console → App content → App access.
-Ads: No. Target age: 18 and over. Content rating: shopping app, no user chat, reviews can be written on the website.
+Ads: No. Target age: 18 and over. Content rating: shopping app, text chat between a customer and a shop (a shop can close a chat, a customer can report through Help), reviews can be written on the website.
 
 ## Pictures
 - Icon 512×512: `brand/generated` (Play Store icon) · Feature graphic: `feature-graphic.png`

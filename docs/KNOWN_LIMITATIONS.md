@@ -1,6 +1,6 @@
 # Known Limitations
 
-Date: 2026-12-22. The full list with every requirement is in FEATURE_GAP_ANALYSIS.md.
+Date: 2026-12-23. The full list with every requirement is in FEATURE_GAP_ANALYSIS.md.
 
 **Where things run**
 - `main` is live on bazaar.zahi.pk since 2026-12-22.
@@ -8,9 +8,13 @@ Date: 2026-12-22. The full list with every requirement is in FEATURE_GAP_ANALYSI
 - The Windows admin app is not signed, so Windows shows a warning.
 
 **Outside services that are not connected**
-- SMS and phone codes, e-mail, push messages to a closed phone, online payment, courier companies' systems. A forgotten password is handled by staff on WhatsApp.
+- SMS and phone codes, e-mail, online payment, courier companies' systems. A forgotten password is handled by staff on WhatsApp.
+
+- Notifications on a closed phone work through the browser (Chrome, Firefox, Edge; on iPhone only after adding the site to the Home Screen). The Android app itself
+  shows them only while open: that needs a free Firebase project. Delivery to a real phone was not tried yet.
 
 **Shop and orders**
+- Chat is text only, no photos. Zahi Bazaar staff cannot read conversations; a complaint goes through Help.
 - A return gives the money back; swapping for another item is not built. The app cannot attach photos to a return (the website can).
 - Courier steps and the parcel coming back are written by hand; courier cash is checked per company, not per parcel.
 - Referral, loyalty, sponsored products, product videos and franchise are not built; their switches refuse to turn on.

@@ -16,7 +16,7 @@ Shopping cart|C|pilot-flow.py (cart to order)
 Checkout|C|orders.test; pilot-flow.py
 Order history|C|/orders; orders.test
 Order tracking|C|pilot.test 'needs the right order number and the right mobile number together'
-Customer notifications|P|In-app list and unread count work (seller-manage.test); push to a closed phone needs Firebase
+Customer notifications|P|In-app list, unread count and browser push work (chat-push.test); the Android app on a closed phone needs Firebase
 Reviews and ratings|C|seller-manage.test 'a customer uploads a review photo'; seller answers and staff hiding in the screens
 Customer support|C|desk-flow.py (question sent, staff answer read by the customer)
 Returns and refunds|P|Return with photos, answer, refund and stock work (orders.test, official.test, desk-flow.py); replacement instead of money is not built; the app cannot attach photos
@@ -136,8 +136,8 @@ Commissions|C|seller-manage.test commission rules
 Taxes|C|hardening.test 'tax is added only when prices do not already include it'
 Financial rules|C|settlement day, limits (hardening.test)
 Marketing|P|coupons, flash sale, featured shops; referral, loyalty and sponsored products not built
-Notifications|P|in-app only; SMS, e-mail and push not connected
-Customers|C|guest checkout and limits (seller-manage.test, hardening.test)
+Notifications|P|in-app and browser push; SMS and e-mail not connected
+Customers|C|orders only with an account (chat-push.test), limits (hardening.test)
 Security|C|hardening.test; lockout and session settings
 Backup|C|scripts/backup.sh reads the retention setting
 Integrations|B|every outside service needs an account; switches refuse to turn on (hardening.test SMS)
@@ -289,7 +289,7 @@ Application icon|C|APK inspected on CI
 Adaptive icons|C|APK inspected on CI
 Splash screen|C|in the APK; seen on the CI emulator
 Navigation|C|emulator test on CI 'All tests passed'
-Notifications|P|in-app messages; push needs Firebase
+Notifications|P|in-app messages and browser push; push of the Android app needs Firebase
 Responsive layouts|C|Flutter tests and emulator; not tried on a real phone
 App permissions|C|only INTERNET
 Deep links where implemented|A|none promised; links open the website

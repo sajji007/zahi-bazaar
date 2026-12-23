@@ -36,17 +36,17 @@ and needs *force*. Disabling a feature never changes existing orders, payments o
 | customer | `customer_support` | Customer Support | ON | — | platform | Support tickets for customers and sellers |
 | accounts | `seller_registration` | Seller Registration | ON | — | city, platform | New seller sign-ups |
 | accounts | `customer_registration` | Customer Registration | ON | — | city, platform | New customer sign-ups |
-| accounts | `guest_checkout` | Guest Checkout | OFF | cod | city | Checkout without an account |
+| accounts | `guest_checkout` | Guest Checkout | OFF (fixed) | cod | city | Checkout without an account. Refuses to turn on: the owner's rule is that an order needs an account |
 | system | `maintenance_mode` | Maintenance Mode | OFF | — | platform | Storefront shows a maintenance notice; ordering is paused. Admin portals keep working. |
 | marketplace | `product_videos` | Product Videos | OFF | — | category | Product video uploads |
-| customer | `chat` | Customer-Seller Chat | OFF | — | city | Customer-seller chat |
+| customer | `chat` | Customer-Seller Chat | ON | — | city | Customer-seller chat |
 | system | `franchise_features` | Franchise Features | OFF | — | city | City franchise operations |
 | system | `future_integrations` | Zahi Integrations | OFF | — | seller | Zahi POS / ZDM / Khata integrations |
 | delivery | `live_gps_tracking` | Live GPS Tracking | OFF | zahi_rider_network | city | Live rider GPS tracking |
 
 Flags that are OFF and need owner approval or a provider before turning on: `online_payments`, `bank_transfer` (needs verified
-bank details), `courier_delivery` (courier account), `zahi_rider_network` (riders hired), `live_gps_tracking`, `chat`, `referral_system`,
-`loyalty_program`, `sponsored_products`, `franchise_features`, `future_integrations`, `product_videos`, `guest_checkout` (decide policy).
+bank details), `courier_delivery` (courier account), `zahi_rider_network` (riders hired), `live_gps_tracking`, `referral_system`,
+`loyalty_program`, `sponsored_products`, `franchise_features`, `future_integrations`, `product_videos`.
 
 ## Switches that only show or hide a part of the website and app
 

@@ -5,6 +5,7 @@ import '../labels.dart';
 import '../main.dart';
 import '../widgets.dart';
 import 'auth.dart';
+import 'more.dart';
 import 'product.dart';
 import 'store.dart';
 
@@ -168,6 +169,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final quick = ur ? const ['کیا یہ موجود ہے؟', 'کب تک پہنچے گا؟', 'قیمت کم ہو سکتی ہے؟'] : const ['Is this available?', 'How long will delivery take?', 'Can the price be lower?'];
     return Scaffold(
       appBar: AppBar(title: Text('${r['name']}', overflow: TextOverflow.ellipsis), actions: [
+        if (r['shop'] != true) IconButton(tooltip: ur ? 'شکایت کریں' : 'Report a problem', icon: const Icon(Icons.flag_outlined), onPressed: () => go(context, const HelpScreen())),
         if (r['shop'] != true) IconButton(tooltip: ur ? 'دکان' : 'Shop', icon: const Icon(Icons.storefront_outlined), onPressed: () => go(context, StoreScreen(slug: '${r['storeSlug']}'))),
       ]),
       body: SafeArea(

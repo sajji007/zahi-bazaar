@@ -34,7 +34,7 @@ Everything below is not finished. Why it is open, and who has to act, is in PEND
 
 | Phase | Module | Requirement | What is missing |
 |---|---|---|---|
-| 3 | Customer platform | Customer notifications | In-app list and unread count work (seller-manage.test); push to a closed phone needs Firebase |
+| 3 | Customer platform | Customer notifications | In-app list, unread count and browser push work (chat-push.test); the Android app on a closed phone needs Firebase |
 | 3 | Customer platform | Returns and refunds | Return with photos, answer, refund and stock work (orders.test, official.test, desk-flow.py); replacement instead of money is not built; the app cannot attach photos |
 | 5 | Universal record controls | Duplicate | products only (promotions.test 'a copied product is a draft without stock') |
 | 5 | Universal record controls | Reorder | homepage parts, menus, categories, banners; not cities or custom pages |
@@ -43,7 +43,7 @@ Everything below is not finished. Why it is open, and who has to act, is in PEND
 | 5 | Settings Center | Android app settings | smallest allowed version and app switches work; name and icon need a new build |
 | 5 | Settings Center | Payments | cash and checked bank transfer; online payment blocked |
 | 5 | Settings Center | Marketing | coupons, flash sale, featured shops; referral, loyalty and sponsored products not built |
-| 5 | Settings Center | Notifications | in-app only; SMS, e-mail and push not connected |
+| 5 | Settings Center | Notifications | in-app and browser push; SMS and e-mail not connected |
 | 5 | Homepage and website content | Promotional sections | banners and text blocks on own pages; no free promotional block type on the homepage |
 | 5 | Homepage and website content | Supported layouts | the 'layout' value can be saved but the website shows one layout per part |
 | 5 | Feature switches enforced by the server | Global, city and seller-level configuration | global and city in every place; shop- and category-level at checkout and in admin, not in every list |
@@ -58,7 +58,7 @@ Everything below is not finished. Why it is open, and who has to act, is in PEND
 | 9 | Commission and finance | Advertising revenue | can be charged by hand as a fee; there is no advertising product |
 | 9 | Commission and finance | COD reconciliation | riders exact (orders.test); couriers by amount only |
 | 9 | Commission and finance | No invented rates | a 5% default commission was already in the first database file; the owner has to confirm it. Tax, fees and courier rates start empty |
-| 10 | Android | Notifications | in-app messages; push needs Firebase |
+| 10 | Android | Notifications | in-app messages and browser push; push of the Android app needs Firebase |
 | 10 | Android | Build configuration | APK and AAB build on CI; the owner's upload key is missing, so the AAB is not for Play |
 | 10 | Website | Performance | server answers measured; no Lighthouse or live-site measurement |
 | 10 | Website | Accessibility | labels, focus rings, reduced motion; no formal check with a screen reader |

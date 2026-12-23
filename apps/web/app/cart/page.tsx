@@ -162,7 +162,7 @@ export default function CartPage() {
           </>}
         </div> : <div className="card stack joinbox">
           <h2>{ur ? 'آرڈر کے لیے اکاؤنٹ بنائیں' : 'Create an account to order'}</h2>
-          <p>{ur ? 'صرف نام، موبائل نمبر اور پاس ورڈ۔ آپ کی کارٹ محفوظ رہے گی۔' : 'Just your name, mobile number and a password. Your cart stays as it is.'}</p>
+          <p>{ur ? 'صرف نام، ای میل، موبائل نمبر اور پاس ورڈ۔ آپ کی کارٹ محفوظ رہے گی۔' : 'Just your name, email, mobile number and a password. Your cart stays as it is.'}</p>
           <Link className="btn big" href="/register?next=/cart">{t('register')}</Link>
           <Link className="btn big ghost" href="/login?next=/cart">{t('login')}</Link>
         </div>}

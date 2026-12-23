@@ -603,6 +603,8 @@ adminOpsRoutes.post('/people/deletion-requests/:id/complete', async (c) => {
     await tx`DELETE FROM carts WHERE user_id = ${uid}`;
     await tx`DELETE FROM device_tokens WHERE user_id = ${uid}`;
     await tx`DELETE FROM notifications WHERE user_id = ${uid}`;
+    await tx`DELETE FROM push_subscriptions WHERE user_id = ${uid}`;
+    await tx`DELETE FROM chats WHERE customer_id = ${uid}`;
     await tx`UPDATE users SET full_name = 'Deleted account', phone = NULL, email = ${`deleted-${uid}@deleted.invalid`}, password_hash = NULL,
                phone_verified_at = NULL, email_verified_at = NULL, status = 'deleted' WHERE id = ${uid}`;
     await tx`UPDATE account_deletion_requests SET status = 'completed', reason = NULL WHERE id = ${id}`;

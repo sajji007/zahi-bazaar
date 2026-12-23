@@ -45,7 +45,7 @@ export function ChatRoom({ id, ur, onBack, about }: { id: string; ur: boolean; o
   return <section className="card chatroom">
     <header><button type="button" className="chatback" onClick={onBack} aria-label={ur ? 'واپس' : 'Back'}><Icon name="back" /></button><b>{room.name}</b>
       {room.shop ? <button type="button" className="btn ghost sm" onClick={() => act.run(() => api<{ blocked: boolean }>(`/chats/${id}/block`, { method: 'POST', body: { blocked: !room.blocked } })).then((r) => { if (r) setRoom({ ...room, blocked: r.blocked }); })}>{room.blocked ? (ur ? 'کھولیں' : 'Open again') : (ur ? 'بند کریں' : 'Close')}</button>
-        : <Link className="btn ghost sm" href={`/store/${room.storeSlug}`}>{ur ? 'دکان' : 'Shop'}</Link>}</header>
+        : <><Link className="chatback" href="/support" aria-label={ur ? 'شکایت کریں' : 'Report a problem'} title={ur ? 'شکایت کریں' : 'Report a problem'}><Icon name="help" /></Link><Link className="btn ghost sm" href={`/store/${room.storeSlug}`}>{ur ? 'دکان' : 'Shop'}</Link></>}</header>
     <div className="chatlog" ref={box} aria-live="polite">{n === 0 && <p className="muted">{ur ? 'سوال لکھیں، دکان جواب دے گی۔ پیسے یا کوڈ کبھی چیٹ پر نہ دیں۔' : 'Write your question and the shop will answer. Never send money or codes in chat.'}</p>}
       {room.messages.map((m) => <div key={m.id} className={`bub${mine(m) ? ' me' : ''}`}>
         {m.product_slug && <Link href={`/p/${m.product_slug}`} className="bubitem">{m.product_image && /* eslint-disable-next-line @next/next/no-img-element */ <img src={mediaUrl(m.product_image)} alt="" />}<span>{(ur && m.title_ur) || m.title_en}</span></Link>}

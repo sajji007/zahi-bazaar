@@ -2,6 +2,10 @@
 
 Date: 2026-12-22, branch `pilot-v1`. Only checks that really ran are listed.
 
+> 2026-12-23: 155 server tests pass in 16 files (new: chat-push.test.ts, 4; it opens a pushed message the way a phone does). The app's own tests pass with its real
+> letters in both languages. In a real browser: a pushed message appears through the service worker, the page without internet appears, an order from sign-up to
+> delivery, no order without an account, a question in the chat, 11 pages in 8 screen sizes and 2 languages without sideways scroll.
+
 > Evening update: 149 server tests (new: email-login.test.ts, 6) and 21 app tests pass. The table below is from midday.
 
 ## Automatic tests of the server (Postgres 16, each file with its own new database)
