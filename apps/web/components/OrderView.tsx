@@ -8,17 +8,19 @@ import { isDone, methodText, orderSteps, statusText, statusTone, waLink } from '
 import { Msg, useAction } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { ReturnBox, returnText, type ReturnInfo } from '@/components/ReturnBox';
-import { useSetting } from '@/lib/flags';
+import { useFlagOn, useSetting } from '@/lib/flags';
+import Link from 'next/link';
+import { PushCard } from '@/components/PushCard';
 
 export type OrderData = { returns?: ReturnInfo[]; order: { id: string; order_number: string; status: string; grand_total: number; payment_method: string; placed_at: string };
   sellerOrders: { id: string; sub_number: string; status: string; delivery_method: string; items_total: number; shipping_charge: number; cod_amount: number;
-    store_name: string; store_phone: string | null; pickup_address: string | null; tracking_number: string | null; courier_name: string | null; confirmationCode: string | null; payment_status?: string | null; payment_ref?: string | null }[];
+    store_name: string; store_slug?: string; store_phone: string | null; pickup_address: string | null; tracking_number: string | null; courier_name: string | null; confirmationCode: string | null; payment_status?: string | null; payment_ref?: string | null }[];
   items: { id: string; seller_order_id: string; title_snapshot: string; qty: number; unit_price: number; line_total: number; reviewed: boolean; cancelled_qty?: number; returned_qty?: number; returnable?: boolean }[];
   events: { seller_order_id: string; to_status: string; created_at: string; note: string | null }[] };
 
 export function OrderView({ data, reload, own, fresh }: { data: OrderData; reload: () => void; own: boolean; fresh?: boolean }) {
   const ur = useI18n().locale === 'ur';
-  const act = useAction();
+  const act = useAction(), chat = useFlagOn('chat');
   const bank = useSetting<string>('payment.bank_transfer_instructions_en');
   const [ref, setRef] = useState('');
   const unpaid = data.order.payment_method === 'bank_transfer' && data.sellerOrders.some((s) => s.payment_status === 'awaiting_verification' && s.status !== 'cancelled');
@@ -29,6 +31,7 @@ export function OrderView({ data, reload, own, fresh }: { data: OrderData; reloa
       <div><h1>{ur ? 'آرڈر' : 'Order'} <span dir="ltr">{data.order.order_number}</span></h1>
         <p className="muted">{when(data.order.placed_at)} · {ur ? 'کل' : 'Total'} {rs(data.order.grand_total)}</p></div>
       <Msg error={act.error} ok={act.ok} />
+      {own && data.sellerOrders.some((x) => !isDone(x.status)) && <PushCard ur={ur} quiet />}
       {unpaid && <div className="card stack"><b>{ur ? 'بینک سے رقم بھیجیں' : 'Send the money by bank transfer'}</b>{bank && <p style={{ whiteSpace: 'pre-line', margin: 0 }} dir="auto">{bank}</p>}
         {data.sellerOrders[0].payment_ref ? <p className="muted">{ur ? `ہم رسید نمبر ${data.sellerOrders[0].payment_ref} دیکھ رہے ہیں۔` : `We are checking receipt number ${data.sellerOrders[0].payment_ref}.`}</p> : own && <div className="row"><input style={{ maxWidth: 260 }} aria-label={ur ? 'رسید نمبر' : 'Receipt number'} placeholder={ur ? 'بینک کی رسید کا نمبر' : 'Number on the bank receipt'} value={ref} onChange={(e) => setRef(e.target.value)} />
           <button className="btn" disabled={ref.trim().length < 4 || act.busy} onClick={() => act.run(() => api(`/orders/${data.order.id}/payment-reference`, { method: 'POST', body: { reference: ref } }), ur ? 'شکریہ۔ ہم رقم دیکھ کر بتائیں گے۔' : 'Thank you. We will check the payment and tell you.').then((r) => { if (r) reload(); })}>{ur ? 'رقم بھیج دی' : 'I have paid'}</button></div>}</div>}
@@ -38,6 +41,7 @@ export function OrderView({ data, reload, own, fresh }: { data: OrderData; reloa
         return (
           <section key={s.id} className="card stack">
             <div className="row between"><h2><Icon name="shop" size={19} /> {s.store_name}</h2><span className={`badge ${statusTone(s.status)}`}>{statusText(s.status, ur)}</span></div>
+            {st.at >= 0 && <div className="road" style={{ ['--go' as string]: isDone(s.status) ? 1 : st.at / (st.steps.length - 1) }} aria-hidden><span className="cartick"><Icon name={isDone(s.status) ? 'check' : pickup ? 'shop' : 'truck'} size={20} /></span></div>}
             {st.at >= 0 && <ol className="steps">{st.steps.map((x, i) => <li key={x} className={i < st.at || isDone(s.status) ? 'done' : i === st.at ? 'now' : ''}><i>{i < st.at || isDone(s.status) ? <Icon name="check" size={14} /> : null}</i>{x}</li>)}</ol>}
             {s.confirmationCode && <div className="codebox"><div><b>{pickup ? (ur ? 'پک اپ کوڈ' : 'Pickup code') : (ur ? 'ڈیلیوری کوڈ' : 'Delivery code')}</b>
               <small>{ur ? 'یہ کوڈ صرف سامان ہاتھ میں لینے کے بعد بتائیں۔' : 'Tell this code only when the goods are in your hands.'}</small></div><strong dir="ltr">{s.confirmationCode}</strong></div>}
@@ -50,6 +54,7 @@ export function OrderView({ data, reload, own, fresh }: { data: OrderData; reloa
             {data.returns?.filter((r) => r.seller_order_id === s.id).slice(0, 1).map((r) => <div key={r.reason} className="alert info">{returnText(r, ur)}{r.refund_amount ? ` (${rs(r.refund_amount)})` : ''}{r.support_note ? `. ${r.support_note}` : ''}</div>)}
             <div className="row">
               {own && ['delivered', 'completed'].includes(s.status) && <ReturnBox soId={s.id} items={data.items.filter((i) => i.seller_order_id === s.id)} ur={ur} onDone={reload} />}
+              {chat && own && s.store_slug && <Link className="btn ghost" href={`/chat?shop=${encodeURIComponent(s.store_slug)}`}><Icon name="chat" size={18} /> {ur ? 'دکان سے پوچھیں' : 'Ask the shop'}</Link>}
               {s.store_phone && <><a className="btn ghost" href={`tel:${s.store_phone}`}><Icon name="phone" size={18} /> {ur ? 'دکان کو کال' : 'Call the shop'}</a>
                 <a className="btn ghost" target="_blank" rel="noopener noreferrer" href={waLink(s.store_phone, `Assalam o Alaikum, Zahi Bazaar order ${s.sub_number} ke baare mein baat karni hai.`)}><Icon name="chat" size={18} /> WhatsApp</a></>}
               {own && ['pending', 'confirmed'].includes(s.status) && <button className="btn ghost red" disabled={act.busy} onClick={() => {

@@ -13,7 +13,7 @@ export const backupRoutes = new Hono<{ Variables: AppVars }>();
 
 /** Not copied: login sessions and one-time codes (people sign in again after a restore), request de-duplication keys,
  *  the migration bookkeeping (the restore target has its own) and the photo bytes (copied as files instead). */
-export const BACKUP_SKIP = new Set(['sessions', 'otp_challenges', 'idempotency_keys', 'zb_schema_migrations', 'zb_seed_runs', 'media_blobs', 'rate_limits']);
+export const BACKUP_SKIP = new Set(['sessions', 'otp_challenges', 'idempotency_keys', 'zb_schema_migrations', 'zb_seed_runs', 'media_blobs', 'rate_limits', 'app_keys', 'push_subscriptions']);
 const PAGE_MAX = 500; // small pages keep each request inside the free Workers CPU limit
 
 export async function backupTables(db: Db): Promise<string[]> {

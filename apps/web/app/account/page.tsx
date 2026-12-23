@@ -12,6 +12,9 @@ import { orderGroup, type OrderGroup } from '@/lib/labels';
 import { PasswordInput } from '@/components/Auth';
 import { VerifyEmail } from '@/components/VerifyEmail';
 import { useConfig } from '@/lib/flags';
+import { PushCard } from '@/components/PushCard';
+import { turnOff } from '@/lib/push';
+import { getTheme, setTheme, type Theme } from '@/lib/theme';
 
 type Me = { user: { full_name: string; phone: string | null; email: string | null; email_verified_at?: string | null }; roles: { role: string }[] };
 type Address = { id: string; recipient_name: string; phone: string; line1: string; area_name: string | null; city_name: string };
@@ -27,7 +30,7 @@ export default function Account() {
   const count = (k: OrderGroup) => (k === 'wait' || k === 'way' ? orders.filter((o) => orderGroup(o) === k).length : 0);
   const act = useAction();
   const support = useSupport();
-  const sell = useFlag('show_sell_link'), policy = useFlag('show_policy_links'), wish = useFlagOn('wishlist'), help = useFlag('customer_support');
+  const sell = useFlag('show_sell_link'), policy = useFlag('show_policy_links'), wish = useFlagOn('wishlist'), chat = useFlagOn('chat'), help = useFlag('customer_support');
   if (authed === null) return null;
   const roles = me.data?.roles.map((r) => r.role) ?? [];
   const Row = ({ href, icon, text, out }: { href: string; icon: string; text: string; out?: boolean }) => out
@@ -41,15 +44,18 @@ export default function Account() {
       {authed && <div className="card ostat"><div className="shead"><h2>{t('orders')}</h2><Link href="/orders">{ur ? 'سب دیکھیں' : 'See all'}</Link></div>
         <div>{([['wait', 'cash', ur ? 'منظوری' : 'To confirm'], ['way', 'truck', ur ? 'راستے میں' : 'On the way'], ['done', 'star', ur ? 'مل گئے' : 'Received'], ['back', 'box', ur ? 'واپس / منسوخ' : 'Returned']] as const).map(([k, i, l]) => <Link key={k} href={`/orders?show=${k}`}><span><Icon name={i} size={25} />{count(k) > 0 && <b>{count(k)}</b>}</span>{l}</Link>)}</div></div>}
       {authed && me.data && <EmailCard email={me.data.user.email} ok={!!me.data.user.email_verified_at} onDone={me.reload} />}
+      {authed && <PushCard ur={ur} />}
       <div className="card menu">
         {!authed && <Row href="/orders" icon="box" text={t('orders')} />}
+        {authed && chat && <Row href="/chat" icon="chat" text={ur ? 'دکانوں سے بات چیت' : 'Chats with shops'} />}
         {authed && wish && <Row href="/wishlist" icon="heart" text={ur ? 'محفوظ چیزیں' : 'Saved items'} />}
         {help && <Row href="/support" icon="help" text={ur ? 'مدد اور شکایت' : 'Help and complaints'} />}
         {!authed && <Row href="/track" icon="search" text={ur ? 'آرڈر ٹریک کریں' : 'Track an order'} />}
         {roles.includes('rider') && <Row href="/rider" icon="truck" text={ur ? 'میری ڈیلیوریاں' : 'My deliveries'} />}
         {sell && <Row href="/seller" icon="shop" text={roles.some((r) => r.startsWith('seller_')) ? (ur ? 'میری دکان' : 'My shop') : (ur ? 'اپنی دکان کھولیں' : 'Open your shop')} />}
         {support && <Row href={support} icon="chat" text={ur ? 'واٹس ایپ پر مدد' : 'Help on WhatsApp'} out />}
-        <button className="mrow" onClick={() => setLocale(ur ? 'en' : 'ur')}><Icon name="help" /><span>{ur ? 'زبان: اردو' : 'Language: English'}</span><small lang={ur ? 'en' : 'ur'}>{ur ? 'English' : 'اردو'}</small></button>
+        <button className="mrow" onClick={() => setLocale(ur ? 'en' : 'ur')}><Icon name="globe" /><span>{ur ? 'زبان: اردو' : 'Language: English'}</span><small lang={ur ? 'en' : 'ur'}>{ur ? 'English' : 'اردو'}</small></button>
+        <ThemeRow ur={ur} />
       </div>
       {authed && (ad.data?.addresses.length ?? 0) > 0 && <div className="card stack"><h2>{ur ? 'میرے پتے' : 'My addresses'}</h2>
         {ad.data!.addresses.map((a) => <div key={a.id} className="row between addr"><span><b>{a.recipient_name}</b><small>{[a.line1, a.area_name, a.city_name].filter(Boolean).join(', ')}</small></span>
@@ -57,17 +63,27 @@ export default function Account() {
         <Msg error={act.error} /></div>}
       {policy && <div className="card menu"><Row href="/legal/terms" icon="help" text={ur ? 'شرائط' : 'Terms'} /><Row href="/legal/privacy" icon="lock" text={ur ? 'رازداری' : 'Privacy'} /><Row href="/legal/returns" icon="box" text={ur ? 'واپسی کی پالیسی' : 'Returns'} /></div>}
       {authed && <div className="card menu">
-        <button className="mrow" onClick={() => { api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/'); }); }}><Icon name="out" /><span>{t('logout')}</span></button>
+        <button className="mrow" onClick={async () => { await turnOff(); api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/'); }); }}><Icon name="out" /><span>{t('logout')}</span></button>
         <Row href="/delete-account" icon="trash" text={ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account'} /></div>}
     </div>
   );
+}
+
+/** Light, dark, or as the phone is set. */
+function ThemeRow({ ur }: { ur: boolean }) {
+  const [t, setT] = useState<Theme>('auto');
+  useEffect(() => setT(getTheme()), []);
+  return <div className="mrow themerow"><Icon name="moon" /><span>{ur ? 'رنگ' : 'Colours'}</span><span className="seg" role="group" aria-label={ur ? 'رنگ' : 'Colours'}>{([['auto', ur ? 'فون جیسا' : 'Phone'], ['light', ur ? 'روشن' : 'Light'], ['dark', ur ? 'گہرا' : 'Dark']] as const).map(([k, l]) =>
+    <button key={k} type="button" className={t === k ? 'on' : ''} aria-pressed={t === k} onClick={() => { setTheme(k); setT(k); }}>{l}</button>)}</span></div>;
 }
 
 /** The login email: shows it, confirms it, or lets an older mobile-number account add one. Hidden while codes by email are off. */
 function EmailCard({ email, ok, onDone }: { email: string | null; ok: boolean; onDone: () => void }) {
   const ur = useI18n().locale === 'ur', codes = useConfig()?.emailCodes === true, act = useAction();
   const [open, setOpen] = useState(false), [to, setTo] = useState(email ?? ''), [pw, setPw] = useState(''), [sent, setSent] = useState(false);
-  if (!codes || (ok && !open)) return codes && email ? <div className="card row between emailrow"><span><small>{ur ? 'ای میل' : 'Email'}</small><b dir="ltr">{email}</b></span><button className="btn ghost sm" onClick={() => { setTo(''); setOpen(true); }}>{ur ? 'بدلیں' : 'Change'}</button></div> : null;
+  if (!codes) return null;
+  if (!open) return <div className="card row between emailrow"><span><small>{email ? (ok ? (ur ? 'ای میل' : 'Email') : (ur ? 'ای میل کی تصدیق باقی ہے' : 'Email, not confirmed yet')) : (ur ? 'پاس ورڈ بھولنے پر کام آئے گی' : 'Helps if you forget your password')}</small>
+    <b dir={email ? 'ltr' : undefined}>{email ?? (ur ? 'ای میل شامل کریں' : 'Add your email')}</b></span><button className="btn ghost sm" onClick={() => { if (ok) setTo(''); setOpen(true); }}>{email ? (ok ? (ur ? 'بدلیں' : 'Change') : (ur ? 'تصدیق کریں' : 'Confirm')) : (ur ? 'شامل کریں' : 'Add')}</button></div>;
   if (sent) return <div className="card"><VerifyEmail email={to.trim()} password={pw} onDone={() => { setSent(false); setOpen(false); onDone(); }} /></div>;
   const same = !!email && to.trim().toLowerCase() === email.toLowerCase();
   return <form className="card stack" onSubmit={(e) => { e.preventDefault(); act.run(async () => { await api('/auth/email/request', { method: 'POST', body: { email: to.trim(), password: pw || undefined } }); setSent(true); }); }}>

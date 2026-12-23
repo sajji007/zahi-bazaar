@@ -48,6 +48,7 @@ export const NOT_BUILT: Record<string, string> = {
   sponsored_products: 'The price of sponsored products has not been decided yet, so this feature is not built.',
   franchise_features: 'Franchise rules have not been decided yet, so this feature is not built.',
   product_videos: 'Videos need paid storage. This feature is not built yet.',
+  guest_checkout: 'An order always needs an account. This is a fixed rule of Zahi Bazaar, so this stays off.',
   future_integrations: 'There is nothing to connect yet.',
 };
 

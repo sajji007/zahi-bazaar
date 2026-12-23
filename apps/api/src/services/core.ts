@@ -149,6 +149,14 @@ export async function enqueueJob(db: Db, kind: string, payload: Record<string, u
            ON CONFLICT (dedupe_key) DO NOTHING`;
 }
 
+/** Who answers for a shop: its owner and managers; for the Official Store (it has no owner) the staff who run it. */
+export async function shopPeople(db: Db, sellerId: string): Promise<string[]> {
+  const rows = await db`SELECT ur.user_id FROM user_roles ur WHERE ur.seller_id = ${sellerId} AND ur.role_code IN ('seller_owner','seller_manager')
+    UNION SELECT ur.user_id FROM user_roles ur JOIN sellers s ON s.id = ${sellerId} AND s.owner_user_id IS NULL JOIN users u ON u.id = ur.user_id AND u.status = 'active'
+       WHERE ur.role_code = 'super_admin' OR ur.role_code IN (SELECT role_code FROM role_permissions WHERE permission_code = 'official_store.manage')`;
+  return rows.map((r) => r.user_id as string);
+}
+
 export async function notify(db: Db, userId: string, event: string, title: string, body: string, data: Record<string, unknown> = {}) {
   const [n] = await db`INSERT INTO notifications (user_id, event, title, body, data)
                         VALUES (${userId}, ${event}, ${title}, ${body}, ${db.json(data as never)}) RETURNING id`;

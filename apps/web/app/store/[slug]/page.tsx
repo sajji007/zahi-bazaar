@@ -1,5 +1,7 @@
 'use client';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { Icon } from '@/components/icons';
 import { mediaUrl } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';
 import { useFlagOn } from '@/lib/flags';
@@ -12,6 +14,7 @@ type S = { store: { name: string; name_ur: string | null; description: string | 
 export default function StorePage() {
   const { slug } = useParams<{ slug: string }>();
   const { locale, t } = useI18n();
+  const chat = useFlagOn('chat');
   const pickupOn = useFlagOn('store_pickup');
   const { data, error } = useApi<S>(`/stores/${slug}`);
   if (error) return <Msg error={error} />;
@@ -28,6 +31,7 @@ export default function StorePage() {
           <h1 style={{ margin: 0 }}>{pick(locale, s.name, s.name_ur)} {s.is_official && s.show_badge && <span className="badge orange">{t('officialStore')}</span>} {s.is_verified && <span className="badge green">{locale === 'ur' ? 'تصدیق شدہ' : 'Verified'}</span>}</h1>
           {s.open && <div><span className={`badge ${s.open.open ? 'green' : 'red'}`}>{s.open.open ? (locale === 'ur' ? 'کھلی ہے' : 'Open now') : (locale === 'ur' ? 'ابھی بند ہے' : 'Closed now')}</span> {!s.open.open && s.open.opensText && <small className="muted">{s.open.opensText}</small>}</div>}
           <div className="muted">{s.city_name}{pickupOn && s.pickup_enabled && s.pickup_address ? ` · Pickup: ${s.pickup_address}` : ''}</div>
+          {chat && <Link className="btn ghost sm askshop" href={`/chat?shop=${encodeURIComponent(slug)}`}><Icon name="chat" size={18} /> {locale === 'ur' ? 'دکان سے پوچھیں' : 'Ask the shop'}</Link>}
           {s.description && <p>{pick(locale, s.description, s.description_ur)}</p>}
         </div>
       </div>

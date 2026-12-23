@@ -13,9 +13,10 @@ export default {
     const t0 = Date.now();
     const res = await readAgainWhenBusy(req.method, async () => {
       let sql: Sql | null = null;   // a fresh line to the database for every try
-      const app = createApp({ env, sql: () => (sql ??= createSql(connectionStringFor(env), { max: 5 })) });
+      const late: Promise<unknown>[] = [];
+      const app = createApp({ env, sql: () => (sql ??= createSql(connectionStringFor(env), { max: 5 })), after: (work) => { late.push(work().catch((e) => console.error(JSON.stringify({ level: 'error', msg: 'after', err: String(e).slice(0, 200) })))); } });
       const r = await app.fetch(req, env as never, ctx as never);
-      if (sql) ctx.waitUntil((sql as Sql).end({ timeout: 5 }));
+      if (sql) ctx.waitUntil(Promise.all(late).then(() => (sql as Sql).end({ timeout: 5 })));
       return r;
     });
     // how long the server itself took (visible in the browser's network panel and in the Speed check)
@@ -25,6 +26,6 @@ export default {
   async scheduled(_event: unknown, env: Env, ctx: Ctx) {
     assertEnv(env);
     const sql = createSql(connectionStringFor(env), { max: 2 });
-    ctx.waitUntil(runJobs(sql, 50).then(() => housekeeping(sql, new Date().getUTCMinutes() < 5)).finally(() => sql.end({ timeout: 5 })));
+    ctx.waitUntil(runJobs(sql, 50, env).then(() => housekeeping(sql, new Date().getUTCMinutes() < 5)).finally(() => sql.end({ timeout: 5 })));
   },
 };

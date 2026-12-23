@@ -9,7 +9,7 @@ import { Grid, Msg, useApi, type Card } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { Heart } from '@/components/Heart';
 import { rememberViewed } from '@/lib/recent';
-import { useFlag } from '@/lib/flags';
+import { useFlag, useFlagOn } from '@/lib/flags';
 import { useArea } from '@/lib/place';
 import { etaText, methodText } from '@/lib/labels';
 
@@ -26,6 +26,7 @@ export default function ProductPage() {
   const reviews = useApi<{ reviews: { id: string; product_rating: number; body: string | null; reviewer: string; is_verified_purchase: boolean; image_keys: string[] }[] }>(`/products/${slug}/reviews`);
   const showReviews = useFlag('product_reviews');
   const canBuy = useFlag('show_cart_button');
+  const chat = useFlagOn('chat');
   const [vi, setVi] = useState(0);
   const [qty, setQty] = useState(1);
   const [pic, setPic] = useState(0), gal = useRef<HTMLDivElement>(null), router = useRouter();
@@ -68,6 +69,7 @@ export default function ProductPage() {
           <div className="row between pmeta big"><span>{Number(p.rating_count) > 0 ? <><i className="stars">★</i> {Number(p.rating_avg).toFixed(1)} · {p.rating_count} {ur ? 'رائے' : 'reviews'}</> : (ur ? 'ابھی کوئی رائے نہیں' : 'No reviews yet')}{Number(p.sold_count) > 0 && <> · {p.sold_count} {ur ? 'فروخت' : 'sold'}</>}</span><Heart productId={p.id} back={`/p/${slug}`} /></div>
         </div>
         <Link href={`/store/${p.store_slug}`} className="card shopline"><span className="shoplogo">{String(p.store_name).replace(/^Demo\s+/i, '').slice(0, 1).toUpperCase()}</span><span><b>{p.store_name}</b><small>{p.store_verified ? (ur ? 'تصدیق شدہ دکان' : 'Verified shop') : p.origin_city_name}</small></span><span className="btn ghost sm">{ur ? 'دکان دیکھیں' : 'Visit shop'}</span></Link>
+        {chat && <Link className="btn ghost askshop" href={`/chat?shop=${encodeURIComponent(p.store_slug)}&p=${encodeURIComponent(p.slug)}&t=${encodeURIComponent(pick(locale, p.title_en, p.title_ur))}`}><Icon name="chat" size={20} /> {ur ? 'دکان سے پوچھیں' : 'Ask the shop'}</Link>}
         {data.flashEndsAt && <div className="alert info">{ur ? 'فلیش سیل: یہ قیمت' : 'Flash sale: this price until'} {new Date(data.flashEndsAt).toLocaleString(ur ? 'ur-PK' : 'en-PK', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{ur ? ' تک' : ''}</div>}
         {closed && <div className="alert err">{ur ? `${p.store_name} ابھی بند ہے` : `${p.store_name} is closed right now`}{p.storeOpen.opensText ? ` · ${ur ? 'کھلنے کا وقت' : 'opens'}: ${p.storeOpen.opensText}` : ''}</div>}
         {data.variants.length > 1 && (

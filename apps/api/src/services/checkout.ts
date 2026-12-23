@@ -6,7 +6,7 @@ import type { Db, Principal, Sql } from '../env';
 import { AppError, fail } from '../lib/errors';
 import { allocate, percentOf } from '../lib/money';
 import { randomDigits } from '../lib/crypto';
-import { allFlags, enqueueJob, notify } from './core';
+import { allFlags, enqueueJob, notify, shopPeople } from './core';
 import { deliveryOptions, setting, type DeliveryMethod, type DeliveryOption } from './shipping';
 import { commissionAmount, resolveCommission } from './commission';
 import { addEvent } from './orders';
@@ -278,8 +278,7 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
       await db`INSERT INTO payments (order_id, seller_order_id, method, amount, status)
                VALUES (${order.id as string}, ${so.id as string}, ${inp.paymentMethod}, ${payable}, ${prepaid ? 'awaiting_verification' : 'pending'})`;
       await addEvent(db, order.id as string, so.id as string, null, 'pending', 'order_placed', actor);
-      const owners = await db`SELECT user_id FROM user_roles WHERE seller_id = ${s.sellerId} AND role_code IN ('seller_owner','seller_manager')`;
-      for (const o of owners) await notify(db, o.user_id as string, 'order.new', 'New order', `New order ${order.order_number}-${n}`, { sellerOrderId: so.id });
+      for (const u of await shopPeople(db, s.sellerId)) await notify(db, u, 'order.new', 'New order', `New order ${order.order_number}-${n}`, { sellerOrderId: so.id, sellerId: s.sellerId });
     }
     if (coupon) {
       await db`INSERT INTO coupon_redemptions (coupon_id, user_id, order_id, amount) VALUES (${coupon.id as string}, ${actor!.userId}, ${order.id as string}, ${coupon.discount as number})`;

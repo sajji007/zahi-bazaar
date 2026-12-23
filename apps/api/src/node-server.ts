@@ -21,9 +21,9 @@ const env: Env = {
 };
 assertEnv(env);
 const sql = createSql(env.DATABASE_URL!);
-const app = createApp({ env, sql: () => sql });
+const app = createApp({ env, sql: () => sql, after: (work) => { work().catch((e) => console.error('after', e)); } });
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port });
 console.log(`Zahi Bazaar API listening on http://localhost:${port}`);
 let ticks = 0;
-setInterval(() => { runJobs(sql).then(() => housekeeping(sql, ticks++ % 120 === 0)).catch((e) => console.error('jobs', e)); }, 30_000);
+setInterval(() => { runJobs(sql, 20, env).then(() => housekeeping(sql, ticks++ % 120 === 0)).catch((e) => console.error('jobs', e)); }, 30_000);

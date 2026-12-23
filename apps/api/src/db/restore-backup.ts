@@ -60,7 +60,7 @@ export async function restoreBackup(sql: Sql, src: BackupSource, log: (s: string
   await sql.begin(async (tx) => {
     // Rows go in table by table, so foreign keys and the "append-only" guards are switched off for this transaction only.
     await tx.unsafe(`SET LOCAL session_replication_role = replica`);
-    await tx.unsafe(`TRUNCATE ${tables.map((t) => `public.${q(t)}`).join(', ')}, public.sessions, public.otp_challenges, public.idempotency_keys`);
+    await tx.unsafe(`TRUNCATE ${tables.map((t) => `public.${q(t)}`).join(', ')}, public.sessions, public.otp_challenges, public.idempotency_keys, public.push_subscriptions`);
     for (const t of tables) {
       const colInfo = await tx`SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ${t}
                               AND is_generated = 'NEVER' ORDER BY ordinal_position`;

@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import './shop.css';
 import './market.css';
+import './bazaar.css';
+import { THEME_SCRIPT } from '@/lib/theme-script';
 import { Shell } from '@/components/Shell';
 
 export const metadata: Metadata = {
@@ -21,7 +23,8 @@ export const viewport: Viewport = { themeColor: '#10254C', width: 'device-width'
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" dir="ltr">
+    <html lang="en" dir="ltr" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
       <body><Shell>{children}</Shell></body>
     </html>
   );

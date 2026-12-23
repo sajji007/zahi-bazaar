@@ -8,16 +8,12 @@ import { useArea } from '@/lib/place';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LocaleProvider, useI18n } from '@/lib/i18n';
 import { api, getCity, isLoggedIn, rs, setCity } from '@/lib/api';
+import { applyTheme, isWork } from '@/lib/theme';
+import { keepPush, worker } from '@/lib/push';
 import { DEMO_PASSWORD, useLocalMode } from '@/lib/demo';
 import { FlagsProvider, useConfig, useFlags, useSetting } from '@/lib/flags';
 
 type City = { id: string; slug: string; name_en: string; name_ur: string; launch_state: string };
-
-export const CAT_ICON: Record<string, string> = {
-  grocery: '🛒', 'drinking-water': '💧', food: '🍲', mobiles: '📱', electronics: '💡', fashion: '👕', 'home-kitchen': '🍳',
-  'health-beauty': '🧴', 'baby-kids': '🧸', 'books-stationery': '📚', clothes: '👗', kapre: '👗', shoes: '👟', jewelry: '💍', jewellery: '💍',
-  bakery: '🍞', meat: '🥩', vegetables: '🥬', fruits: '🍎', pharmacy: '💊', medicine: '💊', cosmetics: '💄', toys: '🧸', sports: '🏏',
-};
 
 const pastSearches = (): string[] => { try { return (JSON.parse(localStorage.getItem('zb_searches') ?? '[]') as string[]).slice(0, 6); } catch { return []; } };
 const rememberSearch = (q: string) => { const w = q.trim(); if (w) try { localStorage.setItem('zb_searches', JSON.stringify([w, ...pastSearches().filter((x) => x.toLowerCase() !== w.toLowerCase())].slice(0, 6))); } catch { /* private window */ } };
@@ -59,7 +55,7 @@ function Header() {
   const cfg = useConfig(), menu = cfg?.edited.includes('website.menus') ? ((cfg.docs['website.menus']?.main ?? []) as DocLink[]).filter((l) => l.visible !== false).slice(0, 6) : [];
   const cityNow = cities.find((c) => c.slug === city);
   return (
-    <header className={`zh${work ? ' zh-work' : ''}`}>
+    <><header className={`zh${work ? ' zh-work' : ''}`}>
       <div className="container zh-top">
         <Link href="/" className="zh-brand" aria-label="Zahi Bazaar home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -86,6 +82,7 @@ function Header() {
           {!work && on('show_cart_button') && <Link href="/cart" className="zh-cart wide"><Icon name="cart" /> {t('cart')}{cartCount > 0 && <b>{cartCount}</b>}</Link>}
         </nav>
       </div>
+    </header>
       {!work && on('show_city_picker') && (
         <div className="zh-place">
           <div className="container">
@@ -103,12 +100,10 @@ function Header() {
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 }
 
-/** Seller, admin and rider pages: a workplace, not a shop window. */
-const isWork = (path: string) => /^\/(admin|seller|rider)(\/|$)/.test(path);
 
 /** Phones: five places, always one tap away. Hidden where another button owns the bottom of the screen (cart, product). */
 function BottomNav() {
@@ -121,7 +116,7 @@ function BottomNav() {
     read(); window.addEventListener('zb-cart', read); window.addEventListener('storage', read);
     return () => { window.removeEventListener('zb-cart', read); window.removeEventListener('storage', read); };
   }, []);
-  if (isWork(path) || path === '/cart' || path.startsWith('/p/')) return null;
+  if (isWork(path) || path === '/cart' || path === '/chat' || path.startsWith('/p/')) return null;
   const ur = locale === 'ur';
   const items: [string, string, string, boolean][] = [
     ['/', 'home', ur ? 'ہوم' : 'Home', path === '/'],
@@ -190,7 +185,7 @@ function BrandColors() {
   const cfg = useConfig(), c = cfg?.edited.includes('branding') ? cfg.docs.branding?.colors as Record<string, string> | undefined : undefined;
   useEffect(() => {
     if (!c) return;
-    const set: Record<string, string> = { '--blue': c.primary, '--zb-blue': c.primary, '--ink': c.navy, '--zb-navy': c.navy, '--orange': c.promo, '--zb-orange': c.promo, '--a1': c.promo };
+    const set: Record<string, string> = { '--blue': c.primary, '--zb-blue': c.primary, '--navy': c.navy, '--zb-navy': c.navy, '--orange': c.promo, '--zb-orange': c.promo, '--a1': c.promo };
     for (const [k, v] of Object.entries(set)) if (/^#[0-9a-f]{6}$/i.test(v ?? '')) document.documentElement.style.setProperty(k, v);
     return () => { for (const k of Object.keys(set)) document.documentElement.style.removeProperty(k); };
   }, [c]);
@@ -207,6 +202,14 @@ function Announcement() {
   return a.href ? <Link href={a.href} style={st}>{text}</Link> : <div style={st} role="status">{text}</div>;
 }
 
+/** Light or dark, the service worker, and this phone's notifications. */
+function Quiet() {
+  const path = usePathname();
+  useEffect(() => { applyTheme(path); const m = matchMedia('(prefers-color-scheme: dark)'), f = () => applyTheme(path); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [path]);
+  useEffect(() => { if ('serviceWorker' in navigator && window.isSecureContext) worker().catch(() => {}); let was = false;
+    const f = () => { const now = isLoggedIn(); if (now && !was) keepPush(); was = now; }; f(); window.addEventListener('zb-auth', f); return () => window.removeEventListener('zb-auth', f); }, []);
+  return null;
+}
 function DemoBar() {
   const mode = useLocalMode();
   if (mode === 'server') return (
@@ -228,7 +231,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <LocaleProvider>
       <FlagsProvider>
-        <BusyBar /><BrandColors />
+        <BusyBar /><BrandColors /><Quiet />
         <Announcement />
         <DemoBar />
         <Header />

@@ -19,7 +19,7 @@ const QUICK: [string, string, string][] = [
   ['store_pickup', 'Dukaan se khud uthana (pickup)', 'Off: gahak ko sirf ghar par delivery milti hai'],
   ['seller_self_delivery', 'Dukaan ki apni delivery', 'Dukaandar khud ghar tak pohanchata hai'],
   ['zahi_rider_network', 'Zahi rider delivery', 'Sheher mein bhi on hona chahiye: Cities & areas'],
-  ['guest_checkout', 'Baghair account order', 'On: gahak naam, number aur pata likh kar order kar sakta hai'],
+  ['chat', 'Gahak aur dukaan ki chat', 'Off: chat ka button aur pichli baatein chhup jati hain, mit-ti nahi'],
   ['seller_registration', 'Nayi dukaanon ka register hona', 'Off: naye dukaandar darkhwast nahi de sakte'],
   ['customer_registration', 'Naye gahak ka account banana', ''],
   ['flash_sales', 'Flash sales', 'Dukaandar thori der ke liye qeemat kam kar sakte hain'],
@@ -65,7 +65,7 @@ export default function FeatureManager() {
             {list.map((f) => (
               <tr key={f.key}>
                 <td><b>{f.name_en ?? f.key}</b> {f.name_ur && <span dir="rtl" className="muted">{f.name_ur}</span>}<div className="muted">{f.description}</div>
-                  {f.not_built && <div className="alert info" style={{ margin: '4px 0' }}>Abhi nahi bana: {f.not_built}</div>}
+                  {f.not_built && <div className="alert info" style={{ margin: '4px 0' }}>{f.key === 'guest_checkout' ? 'Pakka usool: order sirf account ke sath. Yeh switch band rehta hai.' : `Abhi nahi bana: ${f.not_built}`}</div>}
                   <code className="muted">{f.key}</code>{f.depends_on.length > 0 && <div className="muted">Needs: {f.depends_on.join(', ')}</div>}
                   {f.dependents.length > 0 && <div className="muted">Used by: {f.dependents.join(', ')}</div>}</td>
                 <td><label className="row" style={{ gap: 6, cursor: 'pointer' }}>

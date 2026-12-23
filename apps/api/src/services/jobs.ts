@@ -1,6 +1,7 @@
 // Database-backed job runner. Runs from the Worker cron trigger (or `node` in development).
 // Jobs are claimed with SKIP LOCKED, retried with backoff and marked dead after max_attempts.
-import type { Sql, Db } from '../env';
+import type { Env, Sql, Db } from '../env';
+import { deliverPush } from './push';
 import { AppError } from '../lib/errors';
 import { notify } from './core';
 import { applyCommissionLimit, createSettlement } from './finance';
@@ -10,10 +11,6 @@ import { getSetting } from './settings';
 type Handler = (db: Db, payload: Record<string, unknown>) => Promise<void>;
 
 const handlers: Record<string, Handler> = {
-  // Push delivery needs FCM credentials (not configured yet). The notification is already stored and
-  // shown in the in-app notification list, so the job is completed without pretending a push was sent.
-  'notification.deliver': async () => {},
-
   // Fraud signals only create review flags. Nothing is blocked automatically.
   'fraud.check_order': async (db, p) => {
     const [o] = await db`SELECT id, customer_id, guest_contact, payment_method FROM orders WHERE id = ${p.orderId as string}`;
@@ -34,16 +31,18 @@ const handlers: Record<string, Handler> = {
   },
 };
 
-export async function runJobs(sql: Sql, limit = 20): Promise<{ done: number; failed: number }> {
+/** `only` limits the run to one kind: after a request, just its own notifications go out, the rest waits for the timer. */
+export async function runJobs(sql: Sql, limit = 20, env?: Env, only?: string): Promise<{ done: number; failed: number }> {
   let done = 0; let failed = 0;
-  const kinds = Object.keys(handlers);
+  const kinds = only ? [only] : [...Object.keys(handlers), 'notification.deliver'];
   const claimed = await sql`UPDATE jobs SET status = 'running', locked_at = now(), attempts = attempts + 1
      WHERE id IN (SELECT id FROM jobs WHERE status = 'queued' AND run_after <= now() AND kind = ANY(${kinds})
                   ORDER BY run_after LIMIT ${limit} FOR UPDATE SKIP LOCKED)
      RETURNING id, kind, payload, attempts, max_attempts`;
   for (const j of claimed) {
     try {
-      await sql.begin((tx) => handlers[j.kind as string](tx as unknown as Db, j.payload as Record<string, unknown>));
+      if (j.kind === 'notification.deliver') { if (env) await deliverPush(sql, env, (j.payload as { notificationId: string }).notificationId); }
+      else await sql.begin((tx) => handlers[j.kind as string](tx as unknown as Db, j.payload as Record<string, unknown>));
       await sql`UPDATE jobs SET status = 'done', finished_at = now(), last_error = NULL WHERE id = ${j.id as number}`;
       done++;
     } catch (e) {

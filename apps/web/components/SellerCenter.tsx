@@ -6,11 +6,13 @@ import { useFlagOn } from '@/lib/flags';
 import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { ProductFile, ProductOptions, SellerCoupons, SellerMoney, SellerReturns, SellerReviews, SellerTeam } from '@/components/SellerMore';
+import { PushCard } from '@/components/PushCard';
+import { ChatList, ChatRoom } from '@/components/Chat';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
 
 const STATUS_LABEL: Record<string, string> = { pending_verification: 'Waiting for approval', rejected: 'Not approved', suspended: 'Suspended', temporarily_closed: 'Closed for now', draft: 'Draft' };
-const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', products: 'Products', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai', returns: 'Wapsi', money: 'Hisab', coupons: 'Coupons', reviews: 'Raaye', team: 'Team' };
-const TAB_ICON: Record<string, string> = { dashboard: '🏠', orders: '📦', products: '🏷️', shop: '🏪', delivery: '🚚', documents: '📄', earnings: '💰', returns: '↩️', money: '🧾', coupons: '🎟️', reviews: '⭐', team: '👥' };
+const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', chat: 'Chat', products: 'Products', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai', returns: 'Wapsi', money: 'Hisab', coupons: 'Coupons', reviews: 'Raaye', team: 'Team' };
+const TAB_ICON: Record<string, string> = { dashboard: '🏠', orders: '📦', chat: '💬', products: '🏷️', shop: '🏪', delivery: '🚚', documents: '📄', earnings: '💰', returns: '↩️', money: '🧾', coupons: '🎟️', reviews: '⭐', team: '👥' };
 const UR_DAYS = ['Itwar', 'Peer', 'Mangal', 'Budh', 'Jumeraat', 'Juma', 'Hafta'];
 const PRODUCT_STATUS: Record<string, string> = { draft: 'Draft (not sent)', pending_review: 'Waiting for Zahi Bazaar check', published: 'Live', rejected: 'Needs changes', archived: 'Hidden' };
 const ORDER_STATUS: Record<string, string> = {
@@ -555,7 +557,9 @@ function ShopLocation({ seller, onSaved }: { seller: Mine; onSaved: () => void }
 export default function SellerCenter({ official = false }: { official?: boolean }) {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [tab, setTab] = useState('dashboard');
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(null), [chatId, setChatId] = useState<string | null>(null), chat = useFlagOn('chat');
+  // a notification on the phone opens the right place: /seller?tab=orders, /seller?tab=chat&chat=…
+  useEffect(() => { const q = new URLSearchParams(window.location.search), t = q.get('tab'); if (t && t in TAB_LABEL) setTab(t); setChatId(q.get('chat')); }, []);
   useEffect(() => setAuthed(isLoggedIn()), []);
   const mine = useApi<{ sellers: Mine[] }>(authed ? '/seller/mine' : null, [authed]);
   const shops = (mine.data?.sellers ?? []).filter((s) => !official || (s as Mine & { official?: boolean }).official);
@@ -563,13 +567,13 @@ export default function SellerCenter({ official = false }: { official?: boolean 
   const dash = useApi<{ counts: Record<string, number>; lowStock: number; balances: Record<string, number>; commission: Record<string, unknown> }>(seller?.status === 'approved' ? `/seller/${seller.id}/dashboard` : null, [seller?.id]);
   const setup = useApi<{ steps: { key: string; done: boolean }[] }>(seller ? `/seller/${seller.id}/setup` : null, [seller?.id, tab]);
   // new-order alert: checks every 30 seconds while the Seller Center is open
-  const [newOrders, setNewOrders] = useState<number | null>(null);
+  const [newOrders, setNewOrders] = useState<number | null>(null), [unread, setUnread] = useState(0);
   const [alertMsg, setAlertMsg] = useState<string | null>(null);
   useEffect(() => {
     if (!seller || seller.status !== 'approved') return;
     let last: number | null = null;
-    const check = () => api<{ counts: { new_orders: number } }>(`/seller/${seller.id}/dashboard`).then((r) => {
-      const n = r.counts?.new_orders ?? 0;
+    const check = () => api<{ counts: { new_orders: number; unread_chats?: number } }>(`/seller/${seller.id}/dashboard`).then((r) => {
+      const n = r.counts?.new_orders ?? 0; setUnread(r.counts?.unread_chats ?? 0);
       if (last !== null && n > last) { beep(); setAlertMsg(`${n - last} new order${n - last > 1 ? 's' : ''}! Open Orders to accept.`); if (document.hidden) document.title = '(New order) Zahi Bazaar'; }
       last = n; setNewOrders(n);
     }).catch(() => {});
@@ -583,7 +587,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
   if (!mine.data) return <Msg error={mine.error} />;
   if (!seller) return official ? <div className="alert info">Is account ko Official Store chalane ki ijazat nahi (official_store.manage).</div> : <Register onDone={mine.reload} />;
   const approved = seller.status === 'approved';
-  const tabs = ['dashboard', 'orders', 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings', 'money', 'returns', 'coupons', 'reviews', 'team'] : [])];
+  const tabs = ['dashboard', 'orders', ...(chat && approved ? ['chat'] : []), 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings', 'money', 'returns', 'coupons', 'reviews', 'team'] : [])];
   const owner = (seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true;
   return (
     <div className="stack seller3">
@@ -596,6 +600,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
       {alertMsg && <div className="alert ok row between" role="status"><span>{alertMsg}</span><span className="row" style={{ gap: 6 }}>
         <button className="btn" onClick={() => { setTab('orders'); setAlertMsg(null); }}>Orders kholein</button><button className="btn ghost" onClick={() => setAlertMsg(null)}>Band karein</button></span></div>}
       {setup.data && !(seller as Mine & { official?: boolean }).official && <Setup steps={setup.data.steps} onGo={setTab} />}
+      {approved && tab === 'dashboard' && <PushCard ur={false} shop />}
       {approved && tab === 'dashboard' && dash.data && (
         <div className="tiles">
           <a href="#" className="tile2 red" onClick={(e) => { e.preventDefault(); setTab('orders'); }}><b>{dash.data.counts.new_orders ?? 0}</b>Naye orders</a>
@@ -605,7 +610,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
         </div>
       )}
       <div className="sgrid" role="tablist">{tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-        <span className="aico">{TAB_ICON[t]}</span>{TAB_LABEL[t]}{t === 'orders' && newOrders ? <span className="acount">{newOrders}</span> : null}</button>)}</div>
+        <span className="aico">{TAB_ICON[t]}</span>{TAB_LABEL[t]}{t === 'orders' && newOrders ? <span className="acount">{newOrders}</span> : t === 'chat' && unread ? <span className="acount">{unread}</span> : null}</button>)}</div>
       {tab === 'dashboard' && <>
         {approved && <OpenSwitch sellerId={seller.id} />}
         <ShopLocation seller={seller} onSaved={mine.reload} />
@@ -614,6 +619,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
           <div className="card">{DASH_LABEL.sales_30d}<b>{rs(Number(dash.data.counts.sales_30d ?? 0))}</b></div>
         </div> : !approved && <p className="muted">Dukaan approve hone ke baad yahan hisaab dikhega.</p>}
       </>}
+      {tab === 'chat' && approved && (chatId ? <ChatRoom key={chatId} id={chatId} ur={false} onBack={() => setChatId(null)} /> : <ChatList key={seller.id} sellerId={seller.id} ur={false} onOpen={setChatId} />)}
       {tab === 'products' && <Products sellerId={seller.id} />}
       {tab === 'orders' && <Orders sellerId={seller.id} />}
       {tab === 'delivery' && <Delivery sellerId={seller.id} onSaved={setup.reload} />}

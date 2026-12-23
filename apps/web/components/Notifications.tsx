@@ -24,7 +24,7 @@ export function NotificationBell() {
       if (r.notifications.some((n) => !n.read_at)) api('/notifications/read-all', { method: 'POST' }).then(() => setUnread(0)).catch(() => {});
     }).catch(() => setItems([]));
   };
-  const href = (n: N) => n.data?.orderId ? `/orders/${n.data.orderId}` : n.data?.sellerOrderId && n.event === 'order.new' ? '/seller' : n.data?.sellerId ? '/seller' : n.data?.sellerOrderId ? '/orders' : null;
+  const href = (n: N) => n.event === 'chat.message' ? (n.data?.shop ? `/seller?tab=chat&chat=${n.data.chatId}` : `/chat?id=${n.data.chatId}`) : n.data?.orderId ? `/orders/${n.data.orderId}` : n.data?.sellerOrderId && n.event === 'order.new' ? '/seller' : n.data?.sellerId ? '/seller' : n.data?.sellerOrderId ? '/orders' : null;
   return (
     <span style={{ position: 'relative' }}>
       <a href="#" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} onClick={(e) => { e.preventDefault(); toggle(); }} className="zh-bell">

@@ -99,7 +99,8 @@ sellerRoutes.get('/seller/:sellerId/dashboard', async (c) => {
       count(*) FILTER (WHERE status IN ('delivered','completed') AND status_changed_at > now() - interval '30 days')::int AS delivered_30d,
       coalesce(sum(items_total) FILTER (WHERE status IN ('delivered','completed') AND status_changed_at > now() - interval '30 days'), 0) AS sales_30d,
       coalesce(sum(items_total) FILTER (WHERE status NOT IN ('cancelled','returned') AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Karachi') AT TIME ZONE 'Asia/Karachi'), 0) AS sales_today,
-      (SELECT count(*) FROM products p WHERE p.seller_id = ${sellerId} AND p.status = 'published' AND p.deleted_at IS NULL)::int AS products_live
+      (SELECT count(*) FROM products p WHERE p.seller_id = ${sellerId} AND p.status = 'published' AND p.deleted_at IS NULL)::int AS products_live,
+      (SELECT coalesce(sum(seller_unread), 0) FROM chats ch WHERE ch.seller_id = ${sellerId})::int AS unread_chats
       FROM seller_orders WHERE seller_id = ${sellerId}`;
   const [lowStock] = await db`SELECT count(*)::int AS n FROM inventory i JOIN product_variants v ON v.id = i.variant_id JOIN products p ON p.id = v.product_id
                                WHERE p.seller_id = ${sellerId} AND p.status = 'published' AND i.on_hand - i.reserved <= i.low_stock_threshold`;

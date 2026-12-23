@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, getCity, mediaUrl, setCity } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';
 import { Feed, Grid, useApi, type Card } from '@/components/ui';
-import { CAT_ICON } from '@/components/Shell';
+import { CatArt } from '@/components/CatArt';
 import { Icon } from '@/components/icons';
 import { useFlag, useFlags } from '@/lib/flags';
 import { recentlyViewed } from '@/lib/recent';
@@ -44,7 +44,7 @@ function CityPicker() {
           const soon = c.launch_state === 'coming_soon';
           return (
             <button key={c.id} className={`citycard${soon ? ' soon' : ''}`} onClick={() => { setCity(c.slug, c.id); window.location.reload(); }}>
-              <span className="pin">📍</span>
+              <Icon name="pin" size={26} />
               <b>{ur ? c.name_ur : c.name_en}</b>
               <small>{soon ? t('comingSoon') : (ur ? 'خریداری شروع کریں' : 'Start shopping')}</small>
             </button>
@@ -63,21 +63,26 @@ function Awning({ colors }: { colors?: [string, string] }) {
 type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null };
 const catName = (c: Cat, ur: boolean) => (ur ? c.name_ur ?? c.name_en : c.name_en);
 
-/** The sliding front window: the owner's banners, or two of our own slides until he has added some. */
+/** Our own three slides, shown until the owner has added banners (Admin → Banners). Real text, so both languages read it. */
+const OWN_SLIDES: { art: 'street' | 'rider' | 'shop'; href: string; en: string[]; ur: string[] }[] = [
+  { art: 'street', href: '/categories', en: ["{c}'s bazaar on your phone", 'Clothes, groceries, mobiles: from shops you know', 'Start shopping'], ur: ['{c} کا بازار، آپ کے فون پر', 'کپڑے، کریانہ، موبائل: جانی پہچانی دکانوں سے', 'خریداری شروع کریں'] },
+  { art: 'rider', href: '/search?sort=popular', en: ['Pay when it reaches your door', 'See it, take it, then pay in cash', 'See popular items'], ur: ['سامان دروازے پر، پیسے تب ہی', 'دیکھیں، لیں، پھر نقد ادا کریں', 'پسندیدہ چیزیں دیکھیں'] },
+  { art: 'shop', href: '/seller', en: ['Your shop, open to the whole city', 'Add your items and take orders on your phone', 'Open your shop'], ur: ['آپ کی دکان، پورے شہر کے سامنے', 'سامان ڈالیں، آرڈر فون پر لیں', 'اپنی دکان کھولیں'] }];
+/** The sliding front window: the owner's banners, or our own slides until he has added some. */
 function Slides({ banners, cityName, ur }: { banners: Home['banners']; cityName: string; ur: boolean }) {
   const box = useRef<HTMLDivElement>(null), [at, setAt] = useState(0), hold = useRef(false), sell = useFlag('show_sell_link');
-  const n = banners.length || (sell ? 2 : 1);
+  const own = OWN_SLIDES.filter((x) => sell || x.art !== 'shop'), n = banners.length || own.length;
   const to = (i: number) => { const b = box.current, el = b?.children[i] as HTMLElement | undefined; if (b && el) b.scrollTo({ left: el.offsetLeft - b.offsetLeft, behavior: 'smooth' }); };
   useEffect(() => { if (n < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const t = setInterval(() => { if (!hold.current && !document.hidden) setAt((a) => { to((a + 1) % n); return a; }); }, 5000); return () => clearInterval(t); }, [n]);
+    const t = setInterval(() => { if (!hold.current && !document.hidden) setAt((a) => { to((a + 1) % n); return a; }); }, 6500); return () => clearInterval(t); }, [n]);
   return <section className="slides" aria-label={ur ? 'خاص چیزیں' : 'Highlights'} onPointerEnter={() => { hold.current = true; }} onPointerLeave={() => { hold.current = false; }} onFocus={() => { hold.current = true; }} onBlur={() => { hold.current = false; }}>
     <div className="slides-in" ref={box} onScroll={(e) => { const b = e.currentTarget; setAt(Math.min(n - 1, Math.round(Math.abs(b.scrollLeft) / b.clientWidth))); }}>
       {banners.length ? banners.map((b) => { const img = <img src={mediaUrl(b.image_key)} alt={pick(ur ? 'ur' : 'en', b.alt_en, b.alt_ur) || (ur ? 'پیشکش' : 'Offer')} />;   // eslint-disable-line @next/next/no-img-element
         return b.link_url ? <a key={b.id} className="slide" href={b.link_url}>{img}</a> : <div key={b.id} className="slide">{img}</div>; }) : <>
-        <div className="slide own a"><Awning /><div><h1>{ur ? `${cityName} کا بازار، آپ کے گھر تک` : `${cityName}'s bazaar, at your door`}</h1><p>{ur ? 'سامان دیکھ کر پیسے دیں' : 'Pay when it reaches you'}</p>
-          <Link className="btn" href="/categories">{ur ? 'خریداری شروع کریں' : 'Start shopping'}</Link></div></div>
-        {sell && <div className="slide own b"><Awning colors={['#1649A5', '#DCE8FB']} /><div><h2>{ur ? 'اپنی دکان آن لائن لائیں' : 'Bring your shop online'}</h2><p>{ur ? 'اکاؤنٹ بنائیں، سامان ڈالیں، آرڈر لیں' : 'Open an account, add items, take orders'}</p>
-          <Link className="btn" href="/seller">{ur ? 'اپنی دکان کھولیں' : 'Open your shop'}</Link></div></div>}</>}
+        {own.map((x, k) => { const H = k ? 'h2' : 'h1'; const w = ur ? x.ur : x.en; return <div key={x.art} className={`slide own s-${x.art}`}>
+          <div><H>{w[0].replace('{c}', cityName)}</H><p>{w[1]}</p><Link className="btn big" href={x.href}>{w[2]}</Link></div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/art/scene-${x.art}.svg`} alt="" width={568} height={320} loading={k ? 'lazy' : undefined} /></div>; })}</>}
     </div>
     {n > 1 && <div className="dots">{Array.from({ length: n }, (_, i) => <button key={i} type="button" className={i === at ? 'on' : ''} aria-label={`${i + 1} / ${n}`} onClick={() => to(i)} />)}</div>}
   </section>;
@@ -90,7 +95,7 @@ function Front({ home, cityName, ur, cats }: { home: Home; cityName: string; ur:
     ['/search?sort=newest', 'tag', ur ? 'نیا سامان' : 'New items', true], ['#shops', 'shop', ur ? 'دکانیں' : 'Shops', home.localStores.length > 0],
     ['/track', 'truck', ur ? 'آرڈر ٹریک' : 'Track order', true], ['/support', 'help', ur ? 'مدد' : 'Help', on('customer_support')]];
   return <div className="frontgrid">
-    {on('show_category_menu') && cats.length > 0 && <nav className="sidecats" aria-label={ur ? 'کیٹیگریز' : 'Categories'}>{cats.slice(0, 9).map((c) => <Link key={c.id} href={`/search?category=${c.slug}`}><span aria-hidden>{CAT_ICON[c.slug] ?? '🏷️'}</span>{catName(c, ur)}</Link>)}</nav>}
+    {on('show_category_menu') && cats.length > 0 && <nav className="sidecats" aria-label={ur ? 'کیٹیگریز' : 'Categories'}>{cats.slice(0, 9).map((c) => <Link key={c.id} href={`/search?category=${c.slug}`}><CatArt slug={c.slug} size={30} />{catName(c, ur)}</Link>)}</nav>}
     <div className="frontmain"><Slides banners={home.banners} cityName={cityName} ur={ur} />
       <nav className="quick" aria-label={ur ? 'فوری راستے' : 'Shortcuts'}>{quick.filter((q) => q[3]).map(([h, i, l]) => <Link key={h} href={h}><span><Icon name={i} /></span>{l}</Link>)}</nav></div>
   </div>;
@@ -101,7 +106,7 @@ function Categories({ ur, cats }: { ur: boolean; cats: Cat[] }) {
   return (
     <section className="section homecats">
       <div className="shead"><h2>{ur ? 'کیٹیگریز' : 'Categories'}</h2><Link href="/categories">{ur ? 'سب دیکھیں' : 'See all'}</Link></div>
-      <div className="catdots rail2">{cats.map((c, i) => <Link key={c.id} href={`/search?category=${c.slug}`} className={`t${i % 6}`}><span aria-hidden>{CAT_ICON[c.slug] ?? '🏷️'}</span>{catName(c, ur)}</Link>)}</div>
+      <div className="catdots rail2">{cats.map((c, i) => <Link key={c.id} href={`/search?category=${c.slug}`} className={`t${i % 6}`}><span aria-hidden><CatArt slug={c.slug} size={52} /></span>{catName(c, ur)}</Link>)}</div>
     </section>
   );
 }
@@ -141,7 +146,8 @@ export default function HomePage() {
   const cityName = home.city ? pick(locale, home.city.name_en, home.city.name_ur) : '';
   const ur = locale === 'ur';
   return (
-    <div>
+    <div className="homepage">
+      <Awning />
       {!home.comingSoon && <Front home={home} cityName={cityName} ur={ur} cats={cats} />}
       {on('show_category_menu') && <Categories ur={ur} cats={cats} />}
       {home.comingSoon && (

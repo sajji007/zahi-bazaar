@@ -16,13 +16,20 @@ import { adminControlRoutes } from './modules/admin-control';
 import { adminOpsRoutes } from './modules/admin-ops';
 import { backupRoutes } from './modules/backup';
 import { officialRoutes } from './modules/official';
+import { chatRoutes } from './modules/chat';
+import { runJobs } from './services/jobs';
 import { deskRoutes } from './modules/desk';
 
-export function createApp(deps: { env: Env; sql: () => Sql }) {
+/** `after`: keeps work alive after the answer was sent (notifications to phones). */
+export function createApp(deps: { env: Env; sql: () => Sql; after?: (work: () => Promise<unknown>) => void }) {
   configurePasswordHashing(deps.env.APP_ENV, deps.env.PASSWORD_HASH_ITERATIONS);
   const app = new Hono<{ Variables: AppVars }>();
   app.use('*', async (c, next) => { c.set('env', deps.env); c.set('db', deps.sql()); await next(); });
   app.use('*', requestContext, securityHeaders, cors);
+  if (deps.after) app.use('/v1/*', async (c, next) => {
+    await next();
+    if (!['GET', 'OPTIONS', 'HEAD'].includes(c.req.method) && c.res.status < 400) deps.after!(() => runJobs(deps.sql(), 5, deps.env, 'notification.deliver'));
+  });
   app.get('/health', (c) => c.json({ ok: true, service: 'zahi-bazaar-api' }));
   app.route('/', mediaPublicRoutes);
   app.use('/v1/*', authenticate, maintenanceGuard, rateLimit('api', 300, 60));
@@ -30,6 +37,7 @@ export function createApp(deps: { env: Env; sql: () => Sql }) {
   app.route('/v1/auth', authRoutes);
   app.route('/v1', customerRoutes);
   app.route('/v1', sellerRoutes);
+  app.route('/v1', chatRoutes);
   app.route('/v1', mediaRoutes);
   app.route('/v1/rider', riderRoutes);
   // one door for everything under /admin: signed in, and staff; each route then checks its own permission
