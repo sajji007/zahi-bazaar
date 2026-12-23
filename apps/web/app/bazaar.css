@@ -104,3 +104,6 @@ html[data-theme="dark"] .alert.ok { background: var(--good); color: #9FE3C4; } h
 }
 .slide.own .btn.big { border-radius: 999px; } .buybar .btn { white-space: nowrap; }
 @media (max-width: 760px) { html[dir="ltr"] .slide.own > div { padding-bottom: 34px; } html[dir="ltr"] .slide.own p { margin-bottom: 48px; } .buybar .btn { font-size: 15px; } .bento :is(.k1, .k2, .k3, .k4, .k6, .k7, .k8, .k9) img { width: 74px !important; height: 74px !important; } }
+main .btn.big { border-radius: 999px; } .dots { z-index: 2; } .footer .fgrid a, .footer .fbottom { color: var(--soft); } .footer .fgrid a:hover { color: var(--ink); } .auth-side img { background: #fff; padding: 6px; border-radius: 18px; box-sizing: content-box; }
+.tcat { height: 100%; }
+@media (min-width: 761px) and (max-width: 1120px) { .bento { grid-template-columns: repeat(4, 1fr); } }
