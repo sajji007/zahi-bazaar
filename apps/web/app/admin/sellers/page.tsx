@@ -32,13 +32,14 @@ export default function Sellers() {
   };
   return (
     <div className="stack">
-      <h1 style={{ margin: 0 }}>Sellers</h1>
+      <h1>Dukaanein</h1>
       <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 260 }}>{['pending_verification', 'approved', 'rejected', 'suspended', 'temporarily_closed', 'removed'].map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}</select>
       <Msg error={error ?? act.error} ok={act.ok} />
       <table><thead><tr><th>Business</th><th>Status</th><th></th></tr></thead><tbody>
         {data?.sellers.map((s) => <tr key={s.id}><td>{s.business_name}<div className="muted">{s.owner_name} · {s.contact_phone}</div></td><td><span className="badge">{STATUS[s.status] ?? s.status}</span></td>
           <td><button className="btn ghost" onClick={() => setOpen(s.id)}>Open</button></td></tr>)}
       </tbody></table>
+      {data && !data.sellers.length && <p className="muted">Is waqt yahan koi dukaan nahi. Upar se doosri qism chun kar dekhein.</p>}
       {open && detail.data && (
         <div className="card stack">
           <h3 style={{ margin: 0 }}>{detail.data.seller.business_name}</h3>

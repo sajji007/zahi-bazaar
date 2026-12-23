@@ -31,3 +31,10 @@ cd apps/api && npx vitest run                 # 59 tests
    `brand/generated/android/play-store-icon-512.png`. Not published yet; publication requires Google's review.
 7. **Pilot:** Khairpur Tamewali stays `pilot_preparation` until sellers and products are ready; then set `soft_launch` and turn
    checkout on for that city only.
+
+## Start from zero (`fresh-start.yml`)
+
+Removes every account (Super Admin too), shop, product, order, money record, chat and picture; keeps settings, categories, cities, areas, commission, pages and switches. It cannot be undone except from the encrypted backup it takes first.
+1. Make a one-time code and its hash: `CODE=$(openssl rand -base64 33 | tr '+/' '-_'); echo -n "$CODE" | sha256sum`. Only the hash goes into the workflow (its inputs are public).
+2. Run the workflow with `mode=run`, `setup_hash=<hash>`, `confirm=START FROM ZERO`.
+3. Give the owner `https://bazaar.zahi.pk/admin/setup#<code>`. It works once, for 72 hours, and only while there is no Super Admin. The authenticator is set up at the first login.

@@ -70,7 +70,7 @@ export default function Commission() {
 
   return (
     <div className="stack">
-      <h1 style={{ margin: 0 }}>Commission &amp; earnings · کمیشن اور کمائی</h1>
+      <h1 style={{ margin: 0 }}>Commission aur kamai</h1>
       <p className="muted" style={{ margin: 0 }}>You set the commission yourself. It is a % of the product price (not the delivery charge).
         Which one applies: a shop&apos;s own % first, then the category&apos;s %, then the city&apos;s %, then the default. Leave a box empty to use the default.
         Changes apply to new orders only.</p>

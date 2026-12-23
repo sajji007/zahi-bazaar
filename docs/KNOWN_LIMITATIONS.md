@@ -1,5 +1,8 @@
 # Known Limitations
 
+> 2026-12-23: a block stops an account, not a person: the same person can open another account with another number or email. "Took / refused" counts only parcels marked with a reason by the shop or rider.
+> The Android app shows the new shop pages and the Official Store; the shop's own work (orders, banner) is done on the website.
+
 Date: 2026-12-23. The full list with every requirement is in FEATURE_GAP_ANALYSIS.md.
 
 **Where things run**
