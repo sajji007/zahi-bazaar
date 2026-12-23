@@ -3,7 +3,7 @@
 Zahi Bazaar (زاہی بازار) · A Product of Zahi Tech · bazaar.zahi.pk · package `pk.zahi.bazaar`
 Last updated: 2026-12-23. `main` is live on bazaar.zahi.pk. No paid service was activated.
 
-## Built on 2026-12-23, branch `pilot-v1` (not live until the owner says yes)
+## Built on 2026-12-23, live since that evening (owner approved; site check 12 of 12)
 
 - **An order always needs an account** (owner's fixed rule). The `guest_checkout` switch refuses to turn on; the app and its demo have no guest order either.
 - **Phone notifications** through the browser (Web Push), with no outside account: new order for the shop, every order step and chat messages. The server makes
