@@ -1,9 +1,9 @@
 # Zahi Bazaar — Project Status
 
-> 2026-12-23 night, on `pilot-v1`, **not live yet**: shop banner, pictures, colour, notice and first items; share by WhatsApp and QR poster; orders of a shop with items,
+> 2026-12-24 00:15, **live** (owner approved; site check 12 of 12; then started from zero, run 51411368598, with an encrypted backup): shop banner, pictures, colour, notice and first items; share by WhatsApp and QR poster; orders of a shop with items,
 > packing slip, how the customer took earlier parcels, and blocking a customer; the Official Store as its own block on the home page with the owner's items (website and app);
 > one switch per module (61 switches, 8 not built), 9 kinds of news to the owner with a switch each; removing a shop; simple settings plus Advanced; admin in the shop's look.
-> Fixed: news about the Official Store reached nobody, because that store belongs to a system account. Start-from-zero tool written and rehearsed on a copy of the live data; it runs only on the owner's yes.
+> Fixed: news about the Official Store reached nobody, because that store belongs to a system account. The live site now has no accounts, shops, products or orders; the owner makes his admin with a one-time link.
 
 Zahi Bazaar (زاہی بازار) · A Product of Zahi Tech · bazaar.zahi.pk · package `pk.zahi.bazaar`
 Last updated: 2026-12-23. `main` is live on bazaar.zahi.pk. No paid service was activated.
