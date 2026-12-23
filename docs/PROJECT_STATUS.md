@@ -11,6 +11,7 @@ Last updated: 2026-12-23. `main` is live on bazaar.zahi.pk. No paid service was 
 - **Chat between customer and shop** on the website and in the app, with "Ask the shop" on items, shops and orders. Off/on: switch `chat`.
 - **New look, chosen by the owner from four samples (3 and 1):** solid colour blocks with 3D pictures (Fluent Emoji, MIT) on the front page, plain white elsewhere,
   dark colours for the shop pages (website), an order road with a moving truck. App 1.3.0 has the same look (light colours only).
+- **English first** for new visitors on the website and in the app (seed `0009`); a language somebody already chose stays.
 - Migration `0018_push_and_chat.sql` adds four tables and changes no existing one; seed `0008` turns chat on.
 
 ## LIVE since 2026-12-22, evening

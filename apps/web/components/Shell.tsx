@@ -204,7 +204,8 @@ function Announcement() {
 
 /** Light or dark, the service worker, and this phone's notifications. */
 function Quiet() {
-  const path = usePathname();
+  const path = usePathname(), { locale } = useI18n();
+  useEffect(() => { let chosen: string | null = null; try { chosen = localStorage.getItem('zb_locale'); } catch { /* private window */ } if (chosen === locale && isLoggedIn()) api('/auth/me', { method: 'PATCH', body: { locale } }).catch(() => {}); }, [locale]);
   useEffect(() => { applyTheme(path); const m = matchMedia('(prefers-color-scheme: dark)'), f = () => applyTheme(path); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [path]);
   useEffect(() => { if ('serviceWorker' in navigator && window.isSecureContext) worker().catch(() => {}); let was = false;
     const f = () => { const now = isLoggedIn(); if (now && !was) keepPush(); was = now; }; f(); window.addEventListener('zb-auth', f); return () => window.removeEventListener('zb-auth', f); }, []);

@@ -36,8 +36,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Api.instance.load();
   final prefs = await SharedPreferences.getInstance();
-  // first start: Urdu when the phone itself is in Urdu
-  localeNotifier.value = Locale(prefs.getString('language') ?? (PlatformDispatcher.instance.locale.languageCode == 'ur' ? 'ur' : 'en'));
+  // first start: English (the owner's choice); one touch on the top bar changes it, and the choice is remembered
+  localeNotifier.value = Locale(prefs.getString('language') ?? 'en');
   await Place.instance.load();
   await Demo.instance.load();
   if (!devTools) {
