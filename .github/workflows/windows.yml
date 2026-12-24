@@ -100,7 +100,10 @@ jobs:
           function Apps { @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Zahi Bazaar*' }) }
           function Setup($file, $list) {
             $p = Start-Process $file -ArgumentList $list -PassThru; $t = Get-Date
-            if (-not $p.WaitForExit(240000)) { Get-Process | Where-Object { $_.Path -like '*Zahi*' -or $_.Name -like '*nsis*' -or $_.Name -like 'Un_*' } | Format-Table Name, Id, MainWindowTitle, Path | Out-String | Write-Host; throw 'the installer did not finish' }
+            if (-not $p.WaitForExit(200000)) {
+              Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width,$b.Height
+              [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); New-Item -ItemType Directory -Force $env:ZB_SHOTS_DIR | Out-Null; $i.Save("$env:ZB_SHOTS_DIR\installer-stuck.jpg",[Drawing.Imaging.ImageFormat]::Jpeg)
+              Get-Process | Where-Object { $_.Path -like '*Zahi*' -or $_.Name -like '*nsis*' -or $_.Name -like 'Un_*' } | Format-Table Name, Id, MainWindowTitle, Path | Out-String | Write-Host; throw 'the installer did not finish' }
             Write-Host "installer finished in $([int]((Get-Date)-$t).TotalSeconds) s, code $($p.ExitCode)"
           }
           function Show($w) { foreach ($a in (Apps)) { Write-Host "$w $($a.DisplayName) | $($a.DisplayVersion) | $($a.UninstallString)" } }
