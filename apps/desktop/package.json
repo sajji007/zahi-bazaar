@@ -1,14 +1,14 @@
 {
   "name": "zahi-bazaar-admin",
   "productName": "Zahi Bazaar Admin",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
-  "description": "Zahi Bazaar Admin for Windows: Super Admin and Seller Center on the same Zahi Bazaar backend. A Product of Zahi Tech.",
+  "description": "Zahi Bazaar for Windows: the owner's window onto bazaar.zahi.pk. A Product of Zahi Tech.",
   "author": "Zahi Tech",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win nsis portable --x64 --publish never",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
     "prepare-demo": "node scripts/prepare-demo.mjs"
   },
   "devDependencies": {
@@ -38,14 +38,14 @@
       "artifactName": "Zahi-Bazaar-Admin-${version}-${arch}-${target}.${ext}"
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "shortcutName": "Zahi Bazaar Admin",
-      "artifactName": "Zahi-Bazaar-Admin-Setup-${version}.${ext}"
-    },
-    "portable": {
-      "artifactName": "Zahi-Bazaar-Admin-Portable-${version}.${ext}"
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Zahi Bazaar",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Zahi-Bazaar-Setup-${version}.${ext}"
     },
     "extraResources": [
       {

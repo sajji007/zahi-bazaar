@@ -55,3 +55,6 @@ button.small { padding: 7px 14px; font-size: 13px; }
 .fw { background: #fff6ee; border: 1.5px solid #f6c89f; border-radius: 12px; padding: 14px 16px; margin-top: 16px; font-size: 14px; }
 .fw p { font-size: 13.5px; }
 .counts { margin-top: 14px; font-size: 14px; color: #43506b; }
+body.connect { background: #FF7A1F; }
+body.connect .card { border-radius: 32px; box-shadow: none; color: #14121F; }
+body.connect .primary { background: #14121F; border-radius: 999px; }

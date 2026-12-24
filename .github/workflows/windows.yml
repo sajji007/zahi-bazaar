@@ -1,18 +1,18 @@
-# Builds the Windows admin app (installer + portable .exe). No secrets are needed: the app holds no passwords or keys,
-# it opens the Zahi Bazaar website's Super Admin and Seller Center. The server address is asked on first start,
-# or set for the test site when the "Staging (test site)" workflow calls this one.
-# The app also carries an offline demo (test shops, products, orders) that runs on the computer itself, 127.0.0.1 only,
-# and a "shop server" mode: the real backend + website on the owner's PC, reachable from phones on the same WiFi.
+# Builds the Windows app: ONE installer (.exe) that installs with a double click, puts an icon on the desktop, and installs over an older version.
+# It holds no passwords or keys; it opens the Zahi Bazaar website at server_url and finds its way back by itself when the internet changes.
+# with_local=true adds the old demo and the shop server that run on the PC itself (100 MB more, slow to start); normally off.
 name: Windows admin app
 # Not on every push any more (Windows build minutes count double): built by the Staging workflow or by hand.
 on:
   workflow_dispatch:
     inputs:
       server_url: { description: 'Website address the app opens (empty = ask on first start)', required: false, default: '' }
+      with_local: { description: 'Add the demo and the shop server on this PC', type: boolean, required: false, default: false }
       release_tag: { description: 'Also put the .exe files on this release page (empty = no)', required: false, default: '' }
   workflow_call:
     inputs:
       server_url: { type: string, required: false, default: '' }
+      with_local: { type: boolean, required: false, default: false }
       release_tag: { type: string, required: false, default: '' }
 permissions:
   contents: read
@@ -29,12 +29,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Install the project (for the offline demo)
+        if: inputs.with_local
         working-directory: .
         run: pnpm install --frozen-lockfile
       - name: Build the offline demo (backend + website for this computer)
+        if: inputs.with_local
         working-directory: .
         run: node apps/desktop/scripts/prepare-demo.mjs
       - name: Try the demo backend once with Node (diagnostics)
+        if: inputs.with_local
         run: |
           mkdir -p "$RUNNER_TEMP/zbdemo"
           ZB_MODE=demo ZB_DATA_DIR="$(cygpath -w "$RUNNER_TEMP/zbdemo")" ZB_DB_DIR="$(cygpath -w "$PWD/demo/runtime/db")" node demo/runtime/runtime.mjs > "$RUNNER_TEMP/rt.log" 2>&1 & pid=$!
@@ -51,8 +54,8 @@ jobs:
         run: |
           node -e "require('fs').writeFileSync('default-server.json', JSON.stringify({ url: process.env.SERVER_URL || '' }))"
           cat default-server.json
-      - name: Build installer and portable exe
-        run: npx electron-builder --win nsis portable --x64 --publish never
+      - name: Build the installer
+        run: npx electron-builder --win nsis --x64 --publish never
       - name: Start the built app once and check it (self-test)
         run: |
           exe="dist/win-unpacked/Zahi Bazaar Admin.exe"
@@ -62,6 +65,7 @@ jobs:
           wait $pid || true
           cat "$out"; grep -q "SELF-TEST OK" "$out"
       - name: Start the demo mode once and check it (demo self-test)
+        if: inputs.with_local
         run: |
           exe="dist/win-unpacked/Zahi Bazaar Admin.exe"
           out="$RUNNER_TEMP/demotest.txt"
@@ -70,6 +74,7 @@ jobs:
           wait $pid || true
           cat "$out"; grep -q "DEMO SELF-TEST OK" "$out"
       - name: Start the shop server mode once and check it over the network address (shop self-test)
+        if: inputs.with_local
         run: |
           exe="dist/win-unpacked/Zahi Bazaar Admin.exe"
           out="$RUNNER_TEMP/shoptest.txt"
@@ -77,6 +82,38 @@ jobs:
           for i in $(seq 1 300); do [ -s "$out" ] && break; sleep 1; done
           wait $pid || true
           cat "$out"; grep -q "SHOP SELF-TEST OK" "$out"
+      - name: Internet goes and comes back (net self-test)
+        run: |
+          out="$RUNNER_TEMP/net.txt"
+          "dist/win-unpacked/Zahi Bazaar Admin.exe" "--user-data-dir=$(cygpath -w "$RUNNER_TEMP/netdata")" "--self-test-net=$(cygpath -w "$out")" & pid=$!
+          for i in $(seq 1 90); do [ -s "$out" ] && break; sleep 1; done
+          wait $pid || true
+          cat "$out"; grep -q "NET SELF-TEST OK" "$out"
+      - name: Install like a person does, over the old version, and open it
+        shell: pwsh
+        working-directory: ${{ github.workspace }}
+        env: { GH_TOKEN: '${{ github.token }}', SERVER_URL: '${{ inputs.server_url }}' }
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $new = (Get-ChildItem apps/desktop/dist/Zahi-Bazaar-Setup-*.exe).FullName
+          $dir = "$env:LOCALAPPDATA\Programs\zahi-bazaar-admin"
+          gh release download app-preview -p 'Zahi-Bazaar-Admin-Setup-*.exe' -D $env:RUNNER_TEMP
+          $old = Get-ChildItem "$env:RUNNER_TEMP\Zahi-Bazaar-Admin-Setup-*.exe" | Select-Object -First 1
+          if ($old) { Start-Process $old.FullName -ArgumentList '/S','/currentuser' -Wait; Write-Host "old version installed: $((Get-Item "$dir\Zahi Bazaar Admin.exe").VersionInfo.ProductVersion)" }
+          $t = Get-Date; Start-Process $new -ArgumentList '/S' -Wait; Write-Host "installed in $([int]((Get-Date)-$t).TotalSeconds) s"
+          $exe = "$dir\Zahi Bazaar Admin.exe"; $v = (Get-Item $exe).VersionInfo.ProductVersion; Write-Host "version now: $v"
+          if ($v -notlike "$((Get-Content apps/desktop/package.json | ConvertFrom-Json).version)*") { throw 'the old version is still there' }
+          Get-ChildItem "$env:USERPROFILE\Desktop\*.lnk","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\*.lnk" | ForEach-Object { Write-Host "shortcut: $($_.Name)" }
+          if (-not (Test-Path "$env:USERPROFILE\Desktop\Zahi Bazaar.lnk")) { throw 'no icon on the desktop' }
+          $n = @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Zahi Bazaar*' }).Count
+          Write-Host "entries in installed programs: $n"; if ($n -ne 1) { throw 'it is not installed exactly once' }
+          if ($env:SERVER_URL) {
+            Get-Process 'Zahi Bazaar Admin' -ErrorAction SilentlyContinue | Stop-Process -Force; $log = "$env:APPDATA\zahi-bazaar-admin\start-log.txt"; Remove-Item $log,"$env:APPDATA\zahi-bazaar-admin\starting" -ErrorAction SilentlyContinue
+            Start-Process $exe; Start-Sleep 35; Get-Content $log
+            if (-not (Get-Process 'Zahi Bazaar Admin' -ErrorAction SilentlyContinue)) { throw 'the app closed by itself' }
+            if (-not (Select-String -Path $log -Pattern 'opened /admin' -Quiet)) { throw 'the website did not open in the app' }
+            Get-Process 'Zahi Bazaar Admin' | Stop-Process -Force; Write-Host 'INSTALLED APP OPENS THE LIVE SITE'
+          }
       - name: Screenshots of the app (printed for the build log)
         if: always()
         run: |
@@ -98,16 +135,15 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "Zahi Bazaar test builds" \
             --notes "Latest Windows admin app and Android test app for the test site. Replaced on every test-site update."
           # older versions of the .exe are removed, so the page only shows the newest app
-          keep=$(cd apps/desktop/dist && ls Zahi-Bazaar-Admin-*.exe)
-          for a in $(gh release view "$TAG" --json assets --jq '.assets[].name' | grep -E '^Zahi-Bazaar-Admin-.*\.exe$' || true); do
+          keep=$(cd apps/desktop/dist && ls Zahi-Bazaar-Setup-*.exe)
+          for a in $(gh release view "$TAG" --json assets --jq '.assets[].name' | grep -E '^Zahi-Bazaar-(Admin|Setup)-.*\.exe$' || true); do
             echo "$keep" | grep -qx "$a" || gh release delete-asset "$TAG" "$a" --yes
           done
-          gh release upload "$TAG" apps/desktop/dist/Zahi-Bazaar-Admin-Setup-*.exe apps/desktop/dist/Zahi-Bazaar-Admin-Portable-*.exe --clobber
+          gh release upload "$TAG" apps/desktop/dist/Zahi-Bazaar-Setup-*.exe --clobber
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
           retention-days: 7
           name: zahi-bazaar-admin-windows
           path: |
-            apps/desktop/dist/Zahi-Bazaar-Admin-Setup-*.exe
-            apps/desktop/dist/Zahi-Bazaar-Admin-Portable-*.exe
+            apps/desktop/dist/Zahi-Bazaar-Setup-*.exe

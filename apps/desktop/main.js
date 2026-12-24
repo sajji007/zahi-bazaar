@@ -6,7 +6,7 @@
 //   server  Online server: a secure window onto the Zahi Bazaar website at an https address (test site or live site).
 // No passwords or keys are stored by this app: sign-in happens on the website exactly as in a browser.
 'use strict';
-const { app, BrowserWindow, Menu, shell, ipcMain, session, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, session, dialog, clipboard, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { fork } = require('node:child_process');
@@ -25,7 +25,20 @@ function writeConfig(patch) {
 const PUBLIC_PORT = 47810;
 const LOCAL_ORIGIN = `http://127.0.0.1:${PUBLIC_PORT}`;
 const PORTS = { ZB_PUBLIC_PORT: String(PUBLIC_PORT), ZB_API_PORT: '47811', ZB_DB_PORT: '47812', ZB_WEB_PORT: '47813' };
-const mode = () => { const m = readJson(configFile()).mode; return m === 'demo' || m === 'shop' ? m : 'server'; };
+/** The demo and the shop server on this PC are only in builds made with them; the normal app is the online Zahi Bazaar alone. */
+const hasLocal = () => fs.existsSync(path.join(resDir(), 'demo', 'runtime', 'runtime.mjs'));
+const mode = () => { const m = readJson(configFile()).mode; return (m === 'demo' || m === 'shop') && hasLocal() ? m : 'server'; };
+/** A short record of starts and problems (no addresses with codes, no personal data), so a fault on somebody's PC can be looked at. */
+const logFile = () => path.join(app.getPath('userData'), 'start-log.txt');
+function log(t) {
+  try { const f = logFile(); fs.mkdirSync(path.dirname(f), { recursive: true }); if (fs.existsSync(f) && fs.statSync(f).size > 200000) fs.rmSync(f); fs.appendFileSync(f, `${new Date().toISOString()} ${t}\n`); } catch { /* never in the way */ }
+}
+// Some older PCs cannot draw with their graphics card: the window stays blank or the app closes. If the last start never got
+// a window on the screen, this start draws without the card.
+const startMark = () => path.join(app.getPath('userData'), 'starting');
+if (!selfTestArg) {
+  if (fs.existsSync(startMark()) || readJson(configFile()).plainGraphics) { app.disableHardwareAcceleration(); writeConfig({ plainGraphics: true }); log('graphics card not used'); }
+}
 const isLocalMode = () => mode() !== 'server';
 /** Address chosen in Settings, else the one this build was made for (the test site), else none yet. */
 function serverUrl() { return readJson(configFile()).serverUrl || readJson(path.join(__dirname, 'default-server.json')).url || ''; }
@@ -50,7 +63,27 @@ function openSection(section = '/admin') {
   if (isLocalMode()) return local.ready && local.mode === mode() ? win.loadURL(LOCAL_ORIGIN + section) : startLocal(mode(), section);
   const s = cleanUrl(serverUrl());
   if (!s) return page('settings.html');
-  return win.loadURL(s + section);
+  return connect(s + section);
+}
+
+// ---- Opening the website, and coming back to it when the internet does ----
+// The address of the website never changes with the network, so a new WiFi needs no new setting: only another try.
+const line = { url: '', timer: null };
+function connect(url) {
+  line.url = url; stopTrying();
+  // the page of our own is on the screen at once; the website takes its place when it answers
+  return page('connect.html').catch(() => {}).then(() => win.loadURL(url)).catch(() => { /* did-fail-load below shows it */ });
+}
+function stopTrying() { clearInterval(line.timer); line.timer = null; }
+function offline(url) {
+  line.url = url; page('connect.html', { offline: '1' }).catch(() => {});
+  if (!line.timer) line.timer = setInterval(tryAgain, 3000);
+}
+async function tryAgain() {
+  if (!line.url || !win || win.isDestroyed() || line.busy) return;
+  line.busy = true;
+  try { await net.fetch(new URL(line.url).origin + '/sw.js', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(8000) }); stopTrying(); log('internet is back'); win.loadURL(line.url).catch(() => {}); }
+  catch { /* still away */ } finally { line.busy = false; }
 }
 
 // ---- Local runtime (demo and shop server) ----
@@ -179,7 +212,11 @@ function createWindow(start = true) {
     title: 'Zahi Bazaar Admin', icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
-  win.once('ready-to-show', () => { if (!selfTestArg) win.maximize(); win.show(); });
+  if (!selfTestArg) try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(startMark(), ''); } catch { /* not vital */ }
+  const showNow = () => { if (win.isDestroyed() || win.isVisible()) return; if (!selfTestArg) win.maximize(); win.show(); };
+  win.once('ready-to-show', () => { showNow(); try { fs.rmSync(startMark(), { force: true }); } catch { /* not vital */ } log('window on the screen'); });
+  setTimeout(showNow, 4000);   // never an app that runs without a window
+  win.webContents.on('render-process-gone', (_e, d) => { log(`page stopped: ${d.reason}`); if (d.reason !== 'clean-exit' && !win.isDestroyed()) setTimeout(() => openSection('/admin'), 1000); });
 
   // Stay on the Zahi Bazaar server; anything else opens in the normal browser.
   win.webContents.on('will-navigate', (e, url) => {
@@ -192,11 +229,18 @@ function createWindow(start = true) {
     if (url.startsWith('https://')) shell.openExternal(url);
     return { action: 'deny' };
   });
-  // Server not reachable: a friendly page with Retry and Change address, never a blank window.
+  // Internet away: our own page, and a new try every few seconds. No address is asked for again.
   win.webContents.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || isLocalPage(url)) return;
-    page('offline.html', { url });
+    log(`not reachable: ${_desc}`);
+    if (isLocalMode()) return page('demo.html', { mode: mode() });
+    offline(url);
   });
+
+  // the website's own "no internet" page (from the browser's store) counts as offline too
+  win.webContents.on('did-finish-load', () => { const url = win.webContents.getURL(); if (!sameServer(url) || isLocalMode()) return;
+    log(`opened ${new URL(url).pathname}: ${win.webContents.getTitle()}`);
+    win.webContents.executeJavaScript("!!document.querySelector('meta[name=zb-offline]') || /انٹرنیٹ نہیں/.test(document.querySelector('body > div > h1')?.textContent || '')").then((x) => { if (x) offline(url); }).catch(() => {}); });
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Zahi Bazaar', submenu: [
@@ -205,15 +249,17 @@ function createWindow(start = true) {
       { label: 'Seller Center', accelerator: 'Ctrl+3', click: () => openSection('/seller') },
       { label: 'Storefront', accelerator: 'Ctrl+4', click: () => openSection('/') },
       { type: 'separator' },
-      { label: 'Start page (choose demo / shop server / online)…', click: () => page('settings.html') },
-      { label: 'Phones on WiFi (shop server address and QR code)…', accelerator: 'Ctrl+5', click: () => startLocal('shop', 'phones') },
-      { label: 'Open the shop data folder', click: () => shell.openPath(dataDir('shop')) },
       { label: 'Open in browser', click: () => { const s = activeOrigin(); if (s) shell.openExternal(win.webContents.getURL().startsWith(s) ? win.webContents.getURL() : s + '/admin'); } },
-      { type: 'separator' },
-      { label: 'Demo mode (offline)', click: () => startLocal('demo', '/') },
-      { label: 'Reset demo data…', click: () => resetDemo() },
-      { label: 'Shop server on this PC (real data)', click: () => startLocal('shop', 'phones') },
-      { label: 'Use the online server', click: () => useOnlineServer() },
+      ...(hasLocal() ? [{ label: 'On this PC (demo and shop server)', submenu: [
+        { label: 'Start page (choose demo / shop server / online)…', click: () => page('settings.html') },
+        { label: 'Phones on WiFi (shop server address and QR code)…', accelerator: 'Ctrl+5', click: () => startLocal('shop', 'phones') },
+        { label: 'Open the shop data folder', click: () => shell.openPath(dataDir('shop')) },
+        { type: 'separator' },
+        { label: 'Demo mode (offline)', click: () => startLocal('demo', '/') },
+        { label: 'Reset demo data…', click: () => resetDemo() },
+        { label: 'Shop server on this PC (real data)', click: () => startLocal('shop', 'phones') },
+        { label: 'Use the online server', click: () => useOnlineServer() },
+      ] }] : []),
       { type: 'separator' },
       { label: 'Backups and photos', submenu: control.menu() },
       { type: 'separator' },
@@ -224,12 +270,12 @@ function createWindow(start = true) {
     { label: 'View', submenu: [{ label: 'Refresh', accelerator: 'CmdOrCtrl+R', click: () => win?.webContents.reload() },
       { label: 'Refresh (clear page cache)', accelerator: 'CmdOrCtrl+Shift+R', click: () => win?.webContents.reloadIgnoringCache() }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' },
       { role: 'resetZoom' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }] },
-    { label: 'Help', submenu: [{ label: 'About Zahi Bazaar Admin', click: () => dialog.showMessageBox(win, { type: 'info', title: 'Zahi Bazaar Admin',
+    { label: 'Help', submenu: [{ label: 'Show the start record', click: () => shell.openPath(logFile()) }, { label: 'About Zahi Bazaar Admin', click: () => dialog.showMessageBox(win, { type: 'info', title: 'Zahi Bazaar Admin',
       message: `Zahi Bazaar Admin ${app.getVersion()}`, detail: `A Product of Zahi Tech\n${({ demo: 'Demo mode (this computer only)',
         shop: `Shop server on this PC (WiFi port ${PUBLIC_PORT})`, server: `Server: ${cleanUrl(serverUrl()) || 'not set'}` })[mode()]}` }) }] },
   ]));
   // First start: let the owner choose demo, shop server or an online address.
-  if (start) { if (!fs.existsSync(configFile())) page('settings.html'); else openSection(mode() === 'shop' ? 'phones' : '/admin'); }
+  if (start) { if (hasLocal() && !fs.existsSync(configFile())) page('settings.html'); else openSection(mode() === 'shop' ? 'phones' : '/admin'); }
 }
 
 // Only the app's own local pages (start page, setup, phones, offline) may use these.
@@ -246,7 +292,8 @@ ipcMain.handle('zb:save-server', (e, input) => {
 });
 ipcMain.handle('zb:retry', (e, url) => {
   if (!fromLocalPage(e)) return;
-  if (typeof url === 'string' && sameServer(url)) win.loadURL(url); else openSection('/admin');
+  if (isLocalMode()) return openSection('/admin');
+  return line.timer ? tryAgain() : connect(line.url && sameServer(line.url) ? line.url : cleanUrl(serverUrl()) + '/admin');
 });
 ipcMain.handle('zb:settings', (e) => { if (fromLocalPage(e)) page('settings.html'); });
 ipcMain.handle('zb:start-demo', (e) => { if (fromLocalPage(e)) startLocal('demo', '/'); });
@@ -276,13 +323,17 @@ ipcMain.handle('zb:copy', (e, text) => { if (fromLocalPage(e) && /^http:\/\/[\d.
 ipcMain.handle('zb:open-data', (e) => { if (fromLocalPage(e)) shell.openPath(dataDir('shop')); });
 
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+app.on('child-process-gone', (_e, d) => { log(`${d.type} stopped: ${d.reason}`); if (d.type === 'GPU' && !['clean-exit', 'killed'].includes(d.reason)) writeConfig({ plainGraphics: true }); });
+process.on('uncaughtException', (e) => log(`error: ${e.message}`));
 if (process.platform === 'win32') app.setAppUserModelId('pk.zahi.bazaar.admin'); // Windows notifications need it
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false)); // no camera, mic, location, notifications
   if (selfTestArg && selfTestArg.startsWith('--self-test-demo')) return selfTestLocal('demo', selfTestArg.split('=')[1]);
   if (selfTestArg && selfTestArg.startsWith('--self-test-shop')) return selfTestLocal('shop', selfTestArg.split('=')[1]);
+  if (selfTestArg && selfTestArg.startsWith('--self-test-net')) return selfTestNet(selfTestArg.split('=')[1]);
   if (selfTestArg) return selfTest(selfTestArg.split('=')[1]);
+  log(`start ${app.getVersion()} windows=${require('node:os').release()}`);
   createWindow();
   control.start();
 });
@@ -314,6 +365,24 @@ function selfTest(outFile) {
     write(`${ok ? 'SELF-TEST OK' : 'SELF-TEST FAILED'}: title="${title}" bridge=${bridge} server="${cleanUrl(serverUrl()) || ''}" version=${app.getVersion()}`);
     app.exit(ok ? 0 : 1);
   }).catch((e) => { clearTimeout(timer); write(`SELF-TEST FAILED: ${e.message}`); app.exit(1); });
+}
+
+// The internet goes and comes back: our page at once, then the website by itself, also when it went in the middle of the work.
+function selfTestNet(outFile) {
+  const write = (t) => { if (outFile) fs.writeFileSync(outFile, t); else console.log(t); };
+  const http = require('node:http'), PORT = 47899, wait = (ms) => new Promise((r) => setTimeout(r, ms)), at = () => win.webContents.getURL();
+  const up = () => new Promise((r) => { const x = http.createServer((q, a) => { a.setHeader('content-type', 'text/html'); a.end(`<title>LIVE ${q.url}</title>ok`); }); x.listen(PORT, '127.0.0.1', () => r(x)); });
+  const down = (x) => new Promise((r) => { x.closeAllConnections(); x.close(r); });
+  const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return Date.now() - t; await wait(150); } throw new Error(`waited ${ms} ms at ${at()}`); };
+  const text = () => win.webContents.executeJavaScript("document.getElementById('h') ? document.getElementById('h').textContent : ''").catch(() => '');
+  (async () => {
+    writeConfig({ mode: 'server', serverUrl: `http://127.0.0.1:${PORT}` }); createWindow(true);
+    const seen = await until(() => win.isVisible(), 10000); await until(async () => (await text()) === 'Internet nahi mil raha', 15000); await capture('win-10-no-internet');
+    let x = await up(); const back = await until(() => at() === `http://127.0.0.1:${PORT}/admin`, 15000);
+    await win.loadURL(`http://127.0.0.1:${PORT}/admin/orders`); await down(x); win.webContents.reload(); await until(async () => (await text()) === 'Internet nahi mil raha', 15000);
+    x = await up(); await until(() => at() === `http://127.0.0.1:${PORT}/admin/orders`, 15000); await down(x);
+    writeConfig({ serverUrl: undefined }); write(`NET SELF-TEST OK: window after ${seen} ms, site back by itself after ${back} ms, same page kept`); app.exit(0);
+  })().catch((e) => { write(`NET SELF-TEST FAILED: ${e.message}`); app.exit(1); });
 }
 
 // Demo: start it from the packaged app, open the website, sign in as the demo Super Admin and read the dashboard.
