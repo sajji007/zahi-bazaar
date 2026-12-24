@@ -9,18 +9,18 @@
 Zahi Bazaar brings the shops of your own city to your phone.
 
 - See grocery, mobile, clothes, home and other shops near you in one place
-- Choose your area to see each shop's home delivery charge, or collect the goods yourself
+- Tap "My location" or choose your area to see each shop's home delivery charge
 - Pay cash when the goods arrive
 - Follow every order: accepted, preparing, on the way, delivered
 - Your order has its own code. Tell it only when the goods are in your hands
-- Call or WhatsApp the shop straight from the order
+- Chat with the shop, call it, order the same things again, and send yourself the receipt
 - Works in English and Urdu
 
 We are starting in Khairpur Tamewali. Zahi Bazaar is a product of Zahi Tech.
 
 **Full description (Urdu)**
 
-زاہی بازار آپ کے شہر کی دکانیں آپ کے فون پر لاتا ہے۔ کریانہ، موبائل، کپڑے اور گھر کا سامان ایک جگہ دیکھیں، اپنا علاقہ چنیں، گھر پر منگوائیں یا دکان سے خود لیں، اور پیسے سامان ملنے پر دیں۔ ہر آرڈر کا اپنا کوڈ ہے، جو صرف سامان ہاتھ میں لینے کے بعد بتائیں۔ آغاز خیرپور ٹامیوالی سے۔
+زاہی بازار آپ کے شہر کی دکانیں آپ کے فون پر لاتا ہے۔ کریانہ، موبائل، کپڑے اور گھر کا سامان ایک جگہ دیکھیں، اپنا علاقہ چنیں، گھر پر منگوائیں اور پیسے سامان ملنے پر دیں۔ ہر آرڈر کا اپنا کوڈ ہے، جو صرف سامان ہاتھ میں لینے کے بعد بتائیں۔ آغاز خیرپور ٹامیوالی سے۔
 
 ## Data safety form
 | Question | Answer |
@@ -30,7 +30,9 @@ We are starting in Khairpur Tamewali. Zahi Bazaar is a product of Zahi Tech.
 | Collected | Name, phone number, email (optional), address, user IDs, purchase history |
 | Purpose | App functionality, account management, fraud prevention |
 | Shared with others | Name, phone, address and order go to the chosen shop and its delivery person, at the customer's request |
-| Location, contacts, photos, ads, analytics | Not collected by the app |
+| Messages | Collected: the chat with a shop (app functionality) |
+| Location | Not collected: used once on the phone to pick the town, never sent. The app asks for the location permission only after a tap on "My location" |
+| Contacts, photos, ads, analytics | Not collected by the app |
 
 App access for the reviewer: give a test customer's number and password in Play Console → App content → App access.
 Ads: No. Target age: 18 and over. Content rating: shopping app, text chat between a customer and a shop (a shop can close a chat, a customer can report through Help), reviews can be written on the website.
