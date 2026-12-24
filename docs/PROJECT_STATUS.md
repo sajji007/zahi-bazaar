@@ -1,6 +1,6 @@
 # Zahi Bazaar — Project Status
 
-> 2026-12-24 night, on `pilot-v1`, NOT live yet (waits for the owner's yes): the shop's page colour is the logo's orange (his wish), white only on cards; every town has its own open/close button;
+> 2026-12-24 night, LIVE on bazaar.zahi.pk since 24 Dec 23:36 with the owner's yes (backup first, site check 12 of 12): the shop's page colour is the logo's orange (his wish), white only on cards; every town has its own open/close button;
 > mohallas and towns can be placed on the map; "My location" chooses town and mohalla in the browser and in the app (the position is not sent to the server); "Order again" and a receipt (WhatsApp, print);
 > admin on a phone: bottom bar, item cards, one form to add an item and make it live, tables as cards; items of the Official Store need no approval by the same owner.
 > New: `apps/admin-android` (Zahi Bazaar Admin, pk.zahi.bazaar.admin), signed with the one app key, built and tried by `.github/workflows/admin-app.yml`. Migration 0020, seed 0011.
