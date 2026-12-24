@@ -4,7 +4,15 @@ set -uo pipefail
 APK=$1
 cd "$(dirname "$0")/../../apps/mobile"
 mkdir -p shots
-adb install -r "$APK"
+PREV=${2:-}
+if [ -f "$PREV" ]; then
+  # an update the way a person gets it: the old version is on the phone, the new one goes over it
+  adb install "$PREV" && adb shell am start -W -n pk.zahi.bazaar/.MainActivity && sleep 8 && adb shell am force-stop pk.zahi.bazaar
+  first=$(adb shell dumpsys package pk.zahi.bazaar | grep -m1 firstInstallTime | tr -d '\r')
+  adb install -r "$APK" || { echo "::error::The new version does not install over the old one"; exit 1; }
+  [ "$first" = "$(adb shell dumpsys package pk.zahi.bazaar | grep -m1 firstInstallTime | tr -d '\r')" ] || { echo "::error::It was installed new, not updated"; exit 1; }
+  echo "UPDATE TEST PASSED: installed over the version before"
+else adb install -r "$APK"; echo "UPDATE TEST SKIPPED: no earlier version with this key"; fi
 adb logcat -c
 adb shell am start -W -n pk.zahi.bazaar/.MainActivity
 sleep 20

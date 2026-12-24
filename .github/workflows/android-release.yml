@@ -1,12 +1,7 @@
 # Play Store build of the Zahi Bazaar Android app. Runs ONLY when started by hand.
 # Makes a signed .aab (upload this to Play Console) and a signed .apk (to try on a phone).
 #
-# Signing uses the owner's upload key, kept only as repository secrets (never in the code):
-#   ANDROID_UPLOAD_KEYSTORE_BASE64  the .jks file as base64
-#   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
-# The key can be made once with the workflow "Android upload key (one time)". Keep it safe: every later
-# update must be signed with the same upload key (Play App Signing holds the final app key).
-# Without these secrets the build still runs as a check, signed with a throwaway debug key: NOT for Play Store.
+# Signed with the one app key (secret APP_SIGNING_KEY, checked against apps/mobile/signing-fingerprint.txt). Without it nothing is built.
 name: Android release (Play Store)
 on:
   workflow_dispatch:
@@ -48,39 +43,26 @@ jobs:
           flutter create --platforms=android --org pk.zahi --project-name zahi_bazaar "$RUNNER_TEMP/tpl"
           cp "$RUNNER_TEMP/tpl/android/settings.gradle.kts" "$RUNNER_TEMP/tpl/android/gradle.properties" apps/mobile/android/
           cp -r "$RUNNER_TEMP/tpl/android/gradle" apps/mobile/android/
-      - name: Upload key (from secrets)
-        id: key
-        env:
-          KS_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Upload key secrets are not set. This build uses a throwaway debug key and must NOT be uploaded to Play Store."
-            exit 0
-          fi
-          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/upload.jks" "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > apps/mobile/android/key.properties
-          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: The one app key
+        env: { APP_SIGNING_KEY: '${{ secrets.APP_SIGNING_KEY }}' }
+        run: bash scripts/ci/app-key.sh on
       - name: Build (.aab for Play Store, .apk for phones)
         working-directory: apps/mobile
         env:
           VNAME: ${{ inputs.version_name }}
           VCODE: ${{ inputs.version_code }}
           API_URL: ${{ inputs.api_url }}
-          SIGNED: ${{ steps.key.outputs.signed }}
         run: |
           flutter pub get
           flutter build appbundle --release --build-name="$VNAME" --build-number="$VCODE" --dart-define=API_URL="$API_URL"
           flutter build apk --release --build-name="$VNAME" --build-number="$VCODE" --dart-define=API_URL="$API_URL"
-          tag=$([ "$SIGNED" = true ] && echo play || echo NOT-FOR-PLAY-debug-signed)
+          tag=play
           mkdir -p out
           cp build/app/outputs/bundle/release/app-release.aab "out/zahi-bazaar-$VNAME-$VCODE-$tag.aab"
           cp build/app/outputs/flutter-apk/app-release.apk "out/zahi-bazaar-$VNAME-$VCODE-$tag.apk"
           ls -la out
-          rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
+          bash ../../scripts/ci/app-key.sh off
+          bash ../../scripts/ci/app-key.sh check out/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: zahi-bazaar-android-${{ inputs.version_name }}-${{ inputs.version_code }}
@@ -88,7 +70,6 @@ jobs:
           retention-days: 30
       - name: Summary
         env:
-          SIGNED: ${{ steps.key.outputs.signed }}
           VNAME: ${{ inputs.version_name }}
           VCODE: ${{ inputs.version_code }}
           API_URL: ${{ inputs.api_url }}
@@ -96,6 +77,5 @@ jobs:
           {
             echo "## Zahi Bazaar Android $VNAME ($VCODE)"
             echo "- Server: $API_URL"
-            if [ "$SIGNED" = true ]; then echo "- Signed with the upload key: the .aab can go to Play Console → Release → Create new release."
-            else echo "- NOT signed with the upload key (secrets missing): test build only, do not upload to Play Store."; fi
+            echo "- Signed with the one app key: the .aab can go to Play Console → Release → Create new release."
           } >> "$GITHUB_STEP_SUMMARY"

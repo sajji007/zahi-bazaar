@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [pilot-v1]
-    paths: ['apps/mobile/**', '.github/workflows/app-preview.yml']
+    paths: ['apps/mobile/**']
 concurrency: { group: app-preview, cancel-in-progress: true }
 permissions:
   contents: write   # only for the app-preview release
@@ -31,18 +31,9 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
           FLUTTER_ROOT=$(dirname "$(dirname "$(readlink -f "$(which flutter)")")") flutter test
-      - name: Upload key (from secrets, if the owner has added them)
-        env:
-          KS_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/upload.jks" "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > apps/mobile/android/key.properties
-            echo "TAG=play" >> "$GITHUB_ENV"; echo "UPLOAD KEY: present"
-          else echo "TAG=NOT-FOR-PLAY" >> "$GITHUB_ENV"; echo "UPLOAD KEY: missing (test signature used)"; fi
+      - name: The one app key
+        env: { APP_SIGNING_KEY: '${{ secrets.APP_SIGNING_KEY }}' }
+        run: bash scripts/ci/app-key.sh on
       - name: Build the release app
         working-directory: apps/mobile
         run: |
@@ -53,11 +44,22 @@ jobs:
           # the same app with the offline demo shops, for trying it on a phone (never for Play Store)
           flutter build apk --release --dart-define=API_URL="$API_URL" --dart-define=DEMO_TOOLS=true
           cp build/app/outputs/flutter-apk/app-release.apk out/Zahi-Bazaar-Demo.apk
-          cp build/app/outputs/bundle/release/app-release.aab "out/zahi-bazaar-$TAG.aab"
-          rm -f android/key.properties "$RUNNER_TEMP/upload.jks"
+          cp build/app/outputs/bundle/release/app-release.aab "out/zahi-bazaar-play.aab"
+          bash ../../scripts/ci/app-key.sh off
+          bash ../../scripts/ci/app-key.sh check out/*.apk
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           "$AAPT2" dump badging out/zahi-bazaar-app.apk | grep -E "^package:|application-label:|dkVersion|uses-permission"
           ls -la out
+      # the version people have now is kept beside the new one, and the emulator installs the new one over it
+      - name: Keep the version before this one
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          rm -f prev.apk; gh release download app-preview -p zahi-bazaar-app.apk -O prev.apk || exit 0
+          if ! bash scripts/ci/app-key.sh check "$PWD/prev.apk"; then echo "::notice::The version before this one had another key: it has to be removed one last time."; gh release delete-asset app-preview zahi-bazaar-previous.apk -y || true; exit 0; fi
+          code() { "$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)" dump badging "$1" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p"; }
+          old=$(code prev.apk); new=$(code apps/mobile/out/zahi-bazaar-app.apk); echo "version code $old -> $new"
+          [ "$new" -ge "$old" ] || { echo "::error::The version code went down; phones would refuse the update"; exit 1; }
+          cp prev.apk apps/mobile/out/zahi-bazaar-previous.apk
       - name: Put the app on the app-preview release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
@@ -79,7 +81,7 @@ jobs:
           cp -r "$RUNNER_TEMP/tpl/android/gradle" apps/mobile/android/
       - name: Release app to try
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release download app-preview -p zahi-bazaar-app.apk -D "$RUNNER_TEMP"
+        run: gh release download app-preview -p zahi-bazaar-app.apk -p zahi-bazaar-previous.apk -D "$RUNNER_TEMP"
       - name: Allow the emulator to use the machine's speed
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -92,7 +94,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: bash scripts/ci/app-screens.sh "${{ runner.temp }}/zahi-bazaar-app.apk"
+          script: bash scripts/ci/app-screens.sh "${{ runner.temp }}/zahi-bazaar-app.apk" "${{ runner.temp }}/zahi-bazaar-previous.apk"
       - name: Put the pictures on the app-preview release
         if: always()
         env: { GH_TOKEN: '${{ github.token }}' }

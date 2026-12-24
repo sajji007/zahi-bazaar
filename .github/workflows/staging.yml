@@ -455,41 +455,8 @@ jobs:
             echo "- Demo customers: 03000000001, 03000000002"
             echo "- Demo shop owners: 03000000011 (Kiryana), 03000000012 (Mobile), 03000000013 (Fashion), 03000000014 (Home)"
             echo "- Demo password: the STAGING_DEMO_PASSWORD secret you set"
-            echo "- Demo app: the zahi-bazaar-demo-apk file below, Windows admin app: zahi-bazaar-admin-windows"
+            echo "- Android app: release app-preview (always the same signature). Windows admin app: zahi-bazaar-admin-windows"
           } >> "$GITHUB_STEP_SUMMARY"
-
-  demo-apk:
-    needs: deploy
-    if: ${{ !inputs.rehearse_only }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write   # only to put the APK on the test-site release
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: subosito/flutter-action@v2
-        with: { channel: stable }
-      - name: Sync Android Gradle setup with this Flutter version
-        run: |
-          flutter create --platforms=android --org pk.zahi --project-name zahi_bazaar "$RUNNER_TEMP/tpl"
-          cp "$RUNNER_TEMP/tpl/android/settings.gradle.kts" "$RUNNER_TEMP/tpl/android/gradle.properties" apps/mobile/android/
-          cp -r "$RUNNER_TEMP/tpl/android/gradle" apps/mobile/android/
-      - working-directory: apps/mobile
-        run: |
-          flutter pub get
-          flutter build apk --debug --dart-define=API_URL=${{ needs.deploy.outputs.app_api_url }}
-          cp build/app/outputs/flutter-apk/app-debug.apk build/zahi-bazaar-demo.apk
-      - name: Put the APK on the test-site release (download page that does not use GitHub's build-file storage)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view test-site >/dev/null 2>&1 || gh release create test-site --prerelease --target "$GITHUB_SHA" --title "Zahi Bazaar test builds" \
-            --notes "Latest Windows admin app and Android test app for the test site. Replaced on every test-site update."
-          gh release upload test-site apps/mobile/build/zahi-bazaar-demo.apk --clobber
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with: { name: zahi-bazaar-demo-apk, path: apps/mobile/build/zahi-bazaar-demo.apk, retention-days: 7 }
 
   windows-admin:
     needs: deploy

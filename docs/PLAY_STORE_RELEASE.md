@@ -5,10 +5,10 @@ banners, cities and settings changed in the Super Admin panel show in both at on
 Only new screens or app features need a new Play Store version.
 
 ## One time
-1. Play Console: create the app "Zahi Bazaar", package `pk.zahi.bazaar`, turn on Play App Signing (default).
-2. GitHub → Actions → **Android upload key (one time)** → Run workflow, type `MAKE-KEY`.
-   Download the artifact, keep two safe copies, add the 4 secrets from `INSTRUCTIONS.txt`, delete the artifact.
-   Every later update must be signed with this same upload key.
+1. Play Console: create the app "Zahi Bazaar", package `pk.zahi.bazaar`. At "App signing" choose **use an existing key** and give the app key, not a new Google one:
+   only then do phones that already have the APK update from Play Store without removing it.
+2. The app key was made on 2026-12-24. The owner keeps the key file (two safe copies); GitHub has it as the secret `APP_SIGNING_KEY` (the whole text of the file).
+   Its fingerprint is in `apps/mobile/signing-fingerprint.txt`; every build is checked against it. **Never make a new key for this app.**
 3. Store listing needs: short + full description, icon 512×512, feature graphic 1024×500, phone screenshots,
    privacy policy link (`https://bazaar.zahi.pk/legal/privacy`; its text is still a draft template, edit it in the
    Super Admin panel before submitting), data safety form, content rating.
@@ -20,4 +20,4 @@ Only new screens or app features need a new Play Store version.
 2. Download the artifact: `...-play.aab` goes to Play Console → Release → Create new release
    (closed testing first, then production), with a short "what's new" note.
 3. Google reviews it (usually hours, sometimes a few days); phones then update from Play Store.
-A file whose name says `NOT-FOR-PLAY` was built without the upload key and must not be uploaded.
+Without the right key no build is made at all.

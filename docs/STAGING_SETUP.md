@@ -34,7 +34,7 @@ Actions → **Staging (test site)** → Run workflow, with the Super Admin email
 4. deploys the API Worker `zahi-bazaar-api-staging` and the website Worker `zahi-bazaar-web-staging`
    (it never touches any other Worker on the account), and generates the API's own secrets as Worker secrets on the first run;
 5. checks `/health` and the main pages, and writes both addresses to the run summary;
-6. builds a **demo APK** pointed at the staging API (artifact `zahi-bazaar-demo-apk`) and the **Windows admin app**
+6. (no Android app any more: that comes only from the app-preview build, always with the one app key) builds the **Windows admin app**
    pointed at the staging website (artifact `zahi-bazaar-admin-windows`).
 
 ## Demo accounts (password = `STAGING_DEMO_PASSWORD`)
