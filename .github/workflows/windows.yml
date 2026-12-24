@@ -118,7 +118,7 @@ jobs:
           Get-ChildItem "$env:USERPROFILE\Desktop\*.lnk","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\*.lnk" | ForEach-Object { Write-Host "shortcut: $($_.Name)" }
           if (-not (Test-Path "$env:USERPROFILE\Desktop\Zahi Bazaar.lnk")) { throw 'no icon on the desktop' }
           if ($env:SERVER_URL) {
-            Get-Process 'Zahi Bazaar Admin' -ErrorAction SilentlyContinue | Stop-Process -Force; $log = "$env:APPDATA\zahi-bazaar-admin\start-log.txt"; Remove-Item $log,"$env:APPDATA\zahi-bazaar-admin\starting" -ErrorAction SilentlyContinue
+            Get-Process 'Zahi Bazaar Admin' -ErrorAction SilentlyContinue | Stop-Process -Force; $log = "$env:APPDATA\Zahi Bazaar Admin\start-log.txt"; Remove-Item $log,"$env:APPDATA\Zahi Bazaar Admin\starting" -ErrorAction SilentlyContinue
             Start-Process $exe; Start-Sleep 35; Get-Content $log
             if (-not (Get-Process 'Zahi Bazaar Admin' -ErrorAction SilentlyContinue)) { throw 'the app closed by itself' }
             if (-not (Select-String -Path $log -Pattern 'opened /admin' -Quiet)) { throw 'the website did not open in the app' }
