@@ -111,8 +111,9 @@ jobs:
           $old = Get-ChildItem "$env:RUNNER_TEMP\Zahi-Bazaar-Admin-Setup-*.exe" | Select-Object -First 1
           if ($old) { Setup $old.FullName @('/S','/currentuser'); Show 'old version installed:' }
           Setup $new @('/S')
+          Write-Host 'and once more over itself'; Setup $new @('/S')
           Show 'version now:'; $n = (Apps).Count; Write-Host "entries in installed programs: $n"; if ($n -ne 1) { throw 'it is not installed exactly once' }
-          $dir = Split-Path ((Apps)[0].UninstallString -replace '^"([^"]+)".*','$1'); $exe = "$dir\Zahi Bazaar Admin.exe"; $v = (Get-Item $exe).VersionInfo.ProductVersion; Write-Host "version now: $v"
+          $dir = Split-Path ((Apps)[0].UninstallString -replace '^"([^"]+)".*','$1'); $exe = "$dir\Zahi Bazaar Admin.exe"; if (Test-Path "$dir\resources\demo") { throw 'files of the old version are left' }; $v = (Get-Item $exe).VersionInfo.ProductVersion; Write-Host "version now: $v"
           if ($v -notlike "$((Get-Content apps/desktop/package.json | ConvertFrom-Json).version)*") { throw 'the old version is still there' }
           Get-ChildItem "$env:USERPROFILE\Desktop\*.lnk","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\*.lnk" | ForEach-Object { Write-Host "shortcut: $($_.Name)" }
           if (-not (Test-Path "$env:USERPROFILE\Desktop\Zahi Bazaar.lnk")) { throw 'no icon on the desktop' }

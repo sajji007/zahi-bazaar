@@ -45,7 +45,8 @@
       "shortcutName": "Zahi Bazaar",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "Zahi-Bazaar-Setup-${version}.${ext}"
+      "artifactName": "Zahi-Bazaar-Setup-${version}.${ext}",
+      "include": "build/installer.nsh"
     },
     "extraResources": [
       {
