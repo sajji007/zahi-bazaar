@@ -185,7 +185,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
               child: Column(children: [
-                Image.asset('assets/art/$art.webp', width: 42, height: 42, excludeFromSemantics: true),
+                Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: Image.asset('assets/art/$art.webp', width: 40, height: 40, excludeFromSemantics: true)),
                 const SizedBox(height: 5),
                 Text(t, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, height: ur ? 1.7 : 1.2, fontWeight: FontWeight.w600)),
               ]),
@@ -337,7 +337,7 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         titleSpacing: 16,
         title: Row(children: [
-          ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/brand/zahi-bazaar-logo-256.png', width: 34, height: 34)),
+          Container(padding: const EdgeInsets.all(3), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)), child: Image.asset('assets/brand/zahi-bazaar-logo-256.png', width: 34, height: 34)),
           const SizedBox(width: 10),
           const Flexible(child: Text('Zahi Bazaar', overflow: TextOverflow.ellipsis)),
         ]),

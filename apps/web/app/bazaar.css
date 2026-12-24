@@ -191,3 +191,4 @@ html.inapp :is(.zh, .zh-place, .footer) { display: none; } html.inapp main { pad
 @media (max-width: 860px) { .admin3 .openbar:has(~ .intab), .intab > div:first-child:has(h1) { display: none; } }
 .citydetail > * + * { margin-top: 10px !important; }
 @media (max-width: 760px) { .zh-place .container { flex-wrap: nowrap; } .zh-place .container:has(.locmsg) { flex-wrap: wrap; } .locbtn { width: 36px; height: 36px; padding: 0; justify-content: center; flex: none; } .locbtn span { display: none; } }
+@media (min-width: 861px) { .zh-place { margin-top: 0; } }
