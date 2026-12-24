@@ -96,17 +96,17 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $new = (Get-ChildItem apps/desktop/dist/Zahi-Bazaar-Setup-*.exe).FullName
-          $dir = "$env:LOCALAPPDATA\Programs\zahi-bazaar-admin"
+          function Apps { @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Zahi Bazaar*' }) }
+          function Show($w) { foreach ($a in (Apps)) { Write-Host "$w $($a.DisplayName) | $($a.DisplayVersion) | $($a.UninstallString)" } }
           gh release download app-preview -p 'Zahi-Bazaar-Admin-Setup-*.exe' -D $env:RUNNER_TEMP
           $old = Get-ChildItem "$env:RUNNER_TEMP\Zahi-Bazaar-Admin-Setup-*.exe" | Select-Object -First 1
-          if ($old) { Start-Process $old.FullName -ArgumentList '/S','/currentuser' -Wait; Write-Host "old version installed: $((Get-Item "$dir\Zahi Bazaar Admin.exe").VersionInfo.ProductVersion)" }
+          if ($old) { Start-Process $old.FullName -ArgumentList '/S','/currentuser' -Wait; Show 'old version installed:' }
           $t = Get-Date; Start-Process $new -ArgumentList '/S' -Wait; Write-Host "installed in $([int]((Get-Date)-$t).TotalSeconds) s"
-          $exe = "$dir\Zahi Bazaar Admin.exe"; $v = (Get-Item $exe).VersionInfo.ProductVersion; Write-Host "version now: $v"
+          Show 'version now:'; $n = (Apps).Count; Write-Host "entries in installed programs: $n"; if ($n -ne 1) { throw 'it is not installed exactly once' }
+          $dir = Split-Path ((Apps)[0].UninstallString -replace '^"([^"]+)".*','$1'); $exe = "$dir\Zahi Bazaar Admin.exe"; $v = (Get-Item $exe).VersionInfo.ProductVersion; Write-Host "version now: $v"
           if ($v -notlike "$((Get-Content apps/desktop/package.json | ConvertFrom-Json).version)*") { throw 'the old version is still there' }
           Get-ChildItem "$env:USERPROFILE\Desktop\*.lnk","$env:APPDATA\Microsoft\Windows\Start Menu\Programs\*.lnk" | ForEach-Object { Write-Host "shortcut: $($_.Name)" }
           if (-not (Test-Path "$env:USERPROFILE\Desktop\Zahi Bazaar.lnk")) { throw 'no icon on the desktop' }
-          $n = @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Zahi Bazaar*' }).Count
-          Write-Host "entries in installed programs: $n"; if ($n -ne 1) { throw 'it is not installed exactly once' }
           if ($env:SERVER_URL) {
             Get-Process 'Zahi Bazaar Admin' -ErrorAction SilentlyContinue | Stop-Process -Force; $log = "$env:APPDATA\zahi-bazaar-admin\start-log.txt"; Remove-Item $log,"$env:APPDATA\zahi-bazaar-admin\starting" -ErrorAction SilentlyContinue
             Start-Process $exe; Start-Sleep 35; Get-Content $log

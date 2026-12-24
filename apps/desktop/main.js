@@ -242,6 +242,7 @@ function createWindow(start = true) {
 
   // the website's own "no internet" page (from the browser's store) counts as offline too
   win.webContents.on('did-finish-load', () => { const url = win.webContents.getURL(); if (!sameServer(url) || isLocalMode()) return;
+    if (line.timer) return;   // the browser's error page also "finishes"
     log(`opened ${new URL(url).pathname}: ${win.webContents.getTitle()}`);
     win.webContents.executeJavaScript("!!document.querySelector('meta[name=zb-offline]') || /انٹرنیٹ نہیں/.test(document.querySelector('body > div > h1')?.textContent || '')").then((x) => { if (x) offline(url); }).catch(() => {}); });
 
