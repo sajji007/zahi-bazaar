@@ -61,7 +61,7 @@ with sync_playwright() as p:
     for to in ['confirmed', 'preparing', 'assigned_for_delivery', 'out_for_delivery', 'delivered']: api('POST', f"/seller/{sid}/orders/{so['id']}/status", {'to': to, **({'code': so['confirmationCode']} if to == 'delivered' else {})}, own)
     c = page(cus); c.goto(f"{W}/orders/{o['orderId']}", wait_until='networkidle'); c.get_by_role('button', name='Return something').click(); c.get_by_label('Reason').select_option(label='Damaged or broken'); c.screenshot(path=f'{OUT}/return-box.png'); c.get_by_role('button', name='Send request').click(); c.get_by_text('The shop is looking at your return').wait_for()
     s = page(own); s.goto(W + '/seller', wait_until='networkidle'); s.get_by_role('tab', name=re.compile('Wapsi')).click(); s.get_by_role('button', name='Wapsi maan li').first.click(); s.get_by_text('Wapsi maan li', exact=True).first.wait_for(); s.screenshot(path=f'{OUT}/seller-returns.png')
-    for t in ['Hisab', 'Coupons', 'Raaye', 'Team', 'Products']: s.get_by_role('tab', name=re.compile(t)).click(); s.wait_for_load_state('networkidle'); s.screenshot(path=f'{OUT}/seller-{t}.png')
+    for t in ['Hisab', 'Coupons', 'Raaye', 'Team', "Saman"]: s.get_by_role('tab', name=re.compile(t)).click(); s.wait_for_load_state('networkidle'); s.screenshot(path=f'{OUT}/seller-{t}.png')
     g.goto(W + '/admin/returns', wait_until='networkidle'); g.get_by_role('tab', name=re.compile('Raqam')).click(); g.locator('.card', has_text=so['sub_number']).get_by_role('button', name='De di').click(); g.get_by_text('Refund likh liya').wait_for()
     c.reload(wait_until='networkidle'); c.get_by_text('Your money was paid back').wait_for()
     # ---- help, saved items, search with a price

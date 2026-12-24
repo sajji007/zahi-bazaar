@@ -107,7 +107,7 @@ jobs:
             Write-Host "installer finished in $([int]((Get-Date)-$t).TotalSeconds) s, code $($p.ExitCode)"
           }
           function Show($w) { foreach ($a in (Apps)) { Write-Host "$w $($a.DisplayName) | $($a.DisplayVersion) | $($a.UninstallString)" } }
-          gh release download app-preview -p 'Zahi-Bazaar-Admin-Setup-*.exe' -D $env:RUNNER_TEMP
+          gh release download app-preview -p 'Zahi-Bazaar-Admin-Setup-*.exe' -D $env:RUNNER_TEMP; $global:LASTEXITCODE = 0  # nothing to download is fine
           $old = Get-ChildItem "$env:RUNNER_TEMP\Zahi-Bazaar-Admin-Setup-*.exe" | Select-Object -First 1
           if ($old) { Setup $old.FullName @('/S','/currentuser'); Show 'old version installed:' }
           Setup $new @('/S')

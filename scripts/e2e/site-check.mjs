@@ -129,18 +129,14 @@ await step('Test shop approved (stand-in for the admin, test shop only)', async 
 });
 
 await step('Add an item with a photo (Seller Center → Products)', async () => {
-  await page.goto(BASE + '/seller', { waitUntil: 'networkidle' });
-  await page.getByRole('tab', { name: /products/i }).click(); // Seller Center tabs are icon tabs (role=tab) in the new design
-  const field = (label) => page.locator(`label:text-is("${label}") + input`);
-  await field('Title (English)').waitFor({ timeout: 15000 });
-  await field('Title (English)').fill('E2E test item (auto removed)');
-  const cat = page.locator('label:text-is("Category") + select');
+  await page.goto(BASE + '/seller?tab=products', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /naya saman dalein/i }).click();
+  await page.locator('#np-t').fill('E2E test item (auto removed)');
+  const cat = page.locator('#np-c');
   await cat.locator('option').nth(1).waitFor({ state: 'attached', timeout: 15000 });
   await cat.selectOption({ index: 1 });
-  await page.locator('label:text-is("Description") + textarea').fill('Made by the automatic site check.');
-  await page.locator('label:text-is("Price (Rs)") + input').fill('450');
-  await page.locator('label:text-is("Stock") + input').fill('0');
-  await field('SKU').fill('E2E-' + Date.now());
+  await page.locator('#np-p').fill('450');
+  await page.locator('#np-q').fill('0');
   const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 240;
     const g = c.getContext('2d'); g.fillStyle = '#1649A5'; g.fillRect(0, 0, 240, 240); g.fillStyle = '#E87918'; g.fillRect(60, 60, 120, 120);
     return c.toDataURL('image/png').split(',')[1]; });
@@ -149,7 +145,9 @@ await step('Add an item with a photo (Seller Center → Products)', async () => 
   const media = page.waitForResponse((r) => /\/products\/[^/]+\/media$/.test(new URL(r.url()).pathname), { timeout: 30000 });
   media.catch(() => {}); // a failed save must fail this step only, not stop the whole check
   created.catch(() => {});
-  const save = page.getByRole('button', { name: /save product/i });
+  const sub = page.waitForResponse((x) => x.url().includes('/submit'), { timeout: 40000 });
+  sub.catch(() => {});
+  const save = page.getByRole('button', { name: /save karein aur bhejein/i });
   console.log(`  save button: ${await save.count()} found, disabled=${await save.first().isDisabled().catch(() => 'n/a')}, category=${await cat.inputValue().catch(() => '?')}`);
   await save.click({ timeout: 15000 }).catch(async (e) => {
     console.log('  page text:', (await page.locator('main').innerText().catch(() => '')).slice(0, 1500).replace(/\s+/g, ' '));
@@ -159,13 +157,9 @@ await step('Add an item with a photo (Seller Center → Products)', async () => 
   if (r.status() !== 201) throw new Error(`save product answered ${r.status()}: ${(await r.text()).slice(0, 200)}`);
   const m = await media;
   if (m.status() >= 300) throw new Error(`photo answered ${m.status()}: ${(await m.text()).slice(0, 200)}`);
-  const row = page.locator('tr', { hasText: 'E2E test item' });
-  await row.waitFor({ timeout: 15000 });
-  const sub = page.waitForResponse((x) => x.url().includes('/submit'), { timeout: 20000 });
-  sub.catch(() => {});
-  await row.getByRole('button', { name: /send for check|submit/i }).click();
   const s2 = await sub;
   if (s2.status() !== 200) throw new Error(`submit for review answered ${s2.status()}`);
+  await page.locator('.prow', { hasText: 'E2E test item' }).waitFor({ timeout: 15000 });
 });
 
 await step('Item goes live (stand-in for the admin) and its page opens with the photo', async () => {

@@ -50,6 +50,10 @@ void main() {
     await shot('03-home-urdu');
     await tapOn(find.text('EN'));
     await t.drag(find.byType(CustomScrollView).first, const Offset(0, -900));
+    for (var i = 0; i < 6 && find.byType(ProductTile).evaluate().isEmpty; i++) {
+      await t.drag(find.byType(CustomScrollView).first, const Offset(0, -250));
+      await settle(400);
+    }
     await see(find.byType(ProductTile));
     await shot('03b-home-items');
     await tapOn(tab('Categories'));
