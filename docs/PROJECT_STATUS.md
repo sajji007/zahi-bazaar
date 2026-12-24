@@ -1,5 +1,9 @@
 # Zahi Bazaar — Project Status
 
+> 2026-12-24: Windows app 0.6.0 (release app-preview): one installer instead of installer + portable; no demo or shop server inside, no start page asking for a server; its window shows at once,
+> and when the internet changes it waits and reopens the same page by itself. Checked on Windows Server 2025 (run 51610552580): installs over 0.5.0 and over itself, opens the live site. It is not code-signed, so SmartScreen warns once.
+> Android: one permanent app key (see PLAY_STORE_RELEASE.md); CI needs the secret APP_SIGNING_KEY. Website change waiting for the next deploy: `offline.html` reopens by itself.
+
 > 2026-12-24 00:15, **live** (owner approved; site check 12 of 12; then started from zero, run 51411368598, with an encrypted backup): shop banner, pictures, colour, notice and first items; share by WhatsApp and QR poster; orders of a shop with items,
 > packing slip, how the customer took earlier parcels, and blocking a customer; the Official Store as its own block on the home page with the owner's items (website and app);
 > one switch per module (61 switches, 8 not built), 9 kinds of news to the owner with a switch each; removing a shop; simple settings plus Advanced; admin in the shop's look.
