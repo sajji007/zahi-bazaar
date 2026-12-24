@@ -76,13 +76,16 @@ function connect(url) {
 }
 function stopTrying() { clearInterval(line.timer); line.timer = null; }
 function offline(url) {
-  line.url = url; page('connect.html', { offline: '1' }).catch(() => {});
-  if (!line.timer) line.timer = setInterval(tryAgain, 3000);
+  line.url = url; if (!line.timer) line.timer = setInterval(tryAgain, 3000);
+  // the browser puts its own error page up right after this event; ours has to come after that one
+  setTimeout(showOffline, 60);
 }
+const onOffline = () => win.webContents.getURL().includes('connect.html?offline=1');
+function showOffline() { if (line.timer && win && !win.isDestroyed() && !onOffline()) page('connect.html', { offline: '1' }).catch((e) => log(`own page: ${e.message}`)); }
 async function tryAgain() {
   if (!line.url || !win || win.isDestroyed() || line.busy) return;
-  line.busy = true;
-  try { await net.fetch(new URL(line.url).origin + '/sw.js', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(8000) }); stopTrying(); log('internet is back'); win.loadURL(line.url).catch(() => {}); }
+  line.busy = true; showOffline();
+  try { await net.fetch(new URL(line.url).origin + '/sw.js', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(8000) }); if (line.timer) { stopTrying(); log('internet is back'); win.loadURL(line.url).catch(() => {}); } }
   catch { /* still away */ } finally { line.busy = false; }
 }
 
@@ -381,8 +384,8 @@ function selfTestNet(outFile) {
     let x = await up(); const back = await until(() => at() === `http://127.0.0.1:${PORT}/admin`, 15000);
     await win.loadURL(`http://127.0.0.1:${PORT}/admin/orders`); await down(x); win.webContents.reload(); await until(async () => (await text()) === 'Internet nahi mil raha', 15000);
     x = await up(); await until(() => at() === `http://127.0.0.1:${PORT}/admin/orders`, 15000); await down(x);
-    writeConfig({ serverUrl: undefined }); write(`NET SELF-TEST OK: window after ${seen} ms, site back by itself after ${back} ms, same page kept`); app.exit(0);
-  })().catch((e) => { write(`NET SELF-TEST FAILED: ${e.message}`); app.exit(1); });
+    writeConfig({ serverUrl: undefined }); write(`NET SELF-TEST OK: window after ${seen} ms, site back by itself after ${back} ms, same page kept\n${fs.readFileSync(logFile(), 'utf8')}`); app.exit(0);
+  })().catch((e) => { write(`NET SELF-TEST FAILED: ${e.message}\n${fs.readFileSync(logFile(), 'utf8')}`); app.exit(1); });
 }
 
 // Demo: start it from the packaged app, open the website, sign in as the demo Super Admin and read the dashboard.
