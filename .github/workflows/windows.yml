@@ -90,6 +90,7 @@ jobs:
           wait $pid || true
           cat "$out"; grep -q "NET SELF-TEST OK" "$out"
       - name: Install like a person does, over the old version, and open it
+        timeout-minutes: 12
         shell: pwsh
         working-directory: ${{ github.workspace }}
         env: { GH_TOKEN: '${{ github.token }}', SERVER_URL: '${{ inputs.server_url }}' }
@@ -97,11 +98,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $new = (Get-ChildItem apps/desktop/dist/Zahi-Bazaar-Setup-*.exe).FullName
           function Apps { @(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Zahi Bazaar*' }) }
+          function Setup($file, $list) {
+            $p = Start-Process $file -ArgumentList $list -PassThru; $t = Get-Date
+            if (-not $p.WaitForExit(240000)) { Get-Process | Where-Object { $_.Path -like '*Zahi*' -or $_.Name -like '*nsis*' -or $_.Name -like 'Un_*' } | Format-Table Name, Id, MainWindowTitle, Path | Out-String | Write-Host; throw 'the installer did not finish' }
+            Write-Host "installer finished in $([int]((Get-Date)-$t).TotalSeconds) s, code $($p.ExitCode)"
+          }
           function Show($w) { foreach ($a in (Apps)) { Write-Host "$w $($a.DisplayName) | $($a.DisplayVersion) | $($a.UninstallString)" } }
           gh release download app-preview -p 'Zahi-Bazaar-Admin-Setup-*.exe' -D $env:RUNNER_TEMP
           $old = Get-ChildItem "$env:RUNNER_TEMP\Zahi-Bazaar-Admin-Setup-*.exe" | Select-Object -First 1
-          if ($old) { Start-Process $old.FullName -ArgumentList '/S','/currentuser' -Wait; Show 'old version installed:' }
-          $t = Get-Date; Start-Process $new -ArgumentList '/S' -Wait; Write-Host "installed in $([int]((Get-Date)-$t).TotalSeconds) s"
+          if ($old) { Setup $old.FullName @('/S','/currentuser'); Show 'old version installed:' }
+          Setup $new @('/S')
           Show 'version now:'; $n = (Apps).Count; Write-Host "entries in installed programs: $n"; if ($n -ne 1) { throw 'it is not installed exactly once' }
           $dir = Split-Path ((Apps)[0].UninstallString -replace '^"([^"]+)".*','$1'); $exe = "$dir\Zahi Bazaar Admin.exe"; $v = (Get-Item $exe).VersionInfo.ProductVersion; Write-Host "version now: $v"
           if ($v -notlike "$((Get-Content apps/desktop/package.json | ConvertFrom-Json).version)*") { throw 'the old version is still there' }
