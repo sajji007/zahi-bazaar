@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../../apps/mobile"
 want=$(tr -d '[:space:]' < signing-fingerprint.txt); p12="${RUNNER_TEMP:?}/app.p12"
 signer() { ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1; }
-print() { "$(signer)" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+# every signer of the APK, once each; the words before "certificate" differ between versions of the Android tools
+print() { "$(signer)" verify --print-certs "$1" | sed -n 's/^.*[Ss]igner.* certificate SHA-256 digest: *\([0-9a-f]\{64\}\).*$/\1/p' | sort -u; }
 case "$1" in
   on)
     [ -n "${APP_SIGNING_KEY:-}" ] || { echo "::error::The secret APP_SIGNING_KEY is missing. No app was built, because it could not be installed as an update."; exit 1; }
@@ -20,5 +21,5 @@ case "$1" in
     (umask 077; printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=zahi-bazaar\nkeyPassword=%s\n' "$p12" "$pw" "$pw" > android/key.properties)
     echo "APP KEY: the right one is in place" ;;
   off) rm -f android/key.properties "$p12" "$p12.pw" ;;
-  check) shift; for a in "$@"; do [ "$(print "$a")" = "$want" ] || { echo "::error::$(basename "$a") is not signed with the Zahi Bazaar app key"; exit 1; }; echo "SIGNATURE OK: $(basename "$a")"; done ;;
+  check) shift; for a in "$@"; do got=$(print "$a"); [ "$got" = "$want" ] || { echo "::error::$(basename "$a") is not signed with the Zahi Bazaar app key (found: ${got:-nothing})"; "$(signer)" verify --print-certs "$a" | grep -i "sha-256" || true; exit 1; }; echo "SIGNATURE OK: $(basename "$a")"; done ;;
 esac
