@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'main.dart';
+import 'place.dart';
 import 'screens/product.dart';
 
 const zbInk = zbNavy;
-const zbSoft = Color(0xFF666275);
+const zbSoft = Color(0xFF4F2A12); // readable on the orange page and on white cards
 const zbLine = Color(0xFFE9E8EE);
 const zbGreen = Color(0xFF0C7A4B);
 const zbRed = Color(0xFFD0241B);
@@ -76,9 +77,9 @@ class Panel extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Material(
             type: MaterialType.transparency,
-            // light buttons turn white on the grey panel, so they stay visible
+            // light buttons turn peach on the white panel, so they stay visible
             child: OutlinedButtonTheme(
-                data: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(backgroundColor: Colors.white).merge(OutlinedButtonTheme.of(context).style)),
+                data: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(backgroundColor: zbPeach).merge(OutlinedButtonTheme.of(context).style)),
                 child: Padding(padding: padding, child: child))),
       );
 }
@@ -204,7 +205,7 @@ class ProductTile extends StatelessWidget {
                       child: Text(ur ? '$off٪ رعایت' : '$off% off', style: const TextStyle(color: zbInk, fontSize: 12, fontWeight: FontWeight.w700)))),
           ])),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 7, 4, 9),
+            padding: const EdgeInsets.fromLTRB(9, 7, 9, 9),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(pickText(context, p['title_en'], p['title_ur']), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: ur ? 1.75 : 1.25)),
               const SizedBox(height: 2),
@@ -311,7 +312,7 @@ class WayTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Material(
-            color: Colors.white,
+            color: zbPeach,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: selected ? zbInk : Colors.transparent, width: 2)),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
@@ -451,4 +452,36 @@ class BottomAction extends StatelessWidget {
         shape: const Border(top: BorderSide(color: zbLine)),
         child: SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 10), child: child)),
       );
+}
+
+/// "My location": picks the town and mohalla. Closes the sheet it stands in when [close] is true.
+class FindMeButton extends StatefulWidget {
+  const FindMeButton({super.key, this.close = true});
+  final bool close;
+  @override
+  State<FindMeButton> createState() => _FindMeButtonState();
+}
+
+class _FindMeButtonState extends State<FindMeButton> {
+  bool busy = false;
+  String? why;
+  Future<void> _find() async {
+    setState(() { busy = true; why = null; });
+    var r = 'no_net';
+    try { r = await Place.instance.findMe(); } catch (_) {}
+    if (!mounted) return;
+    if (r == 'ok' && widget.close) { Navigator.pop(context); return; }
+    setState(() { busy = false; why = r == 'ok' ? null : r; });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ur = isUrdu(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      FilledButton.icon(onPressed: busy ? null : _find, icon: const Icon(Icons.my_location_rounded, size: 20), label: Text(busy ? (ur ? 'ڈھونڈ رہے ہیں…' : 'Finding…') : ur ? 'میری لوکیشن سے چنیں' : 'Use my location')),
+      if (why != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(
+          why == 'far' ? (ur ? 'زاہی بازار ابھی آپ کے شہر میں نہیں کھلا۔ آپ فہرست سے کوئی شہر چن سکتے ہیں۔' : 'Zahi Bazaar is not open in your town yet. You can choose a city from the list.')
+              : (ur ? 'لوکیشن نہیں ملی۔ فون کی لوکیشن آن کریں یا فہرست سے چنیں۔' : 'Your location was not available. Turn on location, or choose from the list.'))),
+    ]);
+  }
 }

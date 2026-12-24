@@ -305,6 +305,7 @@ const productSchema = z.object({
 
 /** Does this listing wait for approval? Settings Center: product.require_moderation (can differ per shop or category). Restricted categories always wait. */
 async function needsReview(db: Db, sellerId: string, categoryId: string): Promise<boolean> {
+  if (sellerId === OFFICIAL_SELLER_ID) return false;   // the owner does not have to approve his own items
   const [cat] = await db`SELECT is_restricted FROM categories WHERE id = ${categoryId}`;
   return !!cat?.is_restricted || Boolean(await getSetting(db, 'product.require_moderation', { sellerId, categoryId }, true));
 }

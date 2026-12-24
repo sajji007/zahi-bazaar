@@ -1,4 +1,5 @@
 'use client';
+import { findMe } from '@/lib/place';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { api, getCity, mediaUrl, setCity } from '@/lib/api';
@@ -26,11 +27,8 @@ function CityPicker() {
   const { data } = useApi<{ cities: { id: string; slug: string; name_en: string; name_ur: string; launch_state: string; latitude: number | string | null; longitude: number | string | null }[] }>('/cities');
   const [msg, setMsg] = useState<string | null>(null);
   // the phone's position is used once, here in the browser, to find the nearest town; it is not sent anywhere
-  const nearest = () => navigator.geolocation?.getCurrentPosition(({ coords }) => {
-    const far = (c: { latitude: number | string | null; longitude: number | string | null }) => Math.hypot(Number(c.latitude) - coords.latitude, (Number(c.longitude) - coords.longitude) * Math.cos(coords.latitude * Math.PI / 180)) * 111;
-    const best = (data?.cities ?? []).filter((c) => c.latitude != null).sort((a, b) => far(a) - far(b))[0];
-    if (best && far(best) < 40) { setCity(best.slug, best.id); window.location.reload(); } else setMsg(ur ? 'آپ کے قریب ابھی کوئی شہر شامل نہیں۔ نیچے سے چنیں۔' : 'No town near you has joined yet. Please choose one below.');
-  }, () => setMsg(ur ? 'لوکیشن نہیں ملی۔ شہر نیچے سے چنیں۔' : 'Your location was not available. Please choose your town below.'), { timeout: 10_000 });
+  const nearest = async () => { const r = await findMe().catch(() => null); if (r?.ok) { window.location.reload(); return; }
+    setMsg(r?.why === 'far' ? (ur ? 'زاہی بازار ابھی آپ کے شہر میں نہیں کھلا۔ نیچے سے کوئی شہر چنیں۔' : 'Zahi Bazaar is not open in your town yet. You can choose another town below.') : (ur ? 'لوکیشن نہیں ملی۔ شہر نیچے سے چنیں۔' : 'Your location was not available. Please choose your town below.')); };
   return (
     <div className="welcome">
       {/* eslint-disable-next-line @next/next/no-img-element */}

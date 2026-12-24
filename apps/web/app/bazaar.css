@@ -159,3 +159,33 @@ main .btn.big { border-radius: 999px; } .dots { z-index: 2; } .footer .fgrid a, 
 @media (max-width: 760px) { .offhead.pic { padding: 0; min-height: 0; align-items: center; } .offhead.pic .offbanner { position: static; flex: 0 0 100%; height: 128px; } .pic .offtext { background: none; padding: 0; } }
 .adlogin, body:has(.adlogin), html:has(.adlogin) { background: #FF7A1F !important; } .adcard { border: 0 !important; border-radius: 34px; padding: 28px; box-shadow: none; }
 .admin3 th, .seller3 th { background: var(--tint); color: var(--soft); text-transform: none; letter-spacing: 0; font-size: 14px; } .admin3 .tabs button.on { background: var(--btn); color: var(--btntext); border-color: transparent; }
+
+/* 24 Dec 2026, the owner's wish: no plain white behind the shop, the logo's orange instead. White stays only on the cards, so names and prices read easily.
+   The working pages (admin, seller) stay quiet; the night colours stay as they are. */
+html:not([data-theme="dark"]):not(:has(.admin3, .seller3, .adlogin)) { --paper: #FF7A1F; --zb-bg: #FF7A1F; --tint: #FFFFFF; --card: #FFF1E6; --soft: #46210A; --zb-muted: #46210A; --blue: #14121F; --orange-deep: #14121F; --line: rgba(20, 18, 31, .16); background: #FF7A1F; }
+html:not([data-theme="dark"]):not(:has(.admin3, .seller3, .adlogin)) :is(.card, .shopcard, .pcard, .pdp-main, .auth, .setcard, .later, .suggest, .official, .askback > div, .chatroom, .menu, .zh-search, .flash) { --soft: #666275; --zb-muted: #666275; --blue: #2347D9; --orange-deep: #C24E00; --line: #E9E8EE; }
+html:not([data-theme="dark"]):not(:has(.admin3, .seller3, .adlogin)) {
+  & body { background: #FF7A1F; }
+  & .pcard { background: #FFFFFF; padding: 6px; } & .pcard .b { padding: 10px 8px 10px; } & .pcard .pimg { background: #F3F3F6; border-radius: 19px; }
+  & .flash .pcard { background: none; } 
+  & .slide.s-scooter { background: #FFFFFF; } & .auth-side { background: #FFD12E; }
+  & .zh-brand img { background: #FFFFFF; border-radius: 14px; padding: 3px; }
+  & .zh-cart b, & .zh-bell b { background: #14121F; color: #FFFFFF; }
+  & .quick a img { background: #FFFFFF; border-radius: 18px; padding: 7px; box-sizing: content-box; } & .pdp .stars:not(.card *) { color: #14121F; }
+  & footer { background: #14121F; color: #FFFFFF; --ink: #FFFFFF; --soft: #C9C5D8; --blue: #FFD12E; --line: #423D59; } & footer a { color: #FFFFFF; }
+}
+
+/* the owner's phone: work under a thumb */
+.locbtn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: #14121F; color: #fff; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 650; white-space: nowrap; cursor: pointer; } .zh-place .container { flex-wrap: wrap; } .locmsg { flex-basis: 100%; font-weight: 600; padding-top: 4px; }
+.pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; } .prow { display: grid; gap: 12px; padding: 14px; align-content: start; } .ptop { display: flex; gap: 12px; } .ptop img { border-radius: 16px; object-fit: cover; flex: none; background: var(--card); } .ptop b { display: block; overflow-wrap: anywhere; } .prow summary, .addform summary, .citydetail summary { cursor: pointer; font-weight: 650; min-height: 32px; }
+.stepbtn { width: 42px; height: 42px; border: 0; background: none; font-size: 20px; color: var(--ink); cursor: pointer; } .prow .stepper input { width: 56px; text-align: center; border: 0; padding: 0; } .btn.wide { width: 100%; justify-content: center; }
+.picrow { display: flex; gap: 10px; flex-wrap: wrap; } .picrow > span { position: relative; } .picrow img { width: 84px; height: 84px; object-fit: cover; border-radius: 16px; display: block; } .picrow span button { position: absolute; top: -6px; inset-inline-end: -6px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: #14121F; color: #fff; font-size: 17px; } .addpic { width: 84px; height: 84px; border-radius: 16px; border: 2px dashed var(--line2); display: grid; place-items: center; align-content: center; cursor: pointer; font-size: 13px; margin: 0; } .addpic.wide { width: 100%; height: 130px; font-size: 16px; gap: 6px; }
+.threein { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; } .addform { max-width: 640px; }
+.cityrow { padding: 14px 16px; } .cityrow small { display: block; } .cityrow .between, .arearow .between { flex-wrap: nowrap; } .citysw { background: var(--card); color: var(--ink); min-width: 104px; justify-content: center; flex: none; } .citysw.on, .citysw.on:hover { background: #0C7A4B; color: #fff; } .citydetail { margin-top: 10px; } .citydetail > * { margin: 0; } .arearow { background: var(--card); border-radius: 16px; padding: 10px 14px; } .outbtn { display: none; } .abar { display: none; }
+@media (max-width: 860px) {
+  .admin3 .rooms { display: none; } .abar { display: grid; } .outbtn { display: flex; margin: 24px auto 0; } .admin3 { padding-bottom: 110px; }
+  .seller3 .sgrid { display: flex; overflow-x: auto; gap: 8px; scrollbar-width: none; margin-inline: -16px; padding: 3px 16px; } .seller3 .sgrid button { flex: none; flex-direction: row; gap: 6px; padding: 9px 14px; border-radius: 999px; font-size: 14px; } .seller3 .sgrid .acount { position: static; } .pcards { grid-template-columns: 1fr; }
+  .admin3 section table, .admin3 section tbody { display: block; background: none; border: 0; } .admin3 section thead { display: none; } .admin3 section tbody tr { display: grid; gap: 6px; background: var(--tint); border-radius: 22px; padding: 12px 14px; margin-bottom: 10px; } .admin3 section tbody td { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 0; padding: 2px 0; text-align: end; overflow-wrap: anywhere; min-width: 0; } .admin3 section td[data-label]:not([data-label=""])::before { content: attr(data-label); color: var(--soft); font-size: 14px; text-align: start; flex: none; max-width: 45%; } .admin3 section td:empty { display: none; }
+}
+html.inapp :is(.zh, .zh-place, .footer) { display: none; } html.inapp main { padding-top: 14px; }
+@media (max-width: 860px) { .admin3 .openbar:has(~ .intab), .intab > div:first-child:has(h1) { display: none; } }

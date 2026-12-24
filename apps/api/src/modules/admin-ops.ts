@@ -41,6 +41,7 @@ adminOpsRoutes.get('/dashboard', async (c) => {
                               (SELECT count(*) FROM return_requests WHERE status IN ('requested','support_review'))::int AS returns_open,
                               (SELECT count(*) FROM support_tickets WHERE status IN ('open','assigned') AND (${cities}::uuid[] IS NULL OR city_id = ANY(${cities}::uuid[])))::int AS tickets_open,
                               (SELECT count(*) FROM fraud_flags WHERE status = 'open')::int AS fraud_open,
+                              (SELECT count(*) FROM seller_orders WHERE seller_id = 'a0000000-0000-4000-8000-000000000001' AND status = 'pending' AND (${cities}::uuid[] IS NULL OR origin_city_id = ANY(${cities}::uuid[])))::int AS official_new_orders,
                               (SELECT count(*) FROM commission_payments WHERE status = 'submitted')::int AS commission_payments_waiting`;
   // the latest orders for the "Aaj" screen
   const latest = await db`SELECT so.id, so.order_id, so.sub_number, so.status, so.items_total + so.shipping_charge AS total, so.created_at,
@@ -102,11 +103,11 @@ const cityPatch = z.object({ nameEn: z.string().min(2).max(60).optional(), nameU
   sellerRegistration: z.boolean().optional(), customerRegistration: z.boolean().optional(), localShopping: z.boolean().optional(),
   sellerSelfDelivery: z.boolean().optional(), zahiRiderService: z.boolean().optional(), nationwideOutbound: z.boolean().optional(),
   nationwideInbound: z.boolean().optional(), storePickup: z.boolean().optional(), checkoutEnabled: z.boolean().optional(),
-  sortOrder: z.number().int().optional(), reason: z.string().max(300).optional() }).strict();
+  sortOrder: z.number().int().optional(), latitude: z.number().min(20).max(40).nullable().optional(), longitude: z.number().min(58).max(82).nullable().optional(), reason: z.string().max(300).optional() }).strict();
 const CITY_COLS: Record<string, string> = { nameEn: 'name_en', nameUr: 'name_ur', launchState: 'launch_state', isVisible: 'is_visible',
   sellerRegistration: 'seller_registration', customerRegistration: 'customer_registration', localShopping: 'local_shopping',
   sellerSelfDelivery: 'seller_self_delivery', zahiRiderService: 'zahi_rider_service', nationwideOutbound: 'nationwide_outbound',
-  nationwideInbound: 'nationwide_inbound', storePickup: 'store_pickup', checkoutEnabled: 'checkout_enabled', sortOrder: 'sort_order' };
+  nationwideInbound: 'nationwide_inbound', storePickup: 'store_pickup', checkoutEnabled: 'checkout_enabled', sortOrder: 'sort_order', latitude: 'latitude', longitude: 'longitude' };
 
 adminOpsRoutes.get('/cities', async (c) => {
   requireUser(c.get('principal'));
@@ -150,16 +151,17 @@ adminOpsRoutes.put('/cities/:id/categories/:categoryId', async (c) => {
 adminOpsRoutes.get('/cities/:id/areas', async (c) => {
   const id = param(c, 'id');
   requirePerm(c.get('principal'), 'city.manage', id);
-  return c.json({ areas: await c.get('db')`SELECT id, kind, name_en, name_ur, postal_code, is_serviceable FROM areas
+  return c.json({ areas: await c.get('db')`SELECT id, kind, name_en, name_ur, postal_code, is_serviceable, latitude, longitude FROM areas
                                              WHERE city_id = ${id} AND deleted_at IS NULL ORDER BY name_en` });
 });
 adminOpsRoutes.patch('/cities/:id/areas/:areaId', async (c) => {
   const id = param(c, 'id'); const areaId = param(c, 'areaId');
   const p = requirePerm(c.get('principal'), 'geo.manage', id);
-  const b = await body(c, z.object({ isServiceable: z.boolean().optional(), nameEn: z.string().min(2).max(80).optional(), nameUr: z.string().max(80).optional() }));
+  const b = await body(c, z.object({ isServiceable: z.boolean().optional(), nameEn: z.string().min(2).max(80).optional(), nameUr: z.string().max(80).optional(), latitude: z.number().min(20).max(40).nullable().optional(), longitude: z.number().min(58).max(82).nullable().optional() }));
   return c.json(await inTx(c, async (tx) => {
     const [r] = await tx`UPDATE areas SET is_serviceable = coalesce(${b.isServiceable ?? null}, is_serviceable),
-        name_en = coalesce(${b.nameEn ?? null}, name_en), name_ur = coalesce(${b.nameUr ?? null}, name_ur)
+        name_en = coalesce(${b.nameEn ?? null}, name_en), name_ur = coalesce(${b.nameUr ?? null}, name_ur),
+        latitude = CASE WHEN ${b.latitude !== undefined} THEN ${b.latitude ?? null}::numeric ELSE latitude END, longitude = CASE WHEN ${b.longitude !== undefined} THEN ${b.longitude ?? null}::numeric ELSE longitude END
       WHERE id = ${areaId} AND city_id = ${id} AND deleted_at IS NULL RETURNING *`;
     if (!r) fail('not_found', 'Area not found');
     await audit(tx, p, 'area.updated', 'area', areaId, { after: r, cityId: id });
@@ -615,6 +617,7 @@ adminOpsRoutes.post('/people/deletion-requests/:id/complete', async (c) => {
     await tx`DELETE FROM device_tokens WHERE user_id = ${uid}`;
     await tx`DELETE FROM notifications WHERE user_id = ${uid}`;
     await tx`DELETE FROM push_subscriptions WHERE user_id = ${uid}`;
+    await tx`DELETE FROM device_watch WHERE user_id = ${uid}`;
     await tx`DELETE FROM chats WHERE customer_id = ${uid}`;
     await tx`UPDATE users SET full_name = 'Deleted account', phone = NULL, email = ${`deleted-${uid}@deleted.invalid`}, password_hash = NULL,
                phone_verified_at = NULL, email_verified_at = NULL, status = 'deleted' WHERE id = ${uid}`;

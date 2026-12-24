@@ -161,6 +161,24 @@ customerRoutes.get('/orders/:id', async (c) => {
   return c.json(await orderView(c, o));
 });
 
+/** "Order again": what of this order can still be bought today, at today's price. The cart asks for a fresh quote anyway. */
+customerRoutes.get('/orders/:id/again', async (c) => {
+  const p = requireUser(c.get('principal')), db = c.get('db'), id = param(c, 'id');
+  const [o] = await db`SELECT id FROM orders WHERE id = ${id} AND customer_id = ${p.userId}`;
+  if (!o) fail('not_found', 'Order not found');
+  const rows = await db`SELECT oi.variant_id, oi.title_snapshot, sum(oi.qty)::int AS qty, min(so.delivery_method) AS method, pr.title_en, pr.title_ur, pr.slug, coalesce(v.sale_price, v.price) AS price,
+        v.options, st.name AS store_name, st.slug AS store_slug, greatest(0, coalesce(i.on_hand - i.reserved, 0)) AS available,
+        (SELECT m.storage_key FROM product_media pm JOIN media_assets m ON m.id = pm.media_id WHERE pm.product_id = pr.id ORDER BY pm.sort_order LIMIT 1) AS image,
+        (pr.status = 'published' AND pr.deleted_at IS NULL AND v.is_active AND st.is_active AND s.status = 'approved') AS on_sale
+      FROM order_items oi JOIN seller_orders so ON so.id = oi.seller_order_id JOIN product_variants v ON v.id = oi.variant_id JOIN products pr ON pr.id = oi.product_id
+      JOIN sellers s ON s.id = so.seller_id JOIN stores st ON st.id = so.store_id LEFT JOIN inventory i ON i.variant_id = v.id
+     WHERE so.order_id = ${id} GROUP BY oi.variant_id, oi.title_snapshot, pr.id, v.id, st.id, s.id, i.on_hand, i.reserved`;
+  const ok = rows.filter((r) => r.on_sale && Number(r.available) > 0);
+  return c.json({ missing: rows.filter((r) => !ok.includes(r)).map((r) => r.title_snapshot),
+    lines: ok.map((r) => ({ variantId: r.variant_id, qty: Math.min(Number(r.qty), Number(r.available), 100), method: r.method, title: r.title_en, titleUr: r.title_ur, slug: r.slug,
+      unitPrice: Number(r.price), storeName: r.store_name, storeSlug: r.store_slug, image: r.image, options: r.options })) });
+});
+
 /** Order tracking without an account: the order number and the mobile number it was placed with, both together. */
 customerRoutes.post('/orders/track', rateLimit('track', 20, 900), async (c) => {
   const b = await body(c, z.object({ orderNumber: z.string().trim().min(5).max(40), phone: z.string().max(20) }));

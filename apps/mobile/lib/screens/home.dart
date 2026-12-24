@@ -93,6 +93,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 6),
                   Text(ur ? 'اپنا شہر چنیں تاکہ آپ کے قریب کی دکانیں نظر آئیں۔' : 'Choose your city to see the shops near you.', textAlign: TextAlign.center, style: const TextStyle(color: zbSoft)),
                   const SizedBox(height: 14),
+                  const FindMeButton(close: false),
+                  const SizedBox(height: 14),
                   if (loading) const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()),
                   for (final c in cities)
                     Padding(
@@ -152,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Material(borderRadius: BorderRadius.circular(16), clipBehavior: Clip.antiAlias, color: Colors.white,
                   child: InkWell(onTap: b['link_url'] == null ? null : () => _openBanner('${b['link_url']}'), child: SizedBox.expand(child: ProductImage(b['image_key'] as String?))))))]
             : [
-                own('scooter', zbOrange, ur ? '$city کا بازار، گھر بیٹھے' : "$city's bazaar comes home", ur ? 'کپڑے، کریانہ، موبائل: جانی پہچانی دکانوں سے' : 'Clothes, groceries, mobiles: shops you know',
+                own('scooter', Colors.white, ur ? '$city کا بازار، گھر بیٹھے' : "$city's bazaar comes home", ur ? 'کپڑے، کریانہ، موبائل: جانی پہچانی دکانوں سے' : 'Clothes, groceries, mobiles: shops you know',
                     ur ? 'خریداری شروع کریں' : 'Start shopping', () => RootScreen.tab.value = RootScreen.categories),
                 own('tag', zbSun, ur ? 'سامان دروازے پر، پیسے تب ہی' : 'Pay when it reaches your door', ur ? 'دیکھیں، لیں، پھر نقد ادا کریں' : 'See it, take it, then pay in cash',
                     ur ? 'نیا سامان دیکھیں' : 'See new items', () => go(context, const BrowseScreen(newest: true))),
@@ -305,7 +307,9 @@ class _HomeScreenState extends State<HomeScreen> {
               listenable: Place.instance,
               builder: (c, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(ur ? 'سامان کہاں چاہیے؟' : 'Where do you want it?', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+                const FindMeButton(),
+                const SizedBox(height: 14),
                 if (Flags.instance.on('show_city_picker')) PickField(label: ur ? 'شہر' : 'City', hint: ur ? 'شہر چنیں' : 'Choose your city', value: Api.instance.city,
                     items: [for (final x in cities) (x['slug'] as String, '${ur ? x['name_ur'] : x['name_en']}')],
                     onChanged: (v) {
@@ -346,14 +350,14 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: _placeSheet,
               child: Container(
                 height: 44,
-                color: Colors.white,
+                color: zbOrange,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: ListenableBuilder(
                   listenable: Place.instance,
                   builder: (context, _) {
                     final a = Place.instance.area;
                     return Row(children: [
-                      const Icon(Icons.location_on_outlined, size: 18, color: zbOrangeDeep),
+                      const Icon(Icons.location_on_outlined, size: 18, color: zbNavy),
                       const SizedBox(width: 6),
                       Expanded(child: Text(a == null ? '$cityName · ${ur ? 'اپنا علاقہ چنیں' : 'choose your area'}' : '$cityName · ${pickText(context, a['name_en'], a['name_ur'])}',
                           overflow: TextOverflow.ellipsis, style: const TextStyle(color: zbNavy, fontWeight: FontWeight.w600))),

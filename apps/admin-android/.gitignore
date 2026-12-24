@@ -1,0 +1,8 @@
+key.properties
+build/
+.gradle/
+local.properties
+out/
+shots/
+trial.apk
+admin-screens.zip

@@ -24,6 +24,12 @@ it('a courier order: booked by hand, tracked, delivered, and the courier hands o
   expect((await shop('confirmed')).status).toBe(200); expect((await shop('preparing')).status).toBe(200);
   const bk = await h.call('POST', `/v1/admin/shipments/${so.sh}/courier-booking`, { token: A, body: { providerId: cp.json.id, bookingRef: 'BK-1001', trackingNumber: 'TP123456' } }); expect(bk.status, bk.text).toBe(200);
   const seen = await h.call('GET', `/v1/orders/${o.json.order?.id ?? o.json.orderId ?? o.json.id}`, { token: cust.token }); expect(seen.text).toContain('TP123456');
+  // order again: today's price, only what can still be bought, and only for the person who ordered
+  const oid = o.json.order?.id ?? o.json.orderId ?? o.json.id, again = await h.call('GET', `/v1/orders/${oid}/again`, { token: cust.token });
+  expect(again.status, again.text).toBe(200); expect(again.json.missing).toEqual([]); expect(again.json.lines[0]).toMatchObject({ qty: expect.any(Number), method: 'courier' });
+  expect((await h.call('GET', `/v1/orders/${oid}/again`, { token: s.owner.token })).status).toBe(404);
+  await h.sql`UPDATE product_variants SET is_active = false WHERE id = ${again.json.lines[0].variantId}`;
+  const gone = await h.call('GET', `/v1/orders/${oid}/again`, { token: cust.token }); expect(gone.json.lines).toEqual([]); expect(gone.json.missing.length).toBe(1);
   expect((await shop('delivered')).status).toBe(403);   // the shop cannot confirm a courier parcel itself
   const done = await h.call('POST', `/v1/admin/orders/${so.id}/override`, { token: A, body: { to: 'delivered', reason: 'Courier tracking says delivered' } }); expect(done.status, done.text).toBe(200);
   const owed = `courier:${cp.json.id}:cod_receivable`; expect(await balance(owed)).toBe(125_000);

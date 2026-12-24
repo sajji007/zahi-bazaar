@@ -164,6 +164,7 @@ export async function reauthenticate(db: Db, env: Env, p: Principal, password: s
 
 export async function revokeAllSessions(db: Db, userId: string) {
   await db`UPDATE sessions SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`;
+  await db`DELETE FROM device_watch WHERE user_id = ${userId}`;
 }
 
 // ---------------------------------------------------------------- OTP (provider is configurable)

@@ -1,30 +1,41 @@
 'use client';
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from '@/lib/api';
+import { whereAmINow } from '@/lib/nearest';
 import { Msg, useAction, useApi } from '@/components/ui';
 
 type City = {
   id: string; slug: string; name_en: string; name_ur: string | null; launch_state: string; is_visible: boolean;
   province_name: string; district_name: string; approved_sellers: number; area_count: number;
   checkout_enabled: boolean; seller_registration: boolean; customer_registration: boolean; local_shopping: boolean;
-  seller_self_delivery: boolean; zahi_rider_service: boolean; store_pickup: boolean; nationwide_outbound: boolean; nationwide_inbound: boolean;
+  seller_self_delivery: boolean; latitude?: number | string | null; zahi_rider_service: boolean; store_pickup: boolean; nationwide_outbound: boolean; nationwide_inbound: boolean;
 };
 type Province = { id: string; name_en: string };
 type District = { id: string; province_id: string; name_en: string };
 
+/** A Google Maps link or "29.58, 72.23" → a point. */
+const readPoint = (x: string) => { const m = x.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) ?? x.match(/(-?\d{1,2}\.\d{3,})\s*(?:,|%2C)\s*\+?(-?\d{1,3}\.\d{3,})/); return m ? { latitude: Number(m[1]), longitude: Number(m[2]) } : null; };
+function PlaceOnMap({ name, has, busy, save }: { name: string; has: boolean; busy: boolean; save: (p: { latitude: number; longitude: number }) => void }) {
+  const [open, setOpen] = useState(false), [txt, setTxt] = useState(''), [err, setErr] = useState('');
+  const put = (p: { latitude: number; longitude: number } | null, bad: string) => { if (!p) { setErr(bad); return; } setErr(''); setOpen(false); setTxt(''); save({ latitude: Math.round(p.latitude * 1e6) / 1e6, longitude: Math.round(p.longitude * 1e6) / 1e6 }); };
+  if (!open) return <button type="button" className="swmore" onClick={() => setOpen(true)}>{has ? 'Naqshe par hai, jagah badlein' : 'Naqshe par lagayein'}</button>;
+  return <div className="stack mapset"><button type="button" className="btn" disabled={busy} onClick={async () => put(await whereAmINow(), 'Location nahi mili. Phone ki location on karein.')}>Main abhi {name} mein khara hoon</button>
+    <div className="row"><input aria-label="Google Maps ka link" placeholder="Ya Google Maps se jagah ka number" value={txt} onChange={(e) => setTxt(e.target.value)} /><button type="button" className="btn ghost" disabled={busy || !txt} onClick={() => put(readPoint(txt), 'Is mein jagah nahi mili. Google Maps mein jagah par der tak dabayein, jo number aaye (29.58, 72.23) woh yahan likhein.')}>Lagayein</button></div>
+    {err && <Msg error={err} />}</div>;
+}
 const LAUNCH: Record<string, string> = {
-  coming_soon: 'Coming soon', pilot_preparation: 'Pilot preparation', soft_launch: 'Soft launch (open)', active: 'Active (open)', paused: 'Paused',
+  coming_soon: 'Jald aa raha hai', pilot_preparation: 'Tayari', soft_launch: 'Khula (shuruaat)', active: 'Khula', paused: 'Ruka hua',
 };
 const SERVICES: [keyof City, string, string][] = [
-  ['checkout_enabled', 'checkoutEnabled', 'Orders (checkout)'],
-  ['seller_registration', 'sellerRegistration', 'New sellers can sign up'],
-  ['customer_registration', 'customerRegistration', 'New customers can sign up'],
-  ['local_shopping', 'localShopping', 'Local shops of this city'],
-  ['seller_self_delivery', 'sellerSelfDelivery', 'Shop delivers itself'],
-  ['store_pickup', 'storePickup', 'Pick up from shop'],
-  ['zahi_rider_service', 'zahiRiderService', 'Zahi rider delivery'],
-  ['nationwide_inbound', 'nationwideInbound', 'Receive parcels from other cities'],
-  ['nationwide_outbound', 'nationwideOutbound', 'Send parcels to other cities'],
+  ['checkout_enabled', 'checkoutEnabled', 'Orders'],
+  ['seller_registration', 'sellerRegistration', 'Nayi dukaanein'],
+  ['customer_registration', 'customerRegistration', 'Naye gahak'],
+  ['local_shopping', 'localShopping', 'Is sheher ki dukaanein'],
+  ['seller_self_delivery', 'sellerSelfDelivery', 'Dukaan khud delivery kare'],
+  ['store_pickup', 'storePickup', 'Dukaan se khud uthana'],
+  ['zahi_rider_service', 'zahiRiderService', 'Zahi rider'],
+  ['nationwide_inbound', 'nationwideInbound', 'Bahar se parcel aayein'],
+  ['nationwide_outbound', 'nationwideOutbound', 'Bahar parcel jayein'],
 ];
 
 function Switch({ on, onClick, label, busy }: { on: boolean; onClick: () => void; label?: string; busy?: boolean }) {
@@ -34,46 +45,31 @@ function Switch({ on, onClick, label, busy }: { on: boolean; onClick: () => void
 
 function CityDetail({ city, onChanged }: { city: City; onChanged: () => void }) {
   const cats = useApi<{ categories: { id: string; name_en: string; name_ur: string | null; parent_id: string | null; enabled: boolean }[] }>(`/admin/cities/${city.id}/categories`, [city.id]);
-  const areas = useApi<{ areas: { id: string; name_en: string; name_ur: string | null; kind: string; is_serviceable: boolean }[] }>(`/admin/cities/${city.id}/areas`, [city.id]);
+  const areas = useApi<{ areas: { id: string; name_en: string; name_ur: string | null; kind: string; is_serviceable: boolean; latitude: number | string | null }[] }>(`/admin/cities/${city.id}/areas`, [city.id]);
   const [area, setArea] = useState({ nameEn: '', nameUr: '', kind: 'area' });
   const act = useAction();
   const patch = (body: Record<string, unknown>) => act.run(() => api(`/admin/cities/${city.id}`, { method: 'PATCH', body: { ...body, reason: 'Changed in Admin → Cities' } }), 'Saved').then(onChanged);
   return (
-    <div className="card stack" style={{ background: '#f8faff' }}>
-      <h3 style={{ margin: 0 }}>{city.name_en} {city.name_ur && <span dir="rtl" className="muted">{city.name_ur}</span>}</h3>
+    <div className="stack citydetail">
       <Msg error={act.error ?? cats.error ?? areas.error} ok={act.ok} />
-      <b>Services in this city</b>
-      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-        {SERVICES.map(([col, key, label]) => <Switch key={key} on={!!city[col]} label={label} busy={act.busy} onClick={() => patch({ [key]: !city[col] })} />)}
-      </div>
-      <p className="muted" style={{ margin: 0 }}>Orders work only when the city is shown, its launch state is Soft launch or Active, and Orders (checkout) is On.</p>
-
-      <b>Categories offered in this city</b>
-      <p className="muted" style={{ margin: 0 }}>A category that is Off here is hidden from customers in this city, and sellers here cannot add products to it.</p>
-      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-        {cats.data?.categories.map((c) => (
-          <Switch key={c.id} on={c.enabled} label={c.name_en} busy={act.busy}
-            onClick={() => act.run(() => api(`/admin/cities/${city.id}/categories/${c.id}`, { method: 'PUT', body: { enabled: !c.enabled } }), 'Saved').then(cats.reload)} />
-        ))}
-      </div>
-
-      <b>Areas and mohallas ({areas.data?.areas.length ?? 0})</b>
-      <p className="muted" style={{ margin: 0 }}>Customers pick their area at checkout, and shops choose which areas they deliver to.</p>
-      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-        {areas.data?.areas.map((a) => (
-          <Switch key={a.id} on={a.is_serviceable} label={a.name_en} busy={act.busy}
-            onClick={() => act.run(() => api(`/admin/cities/${city.id}/areas/${a.id}`, { method: 'PATCH', body: { isServiceable: !a.is_serviceable } }), 'Saved').then(areas.reload)} />
-        ))}
-      </div>
-      <form className="row" style={{ flexWrap: 'wrap', gap: 8 }} onSubmit={(e) => { e.preventDefault();
-        act.run(() => api(`/admin/cities/${city.id}/areas`, { method: 'POST', body: { nameEn: area.nameEn, nameUr: area.nameUr || undefined, kind: area.kind } }), 'Area added')
+      <b>Mohalle ({areas.data?.areas.length ?? 0})</b>
+      <p className="muted">Gahak order par apna mohalla chunta hai aur dukaan har mohalle ka charge alag rakh sakti hai. Jo mohalla naqshe par ho, woh gahak ki location se khud chun liya jata hai.</p>
+      <form className="row" onSubmit={(e) => { e.preventDefault();
+        act.run(() => api(`/admin/cities/${city.id}/areas`, { method: 'POST', body: { nameEn: area.nameEn, nameUr: area.nameUr || undefined, kind: area.kind } }), 'Mohalla shamil ho gaya')
           .then((r) => { if (r) { setArea({ nameEn: '', nameUr: '', kind: 'area' }); areas.reload(); onChanged(); } }); }}>
-        <input placeholder="New area (English)" value={area.nameEn} onChange={(e) => setArea({ ...area, nameEn: e.target.value })} required style={{ maxWidth: 220 }} />
-        <input placeholder="اردو نام (optional)" dir="rtl" value={area.nameUr} onChange={(e) => setArea({ ...area, nameUr: e.target.value })} style={{ maxWidth: 180 }} />
-        <select value={area.kind} onChange={(e) => setArea({ ...area, kind: e.target.value })} style={{ maxWidth: 140 }}>
-          {['area', 'mohalla', 'village', 'market', 'other'].map((k) => <option key={k}>{k}</option>)}</select>
-        <button className="btn secondary" disabled={act.busy}>Add area</button>
+        <input placeholder="Mohalle ka naam (English)" value={area.nameEn} onChange={(e) => setArea({ ...area, nameEn: e.target.value })} required />
+        <input placeholder="نام (اردو)" dir="rtl" value={area.nameUr} onChange={(e) => setArea({ ...area, nameUr: e.target.value })} />
+        <button className="btn" disabled={act.busy}>Mohalla dalein</button>
       </form>
+      {areas.data?.areas.map((a) => <div key={a.id} className="arearow"><div className="row between"><span>{a.name_en}</span><Switch on={a.is_serviceable} busy={act.busy}
+        onClick={() => act.run(() => api(`/admin/cities/${city.id}/areas/${a.id}`, { method: 'PATCH', body: { isServiceable: !a.is_serviceable } }), 'Mehfooz').then(areas.reload)} /></div>
+        <PlaceOnMap name={a.name_en} has={a.latitude != null} busy={act.busy} save={(p) => act.run(() => api(`/admin/cities/${city.id}/areas/${a.id}`, { method: 'PATCH', body: p }), `${a.name_en} naqshe par lag gaya`).then(areas.reload)} /></div>)}
+      <details><summary>Aur settings</summary><div className="stack" style={{ marginTop: 12 }}>
+        <b>Sheher naqshe par</b><PlaceOnMap name={city.name_en} has={city.latitude != null} busy={act.busy} save={(p) => patch(p)} />
+        <b>Sahulatein</b><div className="row">{SERVICES.map(([col, key, label]) => <Switch key={key} on={!!city[col]} label={label} busy={act.busy} onClick={() => patch({ [key]: !city[col] })} />)}</div>
+        <b>Haalat</b><select value={city.launch_state} onChange={(e) => patch({ launchState: e.target.value })}>{Object.entries(LAUNCH).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <b>Is sheher ki categories</b><div className="row">{cats.data?.categories.map((c) => <Switch key={c.id} on={c.enabled} label={c.name_en} busy={act.busy}
+          onClick={() => act.run(() => api(`/admin/cities/${city.id}/categories/${c.id}`, { method: 'PUT', body: { enabled: !c.enabled } }), 'Mehfooz').then(cats.reload)} />)}</div></div></details>
     </div>
   );
 }
@@ -85,9 +81,9 @@ function AddCity({ onAdded }: { onAdded: () => void }) {
   const slug = f.nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return (
     <form className="card stack" style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault();
-      act.run(() => api('/admin/cities', { method: 'POST', body: { districtId: f.districtId, slug, nameEn: f.nameEn, nameUr: f.nameUr || undefined } }), 'City added (hidden until you show it)')
+      act.run(() => api('/admin/cities', { method: 'POST', body: { districtId: f.districtId, slug, nameEn: f.nameEn, nameUr: f.nameUr || undefined } }), 'Sheher shamil ho gaya. Ab "Kholein" dabayein.')
         .then((r) => { if (r) { setF({ ...f, nameEn: '', nameUr: '' }); onAdded(); } }); }}>
-      <b>Add a city or town</b>
+      <b>Naya sheher ya qasba</b>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <select value={f.provinceId} onChange={(e) => setF({ ...f, provinceId: e.target.value, districtId: '' })} required style={{ maxWidth: 220 }}>
           <option value="">Province…</option>{geo.data?.provinces.map((p) => <option key={p.id} value={p.id}>{p.name_en}</option>)}</select>
@@ -97,60 +93,47 @@ function AddCity({ onAdded }: { onAdded: () => void }) {
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <input placeholder="City name (English)" value={f.nameEn} onChange={(e) => setF({ ...f, nameEn: e.target.value })} required style={{ maxWidth: 220 }} />
         <input placeholder="شہر کا نام (اردو)" dir="rtl" value={f.nameUr} onChange={(e) => setF({ ...f, nameUr: e.target.value })} style={{ maxWidth: 220 }} />
-        <button className="btn secondary" disabled={act.busy || !slug}>Add city</button>
+        <button className="btn secondary" disabled={act.busy || !slug}>Shamil karein</button>
       </div>
       <Msg error={act.error ?? geo.error} ok={act.ok} />
     </form>
   );
 }
 
+const isOpen = (c: City) => c.is_visible && ['soft_launch', 'active'].includes(c.launch_state) && c.checkout_enabled;
+/** One tap opens a town with everything a customer and a shop there need; one tap closes it. Its data always stays. */
+const OPEN = { isVisible: true, launchState: 'active', checkoutEnabled: true, sellerRegistration: true, customerRegistration: true, localShopping: true, sellerSelfDelivery: true };
+const CLOSE = { isVisible: false, launchState: 'paused', checkoutEnabled: false, sellerRegistration: false };
+
 export default function Cities() {
-  const { data, error, reload } = useApi<{ cities: City[] }>('/admin/cities');
-  const act = useAction();
-  const [q, setQ] = useState('');
-  const [prov, setProv] = useState('');
-  const [show, setShow] = useState<'shown' | 'hidden' | 'all'>('all');
-  const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const provinces = useMemo(() => [...new Set((data?.cities ?? []).map((c) => c.province_name))].sort(), [data]);
-  const list = (data?.cities ?? []).filter((c) => (!prov || c.province_name === prov)
-    && (show === 'all' || (show === 'shown') === c.is_visible)
-    && (!q || `${c.name_en} ${c.name_ur ?? ''} ${c.district_name}`.toLowerCase().includes(q.toLowerCase())));
-  const shownCount = (data?.cities ?? []).filter((c) => c.is_visible).length;
-  const patch = (c: City, body: Record<string, unknown>, ask?: string) => {
-    if (ask && !confirm(ask)) return;
-    act.run(() => api(`/admin/cities/${c.id}`, { method: 'PATCH', body: { ...body, reason: 'Changed in Admin → Cities' } }), 'Saved').then(reload);
-  };
+  const { data, error, reload } = useApi<{ cities: City[] }>('/admin/cities'), act = useAction();
+  const [q, setQ] = useState(''), [prov, setProv] = useState(''), [open, setOpen] = useState<string | null>(null), [adding, setAdding] = useState(false);
+  const all = data?.cities ?? [], provinces = useMemo(() => [...new Set((data?.cities ?? []).map((c) => c.province_name))].sort(), [data]);
+  const t = q.trim().toLowerCase(), live = all.filter(isOpen);
+  const found = all.filter((c) => (!prov || c.province_name === prov) && (!t || `${c.name_en} ${c.name_ur ?? ''} ${c.district_name}`.toLowerCase().includes(t)));
+  const patch = (c: City, body: Record<string, unknown>, ok: string, ask?: string) => { if (ask && !confirm(ask)) return; act.run(() => api(`/admin/cities/${c.id}`, { method: 'PATCH', body: { ...body, reason: 'Admin: Sheher' } }), ok).then(reload); };
+  const row = (c: City) => { const on = isOpen(c); return <article key={c.id} className="card cityrow">
+    <div className="row between"><div><b>{c.name_en}</b> {c.name_ur && <span dir="rtl" className="muted">{c.name_ur}</span>}<small className="muted">{c.district_name}, {c.province_name}{c.approved_sellers ? `. ${c.approved_sellers} dukaanein` : ''}{c.area_count ? `. ${c.area_count} mohalle` : ''}</small></div>
+      <button type="button" role="switch" aria-checked={on} className={`btn citysw${on ? ' on' : ''}`} disabled={act.busy} onClick={() => on
+        ? patch(c, CLOSE, `${c.name_en} band ho gaya`, `${c.name_en} band kar dein? Gahak ko yeh sheher nazar nahi aayega aur naye order nahi aayenge. Data mehfooz rahega.`)
+        : patch(c, OPEN, `${c.name_en} khul gaya`, `${c.name_en} khol dein? Yahan ke gahak order kar sakenge aur dukaandar darkhwast de sakenge.`)}>{on ? 'Khula hai' : 'Kholein'}</button></div>
+    <button type="button" className="swmore" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>{open === c.id ? 'Band karein' : 'Mohalle aur tafseel'}</button>
+    {open === c.id && <CityDetail city={c} onChanged={reload} />}
+  </article>; };
   return (
     <div className="stack">
-      <div className="row between"><h1 style={{ margin: 0 }}>Cities</h1>
-        <button className="btn secondary" onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add a city'}</button></div>
-      <p className="muted">All of Pakistan is listed. A city appears on the website and app only when <b>Shown</b> is On ({shownCount} shown now).
-        Open a city to choose its services, categories and areas. Opening a city for orders is your decision.</p>
-      {adding && <AddCity onAdded={reload} />}
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <input placeholder="Search city or district…" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 260 }} />
-        <select value={prov} onChange={(e) => setProv(e.target.value)} style={{ maxWidth: 240 }}><option value="">All provinces</option>{provinces.map((p) => <option key={p}>{p}</option>)}</select>
-        <select value={show} onChange={(e) => setShow(e.target.value as typeof show)} style={{ maxWidth: 180 }}>
-          <option value="all">Shown and hidden</option><option value="shown">Shown only</option><option value="hidden">Hidden only</option></select>
-        <span className="muted">{list.length} cities</span>
-      </div>
+      <h1>Sheher</h1>
+      <p className="muted">Har sheher ka apna button hai. Aik sheher kholne ya band karne se doosre par asar nahi parta.</p>
       <Msg error={error ?? act.error} ok={act.ok} />
-      <table><thead><tr><th>City</th><th>Shown</th><th>Launch state</th><th>Orders</th><th>Sellers sign-up</th><th></th></tr></thead><tbody>
-        {list.slice(0, 300).map((c) => <Fragment key={c.id}>
-          <tr>
-            <td>{c.name_en} {c.name_ur && <span dir="rtl" className="muted">{c.name_ur}</span>}
-              <div className="muted">{c.district_name} · {c.province_name}{c.approved_sellers ? ` · ${c.approved_sellers} shops` : ''}{c.area_count ? ` · ${c.area_count} areas` : ''}</div></td>
-            <td><Switch on={c.is_visible} busy={act.busy} onClick={() => patch(c, { isVisible: !c.is_visible }, c.is_visible ? `Hide ${c.name_en} from the website and app?` : undefined)} /></td>
-            <td><select value={c.launch_state} onChange={(e) => patch(c, { launchState: e.target.value }, `Change ${c.name_en} to "${LAUNCH[e.target.value]}"?`)}>
-              {Object.entries(LAUNCH).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
-            <td><Switch on={c.checkout_enabled} busy={act.busy} onClick={() => patch(c, { checkoutEnabled: !c.checkout_enabled }, c.checkout_enabled ? undefined : `Open ${c.name_en} for orders?`)} /></td>
-            <td><Switch on={c.seller_registration} busy={act.busy} onClick={() => patch(c, { sellerRegistration: !c.seller_registration })} /></td>
-            <td><button className="btn ghost" onClick={() => setOpen(open === c.id ? null : c.id)}>{open === c.id ? 'Close' : 'Services & areas'}</button></td>
-          </tr>
-          {open === c.id && <tr><td colSpan={6}><CityDetail city={c} onChanged={reload} /></td></tr>}
-        </Fragment>)}
-      </tbody></table>
+      <h2>Khule sheher ({live.length})</h2>
+      {live.map(row)}
+      <h2>Aur sheher kholein</h2>
+      <input type="search" className="bigsearch" aria-label="Sheher talash karein" placeholder="Sheher ya zila likhein" value={q} onChange={(e) => setQ(e.target.value)} />
+      <select aria-label="Sooba" value={prov} onChange={(e) => setProv(e.target.value)}><option value="">Tamam soobe</option>{provinces.map((p) => <option key={p}>{p}</option>)}</select>
+      {found.filter((c) => !isOpen(c)).slice(0, t || prov ? 60 : 12).map(row)}
+      {!t && !prov && <p className="muted">Poora Pakistan shamil hai ({all.length} sheher). Upar naam likh kar dhoondein.</p>}
+      <button type="button" className="btn ghost" onClick={() => setAdding(!adding)}>{adding ? 'Band karein' : 'List mein nahi? Naya sheher ya qasba dalein'}</button>
+      {adding && <AddCity onAdded={reload} />}
     </div>
   );
 }

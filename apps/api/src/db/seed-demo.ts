@@ -135,8 +135,8 @@ export async function seedDemo(o: SeedDemoOptions) {
           must(await call('POST', `/v1/seller/${sellerId}/products/${r.json.id}/media`, { token, body: { mediaId: up.json.id, sortOrder: 0 } }), 201, `link picture ${p.en}`);
           pictures++;
         }
-        must(await call('POST', `/v1/seller/${sellerId}/products/${r.json.id}/submit`, { token }), 200, `submit ${p.en}`);
-        must(await call('POST', `/v1/admin/products/${r.json.id}/moderate`, { token: adminToken, body: { action: 'approve' } }), 200, `approve ${p.en}`);
+        const sub = must(await call('POST', `/v1/seller/${sellerId}/products/${r.json.id}/submit`, { token }), 200, `submit ${p.en}`);
+        if (sub.json?.status !== 'published') must(await call('POST', `/v1/admin/products/${r.json.id}/moderate`, { token: adminToken, body: { action: 'approve' } }), 200, `approve ${p.en}`);
       }
     };
 

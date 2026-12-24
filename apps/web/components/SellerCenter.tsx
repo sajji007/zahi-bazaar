@@ -1,11 +1,13 @@
 'use client';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, isLoggedIn, mediaUrl, rs } from '@/lib/api';
 import { useFlagOn, useFlags } from '@/lib/flags';
 import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
-import { ProductFile, ProductOptions, SellerCoupons, SellerMoney, SellerReturns, SellerReviews, SellerTeam } from '@/components/SellerMore';
+import { SellerProducts } from '@/components/SellerProducts';
+import { SellerCoupons, SellerMoney, SellerReturns, SellerReviews, SellerTeam } from '@/components/SellerMore';
 import { SellerOrders } from '@/components/SellerOrders';
 import { ShareShop, ShopLook } from '@/components/ShopLook';
 import { Icon } from '@/components/icons';
@@ -14,10 +16,9 @@ import { ChatList, ChatRoom } from '@/components/Chat';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
 
 const STATUS_LABEL: Record<string, string> = { pending_verification: 'Waiting for approval', rejected: 'Not approved', suspended: 'Suspended', temporarily_closed: 'Closed for now', draft: 'Draft' };
-const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', chat: 'Chat', products: 'Products', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai', returns: 'Wapsi', money: 'Hisab', coupons: 'Coupons', reviews: 'Raaye', team: 'Team' };
+const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', chat: 'Chat', products: 'Saman', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai', returns: 'Wapsi', money: 'Hisab', coupons: 'Coupons', reviews: 'Raaye', team: 'Team' };
 const TAB_ICON: Record<string, string> = { dashboard: 'home', orders: 'box', chat: 'chat', products: 'tag', shop: 'shop', delivery: 'truck', documents: 'page', earnings: 'chart', returns: 'back', money: 'cash', coupons: 'bolt', reviews: 'star', team: 'user' };
 const UR_DAYS = ['Itwar', 'Peer', 'Mangal', 'Budh', 'Jumeraat', 'Juma', 'Hafta'];
-const PRODUCT_STATUS: Record<string, string> = { draft: 'Draft (not sent)', pending_review: 'Waiting for Zahi Bazaar check', published: 'Live', rejected: 'Needs changes', archived: 'Hidden' };
 const ORDER_STATUS: Record<string, string> = {
   pending: 'New order', confirmed: 'Accepted', preparing: 'Being prepared', ready_for_pickup: 'Ready for pickup', assigned_for_delivery: 'Rider assigned',
   shipped: 'Sent by courier', out_for_delivery: 'Out for delivery', delivered: 'Delivered', completed: 'Completed', cancelled: 'Cancelled',
@@ -116,171 +117,6 @@ function Documents({ sellerId, compact }: { sellerId: string; compact?: boolean 
   );
 }
 
-type ProductRow = { pinned?: boolean; id: string; slug: string; title_en: string; status: string; moderation_note: string | null; image_key: string | null;
-  variants: { id: string; sku: string; price: number; salePrice: number | null; onHand: number | null; reserved: number | null }[] | null };
-type ProductDetail = { product: { id: string; slug: string; status: string; title_en: string; title_ur: string | null; description_en: string | null;
-  category_id: string; moderation_note: string | null; was_live: boolean; publish_at: string | null; unpublish_at: string | null };
-  variants: { id: string; sku: string; price: number; sale_price: number | null; is_active: boolean; options: Record<string, string> | null; on_hand: number | null; reserved: number | null }[];
-  images: { id: string; storage_key: string }[] };
-
-/** Stock for one item: − / + one, or type the new count. Changes go live at once (no review). */
-function StockBox({ sellerId, v, onDone }: { sellerId: string; v: { id: string; onHand: number | null; reserved: number | null }; onDone: () => void }) {
-  const act = useAction();
-  const [val, setVal] = useState(String(v.onHand ?? 0));
-  useEffect(() => setVal(String(v.onHand ?? 0)), [v.onHand]);
-  const setTo = (next: number) => {
-    const delta = next - (v.onHand ?? 0);
-    if (!Number.isInteger(next) || next < 0 || delta === 0) return;
-    act.run(() => api(`/seller/${sellerId}/inventory/${v.id}/adjust`, { method: 'POST', body: { delta, reason: 'Stock updated by the shop', kind: delta > 0 ? 'stock_in' : 'adjustment' } }), 'Stock saved').then(onDone);
-  };
-  return (
-    <div>
-      <div className="row" style={{ gap: 4 }}>
-        <button type="button" className="btn ghost" style={{ padding: '2px 10px' }} disabled={act.busy || (v.onHand ?? 0) <= 0} onClick={() => setTo((v.onHand ?? 0) - 1)} aria-label="One less">−</button>
-        <input type="number" min={0} value={val} onChange={(e) => setVal(e.target.value)} onBlur={() => setTo(Number(val))}
-          onKeyDown={(e) => { if (e.key === 'Enter') setTo(Number(val)); }} style={{ width: 70, textAlign: 'center' }} aria-label="Stock" />
-        <button type="button" className="btn ghost" style={{ padding: '2px 10px' }} disabled={act.busy} onClick={() => setTo((v.onHand ?? 0) + 1)} aria-label="One more">+</button>
-      </div>
-      {(v.reserved ?? 0) > 0 && <div className="muted" style={{ fontSize: 12 }}>{v.reserved} in open orders</div>}
-      {act.error && <div className="alert err" style={{ fontSize: 12 }}>{act.error}</div>}
-    </div>
-  );
-}
-
-function EditProduct({ sellerId, id, cats, onClose }: { sellerId: string; id: string; cats: { id: string; name_en: string }[]; onClose: (changed: boolean) => void }) {
-  const d = useApi<ProductDetail>(`/seller/${sellerId}/products/${id}`, [id]);
-  const [f, setF] = useState<null | { titleEn: string; titleUr: string; descriptionEn: string; categoryId: string; price: string; salePrice: string }>(null);
-  const act = useAction();
-  useEffect(() => {
-    if (!d.data || f) return;
-    const v = d.data.variants[0];
-    setF({ titleEn: d.data.product.title_en, titleUr: d.data.product.title_ur ?? '', descriptionEn: d.data.product.description_en ?? '',
-      categoryId: d.data.product.category_id, price: v ? String(Number(v.price) / 100) : '', salePrice: v?.sale_price != null ? String(Number(v.sale_price) / 100) : '' });
-  }, [d.data, f]);
-  if (!d.data || !f) return <div className="card"><Msg error={d.error} />{!d.error && 'Loading…'}</div>;
-  const pr = d.data.product; const v = d.data.variants[0];
-  const priceN = Number(f.price), saleN = f.salePrice ? Number(f.salePrice) : null;
-  const priceErr = !(priceN > 0) ? 'Enter the price in rupees, above 0.' : null;
-  const saleErr = saleN != null && (!(saleN > 0) || saleN >= priceN) ? `Discount price must be lower than the price (Rs ${f.price}). Leave it empty if there is no discount.` : null;
-  const textChanged = f.titleEn !== pr.title_en || f.titleUr !== (pr.title_ur ?? '') || f.descriptionEn !== (pr.description_en ?? '') || f.categoryId !== pr.category_id;
-  const save = () => (priceErr || saleErr) ? undefined : act.run(async () => {
-    if (textChanged) await api(`/seller/${sellerId}/products/${id}`, { method: 'PATCH', body: { titleEn: f.titleEn, titleUr: f.titleUr || undefined,
-      descriptionEn: f.descriptionEn || undefined, categoryId: f.categoryId } });
-    if (v) await api(`/seller/${sellerId}/variants/${v.id}`, { method: 'PATCH', body: { price: Math.round(priceN * 100), salePrice: saleN != null ? Math.round(saleN * 100) : null } });
-    onClose(true);
-  }, textChanged && pr.status === 'published' ? 'Saved. The new text is checked by Zahi Bazaar before it shows.' : 'Saved');
-  const addPhoto = (file?: File) => file && act.run(async () => {
-    const u = await uploadFile(file, 'product', sellerId);
-    await api(`/seller/${sellerId}/products/${id}/media`, { method: 'POST', body: { mediaId: u.id, sortOrder: d.data!.images.length } });
-    d.reload();
-  }, 'Photo added');
-  const removePhoto = (pmId: string) => confirm('Remove this photo?') && act.run(async () => { await api(`/seller/${sellerId}/products/${id}/media/${pmId}`, { method: 'DELETE' }); d.reload(); }, 'Photo removed');
-  return (
-    <div className="card stack">
-      <div className="row between"><h3 style={{ margin: 0 }}>Edit product</h3><button type="button" className="btn ghost" onClick={() => onClose(false)}>Close</button></div>
-      <p className="muted" style={{ margin: 0 }}>Price, discount and stock change at once. Changing the title, description or category of a live product sends it to Zahi Bazaar for a quick check first.</p>
-      <label>Title (English)</label><input value={f.titleEn} onChange={(e) => setF({ ...f, titleEn: e.target.value })} />
-      <label>عنوان (اردو)</label><input dir="rtl" value={f.titleUr} onChange={(e) => setF({ ...f, titleUr: e.target.value })} />
-      <label>Category</label><select value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select>
-      <label>Description</label><textarea value={f.descriptionEn} onChange={(e) => setF({ ...f, descriptionEn: e.target.value })} />
-      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <div><label>Price (Rs)</label><input type="number" min={1} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></div>
-        <div><label>Discount price (Rs, optional)</label><input type="number" min={0} value={f.salePrice} placeholder="Leave empty if no discount" onChange={(e) => setF({ ...f, salePrice: e.target.value })} /></div>
-      </div>
-      {priceErr && <div className="alert err">{priceErr}</div>}
-      {saleErr && <div className="alert err">{saleErr}</div>}
-      {textChanged && pr.status === 'published' && <div className="alert info">These text changes will be checked before customers see them.</div>}
-      <b>Photos</b>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {d.data.images.map((im) => <div key={im.id} style={{ position: 'relative' }}>
-          <img src={mediaUrl(im.storage_key)} alt="" width={84} height={84} style={{ objectFit: 'cover', borderRadius: 8 }} />
-          <button type="button" className="btn ghost" style={{ position: 'absolute', top: 2, right: 2, padding: '0 6px', background: '#fff' }} onClick={() => removePhoto(im.id)} aria-label="Remove photo">×</button></div>)}
-        <label className="btn secondary" style={{ cursor: 'pointer' }}>Add photo<input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
-          onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
-      </div>
-      <ProductOptions sellerId={sellerId} productId={id} variants={d.data.variants} publishAt={pr.publish_at} unpublishAt={pr.unpublish_at} onDone={d.reload} />
-      <p><button className="btn" disabled={act.busy || !!priceErr || !!saleErr || f.titleEn.trim().length < 3} onClick={save}>{act.busy ? 'Saving…' : 'Save changes'}</button></p>
-      <Msg error={act.error} ok={act.ok} />
-    </div>
-  );
-}
-
-function Products({ sellerId }: { sellerId: string }) {
-  const list = useApi<{ products: ProductRow[] }>(`/seller/${sellerId}/products?limit=100`);
-  const cats = useApi<{ categories: { id: string; name_en: string }[] }>('/categories');
-  const [editing, setEditing] = useState<string | null>(null);
-  const [f, setF] = useState({ titleEn: '', titleUr: '', categoryId: '', descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false });
-  const fromFile = useFlagOn('product_import');
-  const [imgs, setImgs] = useState<File[]>([]);
-  const act = useAction();
-  const rowAct = useAction();
-  // Checked here first, so the seller sees exactly what to fix next to the field.
-  const priceN = Number(f.price), saleN = f.salePrice ? Number(f.salePrice) : null;
-  const priceErr = f.price && !(priceN > 0) ? 'Enter the price in rupees, above 0.' : null;
-  const saleErr = saleN != null && (!(saleN > 0) || saleN >= priceN) ? `Sale price must be lower than the price (Rs ${f.price || '?'}). Leave it empty if there is no discount.` : null;
-  const titleErr = f.titleEn && f.titleEn.trim().length < 3 ? 'Title must be at least 3 letters.' : null;
-  const create = () => (priceErr || saleErr || titleErr) ? undefined : act.run(async () => {
-    const r = await api<{ id: string }>(`/seller/${sellerId}/products`, { method: 'POST', body: {
-      titleEn: f.titleEn, titleUr: f.titleUr || undefined, categoryId: f.categoryId, descriptionEn: f.descriptionEn || undefined, allowCourier: f.allowCourier,
-      variants: [{ sku: f.sku || `SKU-${Date.now()}`, price: Math.round(Number(f.price) * 100), salePrice: f.salePrice ? Math.round(Number(f.salePrice) * 100) : null, stock: Number(f.stock) }] } });
-    for (const [n, img] of imgs.entries()) { const u = await uploadFile(img, 'product', sellerId); await api(`/seller/${sellerId}/products/${r.id}/media`, { method: 'POST', body: { mediaId: u.id, sortOrder: n } }); }
-    setF({ titleEn: '', titleUr: '', categoryId: f.categoryId, descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false }); setImgs([]);
-    list.reload();
-  }, 'Product saved. Tap "Send for check" next to it so Zahi Bazaar can put it live.');
-  const rowDo = (path: string, method: string, ok: string, ask?: string) => { if (ask && !confirm(ask)) return; rowAct.run(() => api(`/seller/${sellerId}/products/${path}`, { method }), ok).then(list.reload); };
-  return (
-    <div className="two">
-      <div className="stack">
-        <Msg error={rowAct.error ?? list.error} ok={rowAct.ok} />
-        {fromFile && <ProductFile sellerId={sellerId} onDone={list.reload} />}
-        {list.data && !list.data.products.length && <p className="muted">No products yet. Add your first one with the form.</p>}
-        <table><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th></th></tr></thead><tbody>
-          {list.data?.products.map((p) => { const v = p.variants?.[0]; return <tr key={p.id}>
-            <td><div className="row" style={{ gap: 8 }}><img src={mediaUrl(p.image_key)} alt="" width={44} height={44} style={{ objectFit: 'cover', borderRadius: 6 }} />
-              <div>{p.title_en}<div><span className={`badge ${p.status === 'published' ? 'green' : p.status === 'rejected' ? 'red' : p.status === 'archived' ? 'gray' : 'orange'}`}>{PRODUCT_STATUS[p.status] ?? p.status}</span></div>
-              {p.moderation_note && <div className="muted">{p.moderation_note}</div>}</div></div></td>
-            <td>{v ? <>{rs(v.salePrice ?? v.price)}{v.salePrice != null && <div className="muted" style={{ textDecoration: 'line-through' }}>{rs(v.price)}</div>}</> : '—'}</td>
-            <td>{v && <StockBox sellerId={sellerId} v={v} onDone={list.reload} />}</td>
-            <td className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
-              <button className="btn secondary" onClick={() => setEditing(p.id)}>Edit</button>
-              {['draft', 'rejected'].includes(p.status) && <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/submit`, 'POST', 'Sent for check')}>Send for check</button>}
-              {p.status === 'published' && <Link className="btn ghost" href={`/p/${p.slug}`}>View</Link>}
-              {p.status === 'published' && <button className={`btn${p.pinned ? '' : ' ghost'}`} aria-pressed={!!p.pinned} disabled={rowAct.busy} onClick={() => rowAct.run(() => api(`/seller/${sellerId}/products/${p.id}/pin`, { method: 'POST', body: { pinned: !p.pinned } }), p.pinned ? 'Upar se hata diya' : 'Ab yeh dukaan mein sab se upar hai').then(list.reload)}><Icon name="up" size={17} /> {p.pinned ? 'Sab se upar' : 'Upar rakhein'}</button>}
-              <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/duplicate`, 'POST', 'Copy ban gayi (Draft). Edit kar ke stock likhein.')}>Copy</button>
-              {p.status !== 'archived' ? <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/archive`, 'POST', 'Hidden from customers', `Hide "${p.title_en}" from customers? You can show it again later.`)}>Hide</button>
-                : <button className="btn ghost" disabled={rowAct.busy} onClick={() => rowDo(`${p.id}/unarchive`, 'POST', 'Shown again')}>Show</button>}
-              <button className="btn ghost" style={{ color: 'var(--zb-bad)' }} disabled={rowAct.busy} onClick={() => rowDo(p.id, 'DELETE', 'Product deleted', `Delete "${p.title_en}" for good? Past orders keep their own copy.`)}>Delete</button>
-            </td></tr>; })}
-        </tbody></table>
-      </div>
-      {editing ? <EditProduct sellerId={sellerId} id={editing} cats={cats.data?.categories ?? []} onClose={(changed) => { setEditing(null); if (changed) list.reload(); }} /> :
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>Add product</h3>
-        <label>Title (English)</label><input value={f.titleEn} onChange={(e) => setF({ ...f, titleEn: e.target.value })} />
-        {titleErr && <div className="alert err">{titleErr}</div>}
-        <label>عنوان (اردو)</label><input dir="rtl" value={f.titleUr} onChange={(e) => setF({ ...f, titleUr: e.target.value })} />
-        <label>Category</label><select value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}><option value="">—</option>{cats.data?.categories.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select>
-        <label>Description</label><textarea value={f.descriptionEn} onChange={(e) => setF({ ...f, descriptionEn: e.target.value })} />
-        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <div><label>Price (Rs)</label><input type="number" min={1} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
-            <div className="muted" style={{ fontSize: 12 }}>Normal price of the item</div></div>
-          <div><label>Discount price (Rs, optional)</label><input type="number" min={0} value={f.salePrice} onChange={(e) => setF({ ...f, salePrice: e.target.value })} placeholder="Leave empty if no discount" />
-            <div className="muted" style={{ fontSize: 12 }}>Must be lower than the price</div></div>
-          <div><label>Stock</label><input type="number" min={0} value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} />
-            <div className="muted" style={{ fontSize: 12 }}>How many you have</div></div></div>
-        {priceErr && <div className="alert err">{priceErr}</div>}
-        {saleErr && <div className="alert err">{saleErr}</div>}
-        <label>SKU</label><input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} />
-        <label><input type="checkbox" checked={f.allowCourier} onChange={(e) => setF({ ...f, allowCourier: e.target.checked })} /> Also sell nationwide by courier</label>
-        <label className="addpic wide"><Icon name="image" size={26} />{imgs.length ? `${imgs.length} tasveer chuni` : 'Tasveerein chunein (aik sath kayi)'}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => setImgs([...(e.target.files ?? [])].slice(0, 8))} /></label>
-        {imgs.length > 0 && <div className="picrow">{imgs.map((x) => <span key={x.name + x.size}><img src={URL.createObjectURL(x)} alt="" /></span>)}</div>}
-        <p><button className="btn" disabled={act.busy || !f.titleEn || !f.categoryId || !f.price || !!priceErr || !!saleErr || !!titleErr} onClick={create}>Save product</button></p>
-        <Msg error={act.error} ok={act.ok} />
-      </div>}
-    </div>
-  );
-}
-
 type DeliveryData = {
   settings: { self_delivery_enabled: boolean; default_charge: number; free_delivery_above: number | null; minimum_order: number; estimated_minutes: number;
     working_hours: { start: string; end: string }; weekly_holidays: number[]; paused: boolean; daily_capacity: number | null } | null;
@@ -315,43 +151,43 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
     await api(`/seller/${sellerId}/coverage`, { method: 'PUT', body: { entries: f.allAreas ? [] : Object.entries(f.areas).map(([areaId, ch]) => ({ areaId, charge: ch ? paisa(ch) : null })) } });
     await api(`/seller/${sellerId}/store`, { method: 'PATCH', body: { pickupEnabled: f.pickup, ...(f.pickupAddress ? { pickupAddress: f.pickupAddress } : {}) } });
     onSaved?.();
-  }, 'Delivery settings saved');
+  }, 'Delivery ki settings mehfooz');
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
   return (
     <div className="card stack" style={{ maxWidth: 680 }}>
       <h3 style={{ marginTop: 0 }}>{pickupOn ? 'Delivery and pickup' : 'Delivery'}</h3>
-      <label><input type="checkbox" checked={f.self} onChange={(e) => set({ self: e.target.checked })} /> My shop delivers orders itself</label>
+      <label><input type="checkbox" checked={f.self} onChange={(e) => set({ self: e.target.checked })} /> Meri dukaan khud ghar tak pohanchati hai</label>
       {f.self && <>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <div><label>Delivery charge (Rs)</label><input type="number" min={0} value={f.charge} onChange={(e) => set({ charge: e.target.value })} style={{ maxWidth: 140 }} /></div>
-          <div><label>Free delivery above (Rs, optional)</label><input type="number" min={0} value={f.freeAbove} onChange={(e) => set({ freeAbove: e.target.value })} style={{ maxWidth: 160 }} /></div>
-          <div><label>Minimum order (Rs)</label><input type="number" min={0} value={f.minOrder} onChange={(e) => set({ minOrder: e.target.value })} style={{ maxWidth: 140 }} /></div>
-          <div><label>Delivery time (minutes)</label><input type="number" min={10} step={5} value={f.minutes} onChange={(e) => set({ minutes: e.target.value })} style={{ maxWidth: 120 }} />
+          <div><label>Itne se upar muft (Rs)</label><input type="number" min={0} value={f.freeAbove} onChange={(e) => set({ freeAbove: e.target.value })} style={{ maxWidth: 160 }} /></div>
+          <div><label>Kam se kam order (Rs)</label><input type="number" min={0} value={f.minOrder} onChange={(e) => set({ minOrder: e.target.value })} style={{ maxWidth: 140 }} /></div>
+          <div><label>Kitne minute mein</label><input type="number" min={10} step={5} value={f.minutes} onChange={(e) => set({ minutes: e.target.value })} style={{ maxWidth: 120 }} />
             <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 4 }}>{[30, 45, 60, 90, 120].map((m) => (
               <button key={m} type="button" className={Number(f.minutes) === m ? 'btn' : 'btn ghost'} style={{ padding: '2px 8px' }} onClick={() => set({ minutes: String(m) })}>{m < 60 ? `${m} min` : m % 60 ? `${m / 60} hr` : `${m / 60} hr`}</button>))}</div>
-            <div className="muted" style={{ fontSize: 12 }}>Customers see: {etaText(Number(f.minutes) || 0)}</div></div>
+            <div className="muted" style={{ fontSize: 12 }}>Gahak ko nazar aata hai: {etaText(Number(f.minutes) || 0)}</div></div>
         </div>
-        <b>Where do you deliver?</b>
-        <label><input type="radio" checked={f.allAreas} onChange={() => set({ allAreas: true })} /> All areas of my city, same charge</label>
-        <label><input type="radio" checked={!f.allAreas} onChange={() => set({ allAreas: false })} disabled={!d.data.areas.length} /> Only the areas I tick (each can have its own charge)</label>
-        {!d.data.areas.length && <p className="muted" style={{ margin: 0 }}>Zahi Bazaar has not added areas for your city yet, so you deliver to the whole city.</p>}
+        <b>Kahan tak delivery karte hain?</b>
+        <label><input type="radio" checked={f.allAreas} onChange={() => set({ allAreas: true })} /> Poore sheher mein, aik hi charge</label>
+        <label><input type="radio" checked={!f.allAreas} onChange={() => set({ allAreas: false })} disabled={!d.data.areas.length} /> Sirf in mohallon mein (har aik ka apna charge)</label>
+        {!d.data.areas.length && <p className="muted" style={{ margin: 0 }}>Abhi is sheher ke mohalle nahi dale gaye, is liye delivery poore sheher mein hai.</p>}
         {!f.allAreas && <div className="stack" style={{ gap: 4 }}>{d.data.areas.map((a) => { const on = a.id in f.areas; return (
           <div key={a.id} className="row" style={{ gap: 8 }}>
             <label style={{ minWidth: 200 }}><input type="checkbox" checked={on} onChange={(e) => { const next = { ...f.areas }; if (e.target.checked) next[a.id] = ''; else delete next[a.id]; set({ areas: next }); }} /> {a.name_en} {a.name_ur && <span dir="rtl" className="muted">{a.name_ur}</span>}</label>
             {on && <input type="number" min={0} placeholder={`Charge (Rs), empty = ${f.charge}`} value={f.areas[a.id]} onChange={(e) => set({ areas: { ...f.areas, [a.id]: e.target.value } })} style={{ maxWidth: 200 }} />}
           </div>); })}</div>}
       </>}
-      <b>Shop timings</b>
+      <b>Dukaan ka waqt</b>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <div><label>Opens</label><input type="time" value={f.start} onChange={(e) => set({ start: e.target.value })} /></div>
-        <div><label>Closes</label><input type="time" value={f.end} onChange={(e) => set({ end: e.target.value })} /></div>
+        <div><label>Khulti hai</label><input type="time" value={f.start} onChange={(e) => set({ start: e.target.value })} /></div>
+        <div><label>Band hoti hai</label><input type="time" value={f.end} onChange={(e) => set({ end: e.target.value })} /></div>
       </div>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>Weekly off: {DAYS.map((dname, i) => <label key={dname}><input type="checkbox" checked={f.holidays.includes(i)}
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>Chhutti: {DAYS.map((dname, i) => <label key={dname}><input type="checkbox" checked={f.holidays.includes(i)}
         onChange={(e) => set({ holidays: e.target.checked ? [...f.holidays, i] : f.holidays.filter((x) => x !== i) })} /> {dname}</label>)}</div>
       {pickupOn && <><label><input type="checkbox" checked={f.pickup} onChange={(e) => set({ pickup: e.target.checked })} /> Customers can also pick up from my shop</label>
       {f.pickup && <input placeholder="Pickup address (leave empty to use the shop address)" value={f.pickupAddress} onChange={(e) => set({ pickupAddress: e.target.value })} />}</>}
-      <label><input type="checkbox" checked={f.paused} onChange={(e) => set({ paused: e.target.checked })} /> Pause my delivery for now (shop on leave or too busy)</label>
-      <p><button className="btn" disabled={act.busy} onClick={save}>Save delivery settings</button></p>
+      <label><input type="checkbox" checked={f.paused} onChange={(e) => set({ paused: e.target.checked })} /> Filhal delivery rok dein</label>
+      <p><button className="btn" disabled={act.busy} onClick={save}>Delivery save karein</button></p>
       <Msg error={act.error} ok={act.ok} />
     </div>
   );
@@ -528,10 +364,11 @@ function ShopLocation({ seller, onSaved }: { seller: Mine; onSaved: () => void }
 /** `official`: the owner's own shop inside the admin side. Everything works the same, only that one shop is shown. */
 export default function SellerCenter({ official = false }: { official?: boolean }) {
   const [authed, setAuthed] = useState<boolean | null>(null);
-  const [tab, setTab] = useState('dashboard');
-  const [sel, setSel] = useState<string | null>(null), [chatId, setChatId] = useState<string | null>(null), chat = useFlagOn('chat'), off = useFlags();
-  // a notification on the phone opens the right place: /seller?tab=orders, /seller?tab=chat&chat=…
-  useEffect(() => { const q = new URLSearchParams(window.location.search), t = q.get('tab'); if (t && t in TAB_LABEL) setTab(t); setChatId(q.get('chat')); }, []);
+  // the open part is in the address, so the bar at the bottom, a notification and the back button all agree
+  const query = useSearchParams(), asked = query.get('tab') ?? '', tab = asked in TAB_LABEL ? asked : 'dashboard', chatId = query.get('chat');
+  const setTab = (t: string, chatNo?: string | null) => { window.history.pushState(null, '', `?tab=${t}${chatNo ? `&chat=${chatNo}` : ''}`); window.scrollTo(0, 0); };
+  const setChatId = (id: string | null) => setTab('chat', id);
+  const [sel, setSel] = useState<string | null>(null) , chat = useFlagOn('chat'), off = useFlags();
   useEffect(() => setAuthed(isLoggedIn()), []);
   const mine = useApi<{ sellers: Mine[] }>(authed ? '/seller/mine' : null, [authed]);
   const shops = (mine.data?.sellers ?? []).filter((s) => !official || (s as Mine & { official?: boolean }).official);
@@ -562,7 +399,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
   const tabs = ['dashboard', 'orders', ...(chat && approved ? ['chat'] : []), 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings', 'money', 'returns', 'coupons', 'reviews', 'team'] : [])].filter((t) => !({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t] || off(({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t]));
   const owner = (seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true;
   return (
-    <div className="stack seller3">
+    <div className={`stack seller3${tab === 'dashboard' ? '' : ' intab'}`}>
       <div className="row between">
         <div><div className="muted">{official ? 'Meri apni dukaan' : 'Assalam o Alaikum'}</div><h1 style={{ margin: 0 }}>{official ? 'Products, orders aur kamai' : seller.business_name}</h1></div>
         {shops.length > 1 && <select style={{ width: 'auto' }} value={seller.id} onChange={(e) => setSel(e.target.value)}>{shops.map((s) => <option key={s.id} value={s.id}>{s.business_name}</option>)}</select>}</div>
@@ -592,7 +429,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
         </div> : !approved && <p className="muted">Dukaan approve hone ke baad yahan hisaab dikhega.</p>}
       </>}
       {tab === 'chat' && approved && (chatId ? <ChatRoom key={chatId} id={chatId} ur={false} onBack={() => setChatId(null)} /> : <ChatList key={seller.id} sellerId={seller.id} ur={false} onOpen={setChatId} />)}
-      {tab === 'products' && <Products sellerId={seller.id} />}
+      {tab === 'products' && <SellerProducts sellerId={seller.id} own={official} />}
       {tab === 'orders' && <SellerOrders sellerId={seller.id} shopName={(seller as Mine & { store_name?: string }).store_name ?? seller.business_name} next={NEXT} label={ORDER_STATUS} action={ACTION_LABEL} />}
       {tab === 'delivery' && <Delivery sellerId={seller.id} onSaved={setup.reload} />}
       {tab === 'shop' && <><MyShop sellerId={seller.id} isOwner={(seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true} onSaved={mine.reload} />

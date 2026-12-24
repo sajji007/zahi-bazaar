@@ -16,7 +16,8 @@ const zbNavy = Color(0xFF14121F);
 const zbOrange = Color(0xFFFF7A1F);
 const zbSun = Color(0xFFFFD12E);
 const zbViolet = Color(0xFF5B2BD9);
-const zbGrey = Color(0xFFF3F3F6);
+const zbGrey = Color(0xFFFFFFFF); // cards: white on the orange page
+const zbPeach = Color(0xFFFFF1E6); // buttons and pictures on a white card
 
 /// Tools for trying the app out (offline demo, shop server on the WiFi). Never part of the Play Store app.
 const devTools = !kReleaseMode || bool.fromEnvironment('DEMO_TOOLS');
@@ -64,9 +65,11 @@ class ZahiBazaarApp extends StatelessWidget {
         theme: ThemeData(
           fontFamily: 'Anek',
           fontFamilyFallback: const ['ZahiNastaliq'],
-          colorScheme: ColorScheme.fromSeed(seedColor: zbBlue, primary: zbBlue, secondary: zbOrange, surface: Colors.white, onSurface: zbNavy, error: const Color(0xFFB42318)),
-          scaffoldBackgroundColor: Colors.white,
-          appBarTheme: const AppBarTheme(backgroundColor: Colors.white, foregroundColor: zbNavy, surfaceTintColor: Colors.transparent, elevation: 0, scrolledUnderElevation: 0,
+          colorScheme: ColorScheme.fromSeed(seedColor: zbBlue, primary: zbBlue, secondary: zbOrange, surface: Colors.white, onSurfaceVariant: zbNavy, onSurface: zbNavy, error: const Color(0xFFB42318)),
+          scaffoldBackgroundColor: zbOrange,
+          textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: zbNavy)),
+          progressIndicatorTheme: const ProgressIndicatorThemeData(color: zbNavy),
+          appBarTheme: const AppBarTheme(backgroundColor: zbOrange, foregroundColor: zbNavy, surfaceTintColor: Colors.transparent, elevation: 0, scrolledUnderElevation: 0,
               systemOverlayStyle: SystemUiOverlayStyle.dark, titleTextStyle: TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], color: zbNavy, fontSize: 22, fontWeight: FontWeight.w800)),
           filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(backgroundColor: zbNavy, foregroundColor: Colors.white, minimumSize: const Size(64, 50),
               textStyle: const TextStyle(fontFamily: 'Anek', fontFamilyFallback: ['ZahiNastaliq'], fontSize: 16, fontWeight: FontWeight.w700), shape: const StadiumBorder())),

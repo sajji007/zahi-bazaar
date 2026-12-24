@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'cart.dart';
 import 'flags.dart';
+import 'main.dart';
 import 'screens/account.dart';
 import 'screens/browse.dart';
 import 'screens/cart_screen.dart';
@@ -80,7 +81,7 @@ class _Floating extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) => ColoredBox(
-        color: Colors.white,
+        color: zbOrange,
         child: SafeArea(
           top: false,
           minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),

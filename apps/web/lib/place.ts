@@ -3,9 +3,10 @@
 // Shops deliver per area, so home delivery can only be shown once the area is known.
 import { useCallback, useEffect, useState } from 'react';
 import { useSetting } from './flags';
-import { api, getCity } from '@/lib/api';
+import { api, getCity, setCity } from '@/lib/api';
+import { nearest, whereAmINow } from './nearest';
 
-export type Area = { id: string; name_en: string; name_ur: string | null };
+export type Area = { id: string; name_en: string; name_ur: string | null; latitude?: number | string | null; longitude?: number | string | null };
 type Saved = { id: string; en: string; ur: string | null; city: string };
 
 export function getArea(): Saved | null {
@@ -16,6 +17,15 @@ export function setArea(a: Area | null) {
   const city = getCity();
   if (a && city) localStorage.setItem('zb_area', JSON.stringify({ id: a.id, en: a.name_en, ur: a.name_ur, city })); else localStorage.removeItem('zb_area');
   window.dispatchEvent(new Event('zb-area'));
+}
+/** "Meri location": the nearest open town (within 40 km) and, if its mohallas are on the map, the nearest mohalla (within 3 km). Worked out on this phone. */
+export async function findMe(): Promise<{ ok: false; why: 'no_gps' | 'far' } | { ok: true; area: boolean }> {
+  const at = await whereAmINow(); if (!at) return { ok: false, why: 'no_gps' };
+  const { cities } = await api<{ cities: { id: string; slug: string; launch_state: string; latitude: number | null; longitude: number | null }[] }>('/cities');
+  const open = cities.filter((c) => ['soft_launch', 'active'].includes(c.launch_state)), c = nearest(at, open, 40); if (!c) return { ok: false, why: 'far' };
+  if (getCity() !== c.slug) setCity(c.slug, c.id);
+  const { areas } = await api<{ areas: Area[] }>(`/cities/${c.slug}/areas`), a = nearest(at, areas, 3);
+  if (a) setArea(a); return { ok: true, area: !!a };
 }
 /** The saved area and the list to choose from. Every part of the page that uses it changes together. */
 export function useArea() {

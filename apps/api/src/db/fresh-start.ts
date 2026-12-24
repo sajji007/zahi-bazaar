@@ -7,7 +7,7 @@ const SYSTEM = 'a0000000-0000-4000-8000-000000000000', OFFICIAL = 'a0000000-0000
 
 /** Emptied completely. TRUNCATE without CASCADE: if a table outside this list still points here, the database refuses and nothing happens. */
 export const WIPE = ['account_deletion_requests', 'addresses', 'audit_logs', 'backup_records', 'cart_items', 'carts', 'chat_messages', 'chats', 'commission_payments', 'coupon_redemptions', 'coupons',
-  'courier_bookings', 'delivery_assignments', 'delivery_confirmations', 'device_tokens', 'financial_adjustments', 'fraud_flags', 'idempotency_keys', 'inventory', 'inventory_movements', 'inventory_reservations',
+  'courier_bookings', 'delivery_assignments', 'delivery_confirmations', 'device_tokens', 'device_watch', 'financial_adjustments', 'fraud_flags', 'idempotency_keys', 'inventory', 'inventory_movements', 'inventory_reservations',
   'jobs', 'ledger_entries', 'ledger_transactions', 'loyalty_points', 'notification_deliveries', 'notification_preferences', 'notifications', 'official_expenses', 'official_stock_events', 'order_events',
   'order_items', 'orders', 'otp_challenges', 'payment_webhook_events', 'payments', 'product_media', 'product_variants', 'products', 'promotions', 'purchase_order_items', 'purchase_orders', 'push_subscriptions',
   'rate_limits', 'referrals', 'refunds', 'return_items', 'return_requests', 'review_reports', 'reviews', 'rider_cash_handovers', 'riders', 'security_events', 'seller_appeals', 'seller_blocks', 'seller_documents',

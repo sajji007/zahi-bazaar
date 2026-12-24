@@ -10,7 +10,10 @@ import { Icon } from '@/components/icons';
 import { ReturnBox, returnText, type ReturnInfo } from '@/components/ReturnBox';
 import { useFlagOn, useSetting } from '@/lib/flags';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { PushCard } from '@/components/PushCard';
+import { addToCart, type CartLine } from '@/lib/cart';
+import { printPage } from '@/lib/print';
 
 export type OrderData = { returns?: ReturnInfo[]; order: { id: string; order_number: string; status: string; grand_total: number; payment_method: string; placed_at: string };
   sellerOrders: { id: string; sub_number: string; status: string; delivery_method: string; items_total: number; shipping_charge: number; cod_amount: number;
@@ -22,7 +25,17 @@ export function OrderView({ data, reload, own, fresh }: { data: OrderData; reloa
   const ur = useI18n().locale === 'ur';
   const act = useAction(), chat = useFlagOn('chat');
   const bank = useSetting<string>('payment.bank_transfer_instructions_en');
-  const [ref, setRef] = useState('');
+  const [ref, setRef] = useState(''), router = useRouter();
+  const again = () => act.run(() => api<{ lines: CartLine[]; missing: string[] }>(`/orders/${data.order.id}/again`)).then((r) => { if (!r) return;
+    if (!r.lines.length) { alert(ur ? 'اس آرڈر کی کوئی چیز ابھی دستیاب نہیں۔' : 'Nothing from this order is available right now.'); return; }
+    r.lines.forEach(addToCart); if (r.missing.length) alert(`${ur ? 'یہ ابھی دستیاب نہیں' : 'Not available right now'}: ${r.missing.join(', ')}`); router.push('/cart'); });
+  // the receipt: the same figures as on this page, as text for WhatsApp or as a small page for the printer
+  const live = data.sellerOrders.filter((s) => s.status !== 'cancelled'), linesOf = (id: string) => data.items.filter((i) => i.seller_order_id === id && i.qty > (i.cancelled_qty ?? 0));
+  const day = new Date(data.order.placed_at).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' }), paid = (s: string) => ['delivered', 'completed'].includes(s);
+  const shareText = [`*Zahi Bazaar*`, `Order ${data.order.order_number}, ${day}`, ...live.flatMap((s) => ['', `*${s.store_name}*`, ...linesOf(s.id).map((i) => `${i.qty} x ${i.title_snapshot} = ${rs(i.line_total)}`), `Delivery: ${s.shipping_charge ? rs(s.shipping_charge) : 'Free'}`]), '', `*Total: ${rs(data.order.grand_total)}*`].join('\n');
+  const esc = (x: string) => x.replace(/[&<>"]/g, (k) => `&#${k.charCodeAt(0)};`);
+  const receipt = () => printPage(`<div class="r"><h1>Zahi Bazaar</h1><p>Order ${esc(data.order.order_number)}<br>${day}</p>${live.map((s) => `<h2>${esc(s.store_name)}</h2><table>${linesOf(s.id).map((i) => `<tr><td>${i.qty} × ${esc(i.title_snapshot)}</td><td>${rs(i.line_total)}</td></tr>`).join('')}<tr><td>Delivery</td><td>${s.shipping_charge ? rs(s.shipping_charge) : 'Free'}</td></tr></table><p>${paid(s.status) ? 'Delivered' : s.cod_amount > 0 ? `Cash to pay: ${rs(s.cod_amount)}` : ''}</p>`).join('')}<h3>Total ${rs(data.order.grand_total)}</h3><p>bazaar.zahi.pk<br>A Product of Zahi Tech</p></div>`,
+    'body{margin:0;font-family:"Anek Latin","Zahi Nastaliq",sans-serif;color:#000}.r{max-width:340px;margin:0 auto;padding:12px}h1{font-size:24px;margin:0}h2{font-size:16px;margin:14px 0 4px;border-top:1px solid #000;padding-top:8px}h3{font-size:20px;border-top:2px solid #000;padding-top:8px}table{width:100%;border-collapse:collapse}td{padding:3px 0;vertical-align:top}td+td{text-align:right;white-space:nowrap}p{margin:4px 0}');
   const unpaid = data.order.payment_method === 'bank_transfer' && data.sellerOrders.some((s) => s.payment_status === 'awaiting_verification' && s.status !== 'cancelled');
   const when = (s: string) => new Date(s).toLocaleString(ur ? 'ur-PK' : 'en-PK', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   return (
@@ -32,6 +45,9 @@ export function OrderView({ data, reload, own, fresh }: { data: OrderData; reloa
         <p className="muted">{when(data.order.placed_at)} · {ur ? 'کل' : 'Total'} {rs(data.order.grand_total)}</p></div>
       <Msg error={act.error} ok={act.ok} />
       {own && data.sellerOrders.some((x) => !isDone(x.status)) && <PushCard ur={ur} quiet />}
+      <div className="row">{own && <button type="button" className="btn" disabled={act.busy} onClick={again}>{ur ? 'دوبارہ منگوائیں' : 'Order again'}</button>}
+        {live.length > 0 && <><a className="btn ghost" target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}>{ur ? 'رسید واٹس ایپ پر' : 'Receipt on WhatsApp'}</a>
+          <button type="button" className="btn ghost" onClick={receipt}>{ur ? 'رسید پرنٹ' : 'Print receipt'}</button></>}</div>
       {unpaid && <div className="card stack"><b>{ur ? 'بینک سے رقم بھیجیں' : 'Send the money by bank transfer'}</b>{bank && <p style={{ whiteSpace: 'pre-line', margin: 0 }} dir="auto">{bank}</p>}
         {data.sellerOrders[0].payment_ref ? <p className="muted">{ur ? `ہم رسید نمبر ${data.sellerOrders[0].payment_ref} دیکھ رہے ہیں۔` : `We are checking receipt number ${data.sellerOrders[0].payment_ref}.`}</p> : own && <div className="row"><input style={{ maxWidth: 260 }} aria-label={ur ? 'رسید نمبر' : 'Receipt number'} placeholder={ur ? 'بینک کی رسید کا نمبر' : 'Number on the bank receipt'} value={ref} onChange={(e) => setRef(e.target.value)} />
           <button className="btn" disabled={ref.trim().length < 4 || act.busy} onClick={() => act.run(() => api(`/orders/${data.order.id}/payment-reference`, { method: 'POST', body: { reference: ref } }), ur ? 'شکریہ۔ ہم رقم دیکھ کر بتائیں گے۔' : 'Thank you. We will check the payment and tell you.').then((r) => { if (r) reload(); })}>{ur ? 'رقم بھیج دی' : 'I have paid'}</button></div>}</div>}

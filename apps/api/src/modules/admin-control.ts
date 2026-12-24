@@ -547,7 +547,7 @@ adminControlRoutes.post('/staff/:userId/roles', async (c) => {
       await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${userId}, ${b.roleCode}, ${b.cityId ?? null}, ${p.userId})
                ON CONFLICT DO NOTHING`;
     }
-    await tx`UPDATE sessions SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`;  // new permissions apply at next login
+    await tx`UPDATE sessions SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`; await tx`DELETE FROM device_watch WHERE user_id = ${userId}`;  // new permissions apply at next login
     await audit(tx, p, b.remove ? 'staff.role_removed' : 'staff.role_added', 'user', userId, { after: b, cityId: b.cityId ?? null });
     return { ok: true };
   }));

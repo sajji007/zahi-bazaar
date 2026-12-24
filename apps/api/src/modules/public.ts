@@ -39,7 +39,7 @@ publicRoutes.get('/cities', async (c) => {
 });
 
 publicRoutes.get('/cities/:slug/areas', async (c) => {
-  const rows = await c.get('db')`SELECT a.id, a.name_en, a.name_ur, a.kind FROM areas a JOIN cities ci ON ci.id = a.city_id
+  const rows = await c.get('db')`SELECT a.id, a.name_en, a.name_ur, a.kind, a.latitude, a.longitude FROM areas a JOIN cities ci ON ci.id = a.city_id
                                   WHERE ci.slug = ${c.req.param('slug')} AND a.is_serviceable AND a.deleted_at IS NULL ORDER BY a.name_en`;
   return c.json({ areas: rows });
 });

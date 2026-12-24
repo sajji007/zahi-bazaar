@@ -4,7 +4,7 @@ import { NotificationBell } from './Notifications';
 import { BusyBar } from './Busy';
 import { usePathname, useRouter } from 'next/navigation';
 import { Icon } from './icons';
-import { useArea } from '@/lib/place';
+import { useArea, findMe } from '@/lib/place';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LocaleProvider, useI18n } from '@/lib/i18n';
 import { api, getCity, isLoggedIn, rs, setCity } from '@/lib/api';
@@ -53,6 +53,14 @@ function Header() {
   const ur = locale === 'ur';
   const work = isWork(path);
   const cfg = useConfig(), menu = cfg?.edited.includes('website.menus') ? ((cfg.docs['website.menus']?.main ?? []) as DocLink[]).filter((l) => l.visible !== false).slice(0, 6) : [];
+  const [finding, setFinding] = useState(false), [locMsg, setLocMsg] = useState('');
+  const locate = async () => {
+    setFinding(true); setLocMsg('');
+    const r = await findMe().catch(() => null); setFinding(false);
+    if (r?.ok) { sessionStorage.setItem('zb_found', r.area ? '1' : '0'); window.location.reload(); return; }
+    setLocMsg(r?.why === 'far' ? (ur ? 'زاہی بازار ابھی آپ کے شہر میں نہیں کھلا۔ آپ فہرست سے کوئی شہر چن سکتے ہیں۔' : 'Zahi Bazaar is not open in your town yet. You can choose a city from the list.')
+      : (ur ? 'لوکیشن نہیں ملی۔ فون کی لوکیشن آن کریں یا شہر فہرست سے چنیں۔' : 'Your location was not available. Turn on location, or choose your city from the list.'));
+  };
   const cityNow = cities.find((c) => c.slug === city);
   return (
     <><header className={`zh${work ? ' zh-work' : ''}`}>
@@ -86,7 +94,7 @@ function Header() {
       {!work && on('show_city_picker') && (
         <div className="zh-place">
           <div className="container">
-            <Icon name="pin" size={17} />
+            <button type="button" className="locbtn" disabled={finding} onClick={locate}><Icon name="pin" size={17} /> {finding ? '…' : ur ? 'میری لوکیشن' : 'My location'}</button>
             <select aria-label={t('chooseCity')} value={city ?? ''} onChange={(e) => { const c = cities.find((x) => x.slug === e.target.value); setCity(e.target.value, c?.id); window.location.reload(); }}>
               {!city && <option value="">{t('chooseCity')}</option>}
               {cities.map((c) => <option key={c.id} value={c.slug}>{ur ? c.name_ur : c.name_en}{c.launch_state === 'coming_soon' ? ` · ${t('comingSoon')}` : ''}</option>)}
@@ -96,6 +104,7 @@ function Header() {
                 <option value="">{ur ? 'اپنا علاقہ چنیں' : 'Choose your area'}</option>
                 {areas.map((a) => <option key={a.id} value={a.id}>{ur ? a.name_ur ?? a.name_en : a.name_en}</option>)}
               </select></>}
+            {locMsg && <span className="locmsg" role="alert">{locMsg}</span>}
             {on('show_topbar_message') && <span className="zh-msg">{ur ? 'سامان ملنے پر ادائیگی' : 'Pay when your order arrives'}</span>}
           </div>
         </div>

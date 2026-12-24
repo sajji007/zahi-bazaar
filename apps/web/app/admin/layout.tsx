@@ -1,10 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, isLoggedIn, setSession } from '@/lib/api';
 import { useApi } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import { leaveApp } from '@/lib/inapp';
+import { AdminBar } from '@/components/AdminBar';
 import { ROOMS, roomCount, whereAmI } from '@/lib/admin-nav';
 
 // Roles that are NOT staff. Every other role (super_admin, admin_staff, finance, city_manager, support_agent, custom staff roles) is staff.
@@ -36,6 +38,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   }, []);
 
   const switchToAdmin = () => {
+    leaveApp();
     api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/admin/login'); });
   };
 
@@ -61,6 +64,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaWarn: boolean; onRelogin: () => void; children: ReactNode }) {
   const counts = useApi<Record<string, number>>('/admin/dashboard', [path]);
   const { room, item } = whereAmI(path);
+  // on a phone a table row becomes a card; each value then needs its column's name beside it
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const name = () => box.current?.querySelectorAll('table').forEach((t) => { const h = [...t.querySelectorAll('thead th')].map((x) => x.textContent ?? ''); if (h.length) t.querySelectorAll('tbody > tr').forEach((r) => [...(r as HTMLTableRowElement).cells].forEach((c, i) => { const l = c.colSpan > 1 ? '' : h[i] ?? ''; if (c.dataset.label !== l) c.dataset.label = l; })); });
+    name(); const o = new MutationObserver(name); if (box.current) o.observe(box.current, { childList: true, subtree: true }); return () => o.disconnect();
+  }, []);
   return (
     <div className="admin3">
       <nav className="rooms" aria-label="Admin rooms">{ROOMS.map((r) => { const n = roomCount(r, counts.data); return (
@@ -73,13 +82,15 @@ function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaW
             {g.items.map((i) => { const n = i.key ? Number(counts.data?.[i.key] ?? 0) : 0; return (
               <Link key={i.href} href={i.href} className={item?.href === i.href ? 'on' : ''}><span className="aico"><Icon name={i.icon} size={20} /></span><span className="alabel">{i.label}</span>{n > 0 && <span className="acount">{n}</span>}</Link>); })}</div>)}
         </aside>
-        <section>
+        <section ref={box}>
           {room.id === 'settings' ? path !== '/admin' && <Link href="/admin" className="amobile">← Tamam settings</Link>
             : <div className="chips scroll roomchips">{room.groups.flatMap((g) => g.items).map((i) => { const n = i.key ? Number(counts.data?.[i.key] ?? 0) : 0; return <Link key={i.href} href={i.href} className={`chip${item?.href === i.href ? ' on' : ''}`}>{i.label}{n > 0 ? ` (${n})` : ''}</Link>; })}</div>}
           {mfaWarn && <div className="alert info">Two-step check is not done for this session. <a href="#" onClick={(e) => { e.preventDefault(); onRelogin(); }}>Log in again</a> and enter the code from your authenticator app.</div>}
           {children}
+          {path === '/admin' && <button type="button" className="btn ghost outbtn" onClick={onRelogin}>Logout</button>}
         </section>
       </div>
+      <Suspense><AdminBar counts={counts.data} /></Suspense>
     </div>
   );
 }

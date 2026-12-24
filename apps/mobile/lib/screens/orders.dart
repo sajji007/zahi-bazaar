@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import '../cart.dart';
 import '../flags.dart';
 import '../labels.dart';
 import '../main.dart';
@@ -121,12 +122,45 @@ class OrderDetailScreen extends StatelessWidget {
             Text('${o['order_number']}', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
             Text('${dayText(o['placed_at'] as String?, ur, time: true)} · ${ur ? 'کل' : 'Total'} ${rs(o['grand_total'] as num)}', style: const TextStyle(color: zbSoft)),
             const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              if (id != null) FilledButton(onPressed: () => _again(context, id!), child: Text(ur ? 'دوبارہ منگوائیں' : 'Order again')),
+              if (subs.any((s) => s['status'] != 'cancelled')) OutlinedButton(onPressed: () => openLink(context, 'https://wa.me/?text=${Uri.encodeComponent(receiptText(d as Map))}'), child: Text(ur ? 'رسید واٹس ایپ پر' : 'Receipt on WhatsApp')),
+            ]),
+            const SizedBox(height: 12),
             for (final s in subs) _SubOrder(s, (d['items'] as List).where((i) => i['seller_order_id'] == s['id']).toList(), own: id != null, reload: reload, back: ((d['returns'] as List?) ?? []).where((r) => r['seller_order_id'] == s['id']).firstOrNull as Map?),
           ]);
         },
       ),
     );
   }
+}
+
+/// Puts what can still be bought from this order into the cart, and says what cannot.
+Future<void> _again(BuildContext context, String id) async {
+  final ur = isUrdu(context), m = ScaffoldMessenger.of(context);
+  try {
+    final r = await Api.instance.call('GET', '/orders/$id/again') as Map;
+    final lines = (r['lines'] as List).cast<Map<String, dynamic>>(), missing = (r['missing'] as List).join(', ');
+    for (final l in lines) {
+      await Cart.instance.add(CartLine(variantId: l['variantId'] as String, qty: l['qty'] as int, method: '${l['method']}', title: '${l['title']}', unitPrice: (l['unitPrice'] as num).toInt(),
+          storeName: '${l['storeName']}', slug: l['slug'] as String?, image: l['image'] as String?, titleUr: l['titleUr'] as String?, storeSlug: l['storeSlug'] as String?,
+          option: ((l['options'] as Map?) ?? {}).values.join(', ')));
+    }
+    if (context.mounted && lines.isNotEmpty) RootScreen.open(context, RootScreen.cart);
+    if (missing.isNotEmpty) m.showSnackBar(SnackBar(content: Text('${ur ? 'یہ ابھی دستیاب نہیں' : 'Not available right now'}: $missing')));
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text(friendlyError(e, ur: ur))));
+  }
+}
+
+String receiptText(Map d) {
+  final o = d['order'] as Map, out = <String>['*Zahi Bazaar*', 'Order ${o['order_number']}, ${dayText(o['placed_at'] as String?, false)}'];
+  for (final s in (d['sellerOrders'] as List).where((s) => s['status'] != 'cancelled')) {
+    out.addAll(['', '*${s['store_name']}*']);
+    for (final i in (d['items'] as List).where((i) => i['seller_order_id'] == s['id'])) { out.add('${i['qty']} x ${i['title_snapshot']} = ${rs(i['line_total'] as num)}'); }
+    out.add('Delivery: ${(s['shipping_charge'] as num) == 0 ? 'Free' : rs(s['shipping_charge'] as num)}');
+  }
+  return [...out, '', '*Total: ${rs(o['grand_total'] as num)}*'].join('\n');
 }
 
 class _SubOrder extends StatelessWidget {

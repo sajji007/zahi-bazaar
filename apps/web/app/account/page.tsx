@@ -1,4 +1,5 @@
 'use client';
+import { leaveApp } from '@/lib/inapp';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -63,7 +64,7 @@ export default function Account() {
         <Msg error={act.error} /></div>}
       {policy && <div className="card menu"><Row href="/legal/terms" icon="help" text={ur ? 'شرائط' : 'Terms'} /><Row href="/legal/privacy" icon="lock" text={ur ? 'رازداری' : 'Privacy'} /><Row href="/legal/returns" icon="box" text={ur ? 'واپسی کی پالیسی' : 'Returns'} /></div>}
       {authed && <div className="card menu">
-        <button className="mrow" onClick={async () => { await turnOff(); api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/'); }); }}><Icon name="out" /><span>{t('logout')}</span></button>
+        <button className="mrow" onClick={async () => { leaveApp(); await turnOff(); api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => { setSession(null); router.push('/'); }); }}><Icon name="out" /><span>{t('logout')}</span></button>
         <Row href="/delete-account" icon="trash" text={ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account'} /></div>}
     </div>
   );
