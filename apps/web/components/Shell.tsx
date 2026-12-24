@@ -94,7 +94,7 @@ function Header() {
       {!work && on('show_city_picker') && (
         <div className="zh-place">
           <div className="container">
-            <button type="button" className="locbtn" disabled={finding} onClick={locate}><Icon name="pin" size={17} /> {finding ? '…' : ur ? 'میری لوکیشن' : 'My location'}</button>
+            <button type="button" className="locbtn" aria-label={ur ? 'میری لوکیشن' : 'My location'} disabled={finding} onClick={locate}><Icon name="pin" size={17} /> <span>{finding ? '…' : ur ? 'میری لوکیشن' : 'My location'}</span></button>
             <select aria-label={t('chooseCity')} value={city ?? ''} onChange={(e) => { const c = cities.find((x) => x.slug === e.target.value); setCity(e.target.value, c?.id); window.location.reload(); }}>
               {!city && <option value="">{t('chooseCity')}</option>}
               {cities.map((c) => <option key={c.id} value={c.slug}>{ur ? c.name_ur : c.name_en}{c.launch_state === 'coming_soon' ? ` · ${t('comingSoon')}` : ''}</option>)}

@@ -1,5 +1,8 @@
 # Test Results
 
+> 2026-12-24 night: 168 server tests pass in 18 files (new: admin-app.test.ts, 4; order again in courier.test.ts). In a real browser with a pretended position: town and mohalla found, a far-away customer
+> gets a clear message, Hasilpur opened and closed again, a mohalla put on the map, an item added with a photo and live at once, an old order put into the cart again. Not tried: the ring on a real phone, a real printer.
+
 > 2026-12-23 night: 164 server tests pass in 17 files (new: shop-look.test.ts, 9). In a real browser: banner, pictures, colour, notice and first item by a shop; the printed QR code
 > was read back and opens that shop; switches with their warnings; settings with wrong and right values; after a start from zero on a copy of the test data, the one-time admin link, the authenticator and
 > a second use of the link (refused). Rehearsal on a copy of the live data (run 51406276944): restore, upgrade and start from zero passed. Not tried: a notification on a real phone, a real printer.

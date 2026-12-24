@@ -1,5 +1,8 @@
 # Known Limitations
 
+> 2026-12-24: the admin app asks for news about once a minute; when the phone sleeps deeply this can take up to about 10 minutes, longer on phones that stop apps to save battery (allow the app in the battery settings).
+> A mohalla is chosen by location only after the owner has placed it on the map. The nearest open town counts within 40 km, a mohalla within 3 km, as a straight line.
+
 > 2026-12-23: a block stops an account, not a person: the same person can open another account with another number or email. "Took / refused" counts only parcels marked with a reason by the shop or rider.
 > The Android app shows the new shop pages and the Official Store; the shop's own work (orders, banner) is done on the website.
 

@@ -1,5 +1,10 @@
 # Zahi Bazaar — Project Status
 
+> 2026-12-24 night, on `pilot-v1`, NOT live yet (waits for the owner's yes): the shop's page colour is the logo's orange (his wish), white only on cards; every town has its own open/close button;
+> mohallas and towns can be placed on the map; "My location" chooses town and mohalla in the browser and in the app (the position is not sent to the server); "Order again" and a receipt (WhatsApp, print);
+> admin on a phone: bottom bar, item cards, one form to add an item and make it live, tables as cards; items of the Official Store need no approval by the same owner.
+> New: `apps/admin-android` (Zahi Bazaar Admin, pk.zahi.bazaar.admin), signed with the one app key, built and tried by `.github/workflows/admin-app.yml`. Migration 0020, seed 0011.
+
 > 2026-12-24: Windows app 0.6.0 (release app-preview): one installer instead of installer + portable; no demo or shop server inside, no start page asking for a server; its window shows at once,
 > and when the internet changes it waits and reopens the same page by itself. Checked on Windows Server 2025 (run 51610552580): installs over 0.5.0 and over itself, opens the live site. It is not code-signed, so SmartScreen warns once.
 > Android: one permanent app key (see PLAY_STORE_RELEASE.md); CI needs the secret APP_SIGNING_KEY. Website change waiting for the next deploy: `offline.html` reopens by itself.
