@@ -17,3 +17,5 @@ Small things found on the way (not asked for by him):
 
 - Aasan settings says the support phone is also on the receipt; today it shows only at the bottom of the website.
 - FIXED in the code, not live yet: on the orange website the names and prices of the Official Store's items on the home page were white on white.
+
+Suggested to him on 25 Dec 2026, waiting for his choice: (a) every app says when a new version is out, one tap to get it; (b) customer app notifications while closed (needs his free Firebase project); (c) all buttons for shops and riders in Roman Urdu; (d) photos in chat; (e) a message to him when the site is down.
