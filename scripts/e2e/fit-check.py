@@ -12,9 +12,9 @@ def totp(k): h = hmac.new(base64.b32decode(k + '=' * (-len(k) % 8)), struct.pack
 CITY = [c for c in get('/cities')['cities'] if c['slug'] == 'khairpur-tamewali'][0]
 item = (get(f"/search?q=rice&city={CITY['slug']}").get('items') or [{}])[0].get('slug', '')
 PUBLIC = ['/', '/login', '/register', '/forgot', '/categories', '/search?q=rice', f'/p/{item}', '/cart', '/support', '/track', '/get', '/legal/privacy', '/delete-account']
-MINE = ['/account', '/account/notifications', '/orders', '/wishlist', '/chat', '/cart', '/rider', '/rider/menu']
-SHOP = ['/seller'] + [f'/seller?tab={t}' for t in ('orders', 'chat', 'products', 'shop', 'delivery', 'documents', 'earnings', 'money', 'returns', 'coupons', 'reviews', 'team')] + ['/seller/menu']
-ADMIN = ['/admin' + x for x in ('', '/work', '/orders', '/sellers', '/products', '/people', '/support', '/returns', '/finance', '/couriers', '/features', '/fees', '/commission', '/cities', '/categories', '/coupons', '/banners', '/pages', '/legal', '/settings', '/reports', '/audit', '/backups', '/trash', '/roles', '/catalogue', '/config', '/ghanti', '/official-store', '/official-store/business', '/store', '/store?tab=orders')]
+MINE = ['/account', '/account/offers', '/account/requests', '/account/shops', '/search?category=mobiles', '/account/notifications', '/orders', '/wishlist', '/chat', '/cart', '/rider', '/rider/menu']
+SHOP = ['/seller'] + [f'/seller?tab={t}' for t in ('orders', 'chat', 'products', 'shop', 'delivery', 'documents', 'earnings', 'money', 'returns', 'coupons', 'offers', 'reviews', 'team')] + ['/seller/menu']
+ADMIN = ['/admin' + x for x in ('', '/work', '/orders', '/sellers', '/products', '/people', '/support', '/returns', '/finance', '/couriers', '/features', '/fees', '/commission', '/cities', '/categories', '/coupons', '/offers', '/banners', '/pages', '/legal', '/settings', '/reports', '/audit', '/backups', '/trash', '/roles', '/catalogue', '/config', '/ghanti', '/official-store', '/official-store/business', '/store', '/store?tab=orders')]
 # what a person would call "cut off": a visible piece that ends outside the screen and is not inside something that scrolls sideways
 LOOK = """() => { const w = innerWidth, bad = []; const sc = e => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (/auto|scroll|hidden|clip/.test(s.overflowX)) return true; } return false; };
  if (document.documentElement.scrollWidth > w + 1) bad.push('page is ' + document.documentElement.scrollWidth + ' wide');

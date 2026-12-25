@@ -9,6 +9,7 @@ import { CatArt } from '@/components/CatArt';
 import { Icon } from '@/components/icons';
 import { useFlag, useFlags } from '@/lib/flags';
 import { recentlyViewed } from '@/lib/recent';
+import { ComingSales, Countdown } from '@/components/Offers';
 
 type Home = {
   city: { slug: string; name_en: string; name_ur: string; launch_state: string } | null; comingSoon: boolean;
@@ -106,15 +107,6 @@ function Categories({ ur, cats }: { ur: boolean; cats: Cat[] }) {
   );
 }
 
-/** Time left, in three small boxes. Gone when the time is up. */
-function Countdown({ until, ur }: { until: string; ur: boolean }) {
-  const [left, setLeft] = useState(() => Date.parse(until) - Date.now());
-  useEffect(() => { const t = setInterval(() => setLeft(Date.parse(until) - Date.now()), 1000); return () => clearInterval(t); }, [until]);
-  if (!(left > 0)) return null;
-  const s = Math.floor(left / 1000), d = Math.floor(s / 86400), two = (x: number) => String(x).padStart(2, '0');
-  return <span className="clock" dir="ltr" role="timer" aria-label={ur ? 'باقی وقت' : 'Time left'}>{d > 0 && <b>{d}{ur ? ' دن' : 'd'}</b>}<b>{two(Math.floor(s / 3600) % 24)}</b>:<b>{two(Math.floor(s / 60) % 60)}</b>:<b>{two(s % 60)}</b></span>;
-}
-
 const SHOP_COLORS = ['#2F5BFF', '#FFD12E', '#FF7A1F', '#5B2BD9', '#BDF0D2', '#FFC3DC'];
 
 /** A homepage product row. Hidden when it has nothing to show, so the page never shows empty sections. */
@@ -144,6 +136,7 @@ export default function HomePage() {
     <div className="homepage">
       {!home.comingSoon && <Front home={home} cityName={cityName} ur={ur} />}
       {on('show_category_menu') && <Categories ur={ur} cats={cats} />}
+      <ComingSales />
       {home.comingSoon && (
         <div className="coming section">
           <h1 style={{ marginTop: 0 }}>Zahi Bazaar · {cityName}</h1>
@@ -180,7 +173,7 @@ export default function HomePage() {
                     // eslint-disable-next-line @next/next/no-img-element
                     ? <img src={mediaUrl(st.logo_key)} alt="" loading="lazy" /> : st.name.replace(/^Demo\s+/i, '').slice(0, 1).toUpperCase()}</span>
                   <b>{pick(locale, st.name, st.name_ur)}</b>
-                  <small>{st.is_verified ? (ur ? 'تصدیق شدہ دکان' : 'Verified shop') : (ur ? 'مقامی دکان' : 'Local shop')}{Number(st.rating_avg) > 0 ? ` · ★ ${Number(st.rating_avg).toFixed(1)}` : ''}</small>
+                  <small>{st.is_verified && on('verified_badge') ? (ur ? 'اصلی دکان' : 'Checked shop') : (ur ? 'مقامی دکان' : 'Local shop')}{Number(st.rating_avg) > 0 ? ` · ★ ${Number(st.rating_avg).toFixed(1)}` : ''}</small>
                 </Link>))}</div>
             </section>
           );

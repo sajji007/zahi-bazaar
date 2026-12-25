@@ -282,9 +282,9 @@ publicRoutes.get('/products/:slug', async (c) => {
     warranty: facts.warranty && p.warranty_kind ? { kind: p.warranty_kind, months } : null, pta: facts.pta ? p.pta ?? null : null, condition: facts.condition ? p.condition : null,
     brand: facts.brand && p.brand_name ? { name: p.brand_name, slug: p.brand_slug } : null, specs: (facts.specs ?? []).filter(([k]) => attrs[k]).map(([k, en, ur]) => ({ en, ur, value: attrs[k] })),
   };
-  const [next] = flags.upcoming_sales && flags.flash_sales ? await db`SELECT fp.starts_at, min(fp.promo_price) AS price, EXISTS (SELECT 1 FROM sale_reminders r WHERE r.product_id = ${p.id as string} AND r.user_id = ${c.get('principal')?.userId ?? null} AND r.starts_at = fp.starts_at) AS reminded
+  const [next] = flags.upcoming_sales && flags.flash_sales ? await db`SELECT fp.starts_at, min(fp.promo_price) AS price
       FROM promotions fp JOIN product_variants v ON v.id = fp.variant_id WHERE v.product_id = ${p.id as string} AND fp.kind = 'flash_sale' AND fp.is_active AND fp.deleted_at IS NULL AND fp.starts_at > now() AND fp.starts_at < now() + interval '7 days' GROUP BY fp.starts_at ORDER BY fp.starts_at LIMIT 1` : [];
-  const offers = await shopOffers(db, p.seller_id as string, c.get('principal')?.userId ?? null, p.id as string);
+  const offers = await shopOffers(db, p.seller_id as string, p.id as string);
   const returnable = !!(p.returnable && p.returns_allowed && Number(p.return_window_days) > 0);
   const [fl] = await db`SELECT max(fp.ends_at) AS ends_at FROM promotions fp JOIN product_variants v ON v.id = fp.variant_id WHERE v.product_id = ${p.id as string} AND fp.kind = 'flash_sale'
       AND fp.is_active AND fp.deleted_at IS NULL AND fp.starts_at <= now() AND fp.ends_at > now() AND (SELECT enabled FROM feature_flags WHERE key = 'flash_sales')`;
@@ -338,8 +338,8 @@ publicRoutes.get('/stores/:slug', async (c) => {
   const products = await db`SELECT ${productCard(db)} FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
                              WHERE p.store_id = ${st.id as string} AND p.status = 'published' AND p.deleted_at IS NULL AND p.category_id NOT IN (SELECT zb_categories_off()) ORDER BY p.pinned_at IS NULL, p.pinned_at DESC, p.sold_count DESC LIMIT ${limit} OFFSET ${offset}`;
   const { status: _s, is_active: _a, ...store } = st;
-  const me = c.get('principal')?.userId ?? null, [own] = await db`SELECT seller_id FROM stores WHERE id = ${st.id as string}`;
-  const [f] = flags.follow_shops ? await db`SELECT count(*)::int AS followers, coalesce(bool_or(user_id = ${me}), false) AS following FROM store_follows WHERE store_id = ${st.id as string}` : [];
-  const offers = await shopOffers(db, own.seller_id as string, me);
+  const [own] = await db`SELECT seller_id FROM stores WHERE id = ${st.id as string}`;
+  const [f] = flags.follow_shops ? await db`SELECT count(*)::int AS followers FROM store_follows WHERE store_id = ${st.id as string}` : [];
+  const offers = await shopOffers(db, own.seller_id as string);
   return c.json({ follow: f ?? null, coupons: offers.coupons.filter((x) => x.seller_id), deals: offers.deals, store: { ...store, open: openState(st as Hours) }, products });
 });

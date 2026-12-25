@@ -43,6 +43,16 @@ describe('any 3 for one price', () => {
   });
 });
 
+it('pages that are kept near the visitors carry nothing personal: with and without a login they are the same, letter by letter', async () => {
+  const { cust } = await customerWithAddress(h), slug = (await h.sql`SELECT slug FROM stores WHERE seller_id = ${a.sellerId}`)[0].slug as string;
+  const c = await h.call('POST', `/v1/seller/${a.sellerId}/coupons`, { token: a.owner.token, body: { code: 'SAME1', kind: 'fixed', valueAmount: 500, isPublic: true } });
+  await h.call('POST', `/v1/offers/coupons/${c.json.id}/collect`, { token: cust.token }); await h.call('PUT', `/v1/follows/${slug}`, { token: cust.token, body: { on: true } }); await h.call('PUT', `/v1/wishlist/${a.productId}`, { token: cust.token });
+  for (const path of [`/v1/products/${a.productSlug}`, `/v1/stores/${slug}`, '/v1/home?city=khairpur-tamewali', '/v1/search?city=khairpur-tamewali', '/v1/categories', '/v1/cities', '/v1/config', '/v1/flags', '/v1/branding', '/v1/legal/terms', `/v1/products/${a.productSlug}/reviews`])
+    expect((await h.call('GET', path, { token: cust.token })).text, path).toBe((await h.call('GET', path)).text);
+  expect((await h.call('GET', '/v1/offers/state')).status).toBe(401);
+  await h.sql`UPDATE coupons SET is_active = false WHERE code = 'SAME1'`;
+});
+
 describe('collected coupons', () => {
   it('only a collected coupon is used by itself, the best one wins, and it cannot be used twice', async () => {
     const mk = (code: string, valueAmount: number, isPublic: boolean) => h.call('POST', `/v1/seller/${a.sellerId}/coupons`, { token: a.owner.token, body: { code, kind: 'fixed', valueAmount, isPublic } });
@@ -174,7 +184,8 @@ describe('news for customers', () => {
   it('follow, price drop and coming sale: one message each, only to those who asked', async () => {
     const u = await h.user({}), quiet = await h.user({}), slug = (await h.sql`SELECT slug FROM stores WHERE seller_id = ${b.sellerId}`)[0].slug as string;
     expect((await h.call('PUT', `/v1/follows/${slug}`, { token: u.token, body: { on: true } })).json).toEqual({ on: true, followers: 1 });
-    expect((await h.call('GET', `/v1/stores/${slug}`, { token: u.token })).json.follow).toEqual({ followers: 1, following: true });
+    expect((await h.call('GET', `/v1/stores/${slug}`, { token: u.token })).json.follow).toEqual({ followers: 1 });
+    expect((await h.call('GET', `/v1/offers/state?store=${slug}`, { token: u.token })).json.following).toBe(true);
     await followNews(h.sql as never);
     await h.call('PUT', `/v1/wishlist/${b.productId}`, { token: u.token }); expect(await priceDrops(h.sql as never)).toBe(0);
     await h.sql`UPDATE product_variants SET price = 45000 WHERE id = ${b.variantId}`; expect(await priceDrops(h.sql as never)).toBe(1); expect(await priceDrops(h.sql as never)).toBe(0);
@@ -200,6 +211,9 @@ describe('facts only where they belong', () => {
     const mk = async (slug: string, sku: string) => { const r = await h.call('POST', `/v1/seller/${a.sellerId}/products`, { token: a.owner.token, body: body(await cat(slug), sku) }); expect(r.status, r.text).toBe(201); await h.sql`UPDATE products SET status = 'published', published_at = now() WHERE id = ${r.json.id}`; return (await h.call('GET', `/v1/products/${r.json.slug}`)).json.about; };
     expect(await mk('mobiles', 'M1')).toEqual({ warranty: { kind: 'shop', months: 6 }, pta: 'approved', condition: 'used', brand: { name: 'Samsung', slug: 'samsung' }, specs: [{ en: 'RAM', ur: 'ریم', value: '8 GB' }] });
     expect(await mk('grocery', 'G1')).toEqual({ warranty: null, pta: null, condition: null, brand: null, specs: [] });
+    const [m1] = await h.sql`SELECT p.id FROM products p JOIN product_variants v ON v.product_id = p.id WHERE v.sku = 'M1'`, edit = await h.call('PATCH', `/v1/seller/${a.sellerId}/products/${m1.id}`, { token: a.owner.token, body: { warrantyKind: 'company' } }); expect(edit.status, edit.text).toBe(200);
+    expect((await h.sql`SELECT warranty_kind, warranty_months, pta, condition, status, attributes FROM products WHERE id = ${m1.id as string}`)[0]).toEqual({ warranty_kind: 'company', warranty_months: 6, pta: 'approved', condition: 'used', status: 'pending_review', attributes: { ram: '8 GB' } });
+    await h.sql`UPDATE products SET status = 'published' WHERE id = ${m1.id as string}`;
     const s = async (q: string) => (await h.call('GET', `/v1/search?city=khairpur-tamewali&category=mobiles${q}`)).json;
     expect((await s('')).filters).toMatchObject({ brands: [{ slug: 'samsung', n: 1 }], condition: true, pta: true });
     expect((await s('&brand=samsung&condition=used&pta=1')).items.length).toBe(1); expect((await s('&condition=new')).items.some((x: any) => x.title_en === 'Phone X')).toBe(false); expect(Array.isArray((await s("&brand=x'%20OR%201=1")).items)).toBe(true);

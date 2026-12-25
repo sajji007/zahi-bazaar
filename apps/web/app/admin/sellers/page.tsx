@@ -4,9 +4,11 @@ import { api, API_URL, freshToken } from '@/lib/api';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { askReason } from '@/components/admin';
 import { MapLink } from '@/components/location';
+import { Agreement, TaxNumbers } from '@/components/Agreement';
+import { Toggle } from '@/components/admin';
 
 type S = { id: string; business_name: string; status: string; city_id: string; owner_name?: string; contact_phone?: string; created_at: string };
-type D = { seller: Record<string, any>; documents: { id: string; doc_type: string; status: string; storage_key: string; created_at: string }[];
+type D = { agreement?: { on: boolean; missing: boolean }; seller: Record<string, any>; documents: { id: string; doc_type: string; status: string; storage_key: string | null; created_at: string }[];
   requirements: { doc_type: string; label_en: string; is_required: boolean }[] };
 const STATUS: Record<string, string> = { pending_verification: 'Waiting for approval', approved: 'Approved', rejected: 'Rejected', suspended: 'Suspended', temporarily_closed: 'Closed for now', removed: 'Hatai hui' };
 const DO: Record<string, [string, string[]]> = { approve: ['Manzoor karein', ['pending_verification', 'rejected']], reject: ['Radd karein', ['pending_verification']], suspend: ['Rok dein', ['approved', 'temporarily_closed']], reinstate: ['Dobara kholein', ['suspended', 'temporarily_closed']],
@@ -47,7 +49,7 @@ export default function Sellers() {
           <MapLink p={detail.data.seller} label="Shop on map" />
           <b>Documents</b>
           {(() => {
-            const docs = detail.data.documents; const reqs = detail.data.requirements ?? [];
+            const docs = detail.data.documents.filter((x) => x.storage_key); const reqs = detail.data.requirements ?? [];
             const latest = (t: string) => docs.find((d) => d.doc_type === t);
             const missing = reqs.filter((r) => r.is_required && latest(r.doc_type)?.status !== 'accepted');
             return <>
@@ -59,13 +61,17 @@ export default function Sellers() {
                   <b style={{ minWidth: 120 }}>{r.label_en}</b>{!r.is_required && <span className="muted">(optional)</span>}
                   {!d ? <span className="badge gray">not uploaded</span> : <>
                     <span className={`badge ${d.status === 'accepted' ? 'green' : d.status === 'rejected' ? 'red' : 'orange'}`}>{d.status === 'submitted' ? 'waiting for review' : d.status}</span>
-                    <button className="btn ghost" onClick={() => viewDoc(d.storage_key)}>View</button>
+                    <button className="btn ghost" onClick={() => viewDoc(d.storage_key!)}>View</button>
                     {d.status !== 'accepted' && <button className="btn ghost" onClick={() => act.run(() => api(`/admin/sellers/${open}/documents/${d.id}`, { method: 'POST', body: { accept: true } }), 'Accepted').then(detail.reload)}>Accept</button>}
                     {d.status !== 'rejected' && <button className="btn ghost" onClick={() => { if (confirm('Reject this document? The seller will be asked to upload it again.')) act.run(() => api(`/admin/sellers/${open}/documents/${d.id}`, { method: 'POST', body: { accept: false } }), 'Rejected').then(detail.reload); }}>Reject</button>}
                   </>}
                 </div>); })}
             </>;
           })()}
+          <p className="muted">Naya kaghaz manzoor hote hi purani tasveer khud mit jati hai.</p>
+          <Agreement key={open} sellerId={open} staff />
+          <TaxNumbers key={`t${open}`} sellerId={open} ntn={detail.data.seller.ntn} strn={detail.data.seller.strn} onDone={detail.reload} />
+          {detail.data.seller.status === 'approved' && <div className="row between"><span><b>&quot;Asli dukaan&quot; ka nishan</b><br /><small className="muted">Sirf tab dein jab aap ne dukaan khud dekhi ho aur saman asli ho.</small></span><Toggle on={!!detail.data.seller.is_verified} label="Asli dukaan ka nishan" disabled={act.busy} onClick={() => { const on = !detail.data!.seller.is_verified; if (on && !confirm('Kya aap ne yeh dukaan khud dekhi hai? Gahak is nishan par bharosa karega.')) return; act.run(() => api(`/admin/sellers/${open}/badge`, { method: 'PUT', body: { on } }), on ? 'Nishan de diya' : 'Nishan hata diya').then(detail.reload); }} /></div>}
           {detail.data.seller.status === 'approved' && (() => { const f = feat.data?.stores.find((x) => x.seller_id === open); return <div className="row between"><span className="muted">{f ? `Pehle page par "Numaya dukaan": ${new Date(f.ends_at).toLocaleDateString('en-PK')} tak` : 'Pehle page par numaya nahi.'}</span>
             <button className="btn ghost sm" onClick={() => f ? act.run(() => api(`/admin/featured-stores/${f.id}`, { method: 'DELETE' }), 'Hata di').then(feat.reload) : (() => { const d = Number(prompt('Kitne din ke liye?', '7')); if (d >= 1) act.run(() => api('/admin/featured-stores', { method: 'POST', body: { sellerId: open, days: Math.round(d) } }), 'Pehle page par aa gayi').then(feat.reload); })()}>{f ? 'Hatayein' : 'Pehle page par dikhayein'}</button></div>; })()}
           {detail.data.seller.status === 'approved' && <div className={`alert ${detail.data.seller.new_orders_restricted ? 'err' : 'info'} row between`}><span>{detail.data.seller.new_orders_restricted ? `Naye orders band: ${detail.data.seller.restriction_reason ?? ''}` : 'Naye orders aa sakte hain.'}</span>

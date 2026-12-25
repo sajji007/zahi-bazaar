@@ -1,6 +1,6 @@
 // The On/Off switches in the owner's words: name, what stops when it is off, and the group it stands in.
 export type Flag = { key: string; enabled: boolean; name_en: string | null; name_ur: string | null; description: string | null; category: string; depends_on: string[];
-  not_built: string | null; dependents: string[]; allowed_scopes: string[]; overrides: { scope_type: string; scope_value: string; label: string; enabled: boolean }[] };
+  not_built: string | null; needs?: string[] | null; dependents: string[]; allowed_scopes: string[]; overrides: { scope_type: string; scope_value: string; label: string; enabled: boolean }[] };
 
 export const GROUPS: { key: string; title: string; note: string; icon: string; color: string }[] = [
   { key: 'use', title: 'Bazaar aur order', note: 'Kharidari, ada karna, naye account', icon: 'cart', color: '#FF7A1F' },
@@ -45,7 +45,15 @@ export const SWITCH: Record<string, [string, string, string]> = {
   flash_sales: ['marketing', 'Flash sale', 'Chalti sale ruk jayegi aur asal qeemat lagegi'],
   coupons: ['marketing', 'Coupon', 'Coupon code kaam nahi karega'],
   featured_stores: ['marketing', 'Numaya dukaanein', 'Pehle page par numaya dukaanein nazar nahi aayengi'],
-  referral_system: ['marketing', 'Dost ko bulao', ''], loyalty_program: ['marketing', 'Points', ''], sponsored_products: ['marketing', 'Paise de kar upar aana', ''],
+  referral_system: ['marketing', 'Dost ko lao', 'Naye dost par inaam nahi milega. Mile hue coupon chalte rahenge'], loyalty_program: ['marketing', 'Coins', 'Naye coins nahi milenge aur purane istemal nahi honge. On karne par wapas'],
+  collect_coupons: ['marketing', 'Coupon jama karna', 'Coupon sirf code likh kar lagega'], bundle_deals: ['marketing', 'Koi bhi 3 lein', 'Dukaanon ki deal ruk jayegi, aam qeemat lagegi'], upcoming_sales: ['marketing', 'Aane wali sale', 'Sale shuru hone se pehle nazar nahi aayegi'],
+  free_delivery_bar: ['marketing', 'Itna aur lein, delivery free', 'Cart ki patti chhup jayegi. Free delivery ka usool wahi rahega'], late_credit: ['marketing', 'Der par muawza', 'Der hone par coupon nahi milega'], price_protection: ['marketing', 'Qeemat giri to farq wapas', 'Farq ka coupon nahi milega'],
+  one_trip: ['delivery', 'Kai dukaanein, aik chakkar', 'Har dukaan ki poori delivery fees lagegi'],
+  follow_shops: ['customer', 'Dukaan ko follow karna', 'Follow ka button chhup jayega, nayi cheezon ki khabar ruk jayegi'], similar_items: ['customer', 'Is jaisi aur cheezein', 'Saman ke page se chhup jayengi'], price_alerts: ['customer', 'Qeemat kam hone ki khabar', 'Pasand ki cheez sasti ho to khabar nahi jayegi'],
+  bulk_requests: ['customer', 'Zyada saman ka rate', 'Gahak naya rate nahi pooch sakega. Mana hua rate chalta rahega'], money_back_promise: ['customer', 'Paise wapas ka waada', 'Nishan chhup jayega. Wapsi ka usool wahi rahega'], warranty_info: ['customer', 'Warranty', 'Warranty nazar nahi aayegi'], pta_badge: ['customer', 'PTA approved', 'PTA ka nishan chhup jayega'],
+  used_items: ['customer', 'Istemal shuda alag', 'Purane saman ka nishan aur chunao chhup jayega'], brand_price_filter: ['customer', 'Brand aur qeemat se dhoondna', 'Brand ke button chhup jayenge'], spec_table: ['customer', 'Tafseel ka table', 'Table chhup jayega'],
+  verified_badge: ['sellers', '"Asli dukaan" ka nishan', 'Nishan kisi dukaan par nazar nahi aayega'], seller_agreement: ['sellers', 'Dukaan ka agreement', 'Nayi dukaan baghair dastkhat manzoor ho sakegi'], require_ntn: ['sellers', 'NTN lazmi', 'Dukaan baghair tax number ke manzoor ho sakegi'], clean_documents: ['sellers', 'Purane kaghaz khud mitana', 'Shanakhti card ki purani tasveerein mehfooz rahengi'],
+  sponsored_products: ['marketing', 'Paise de kar upar aana', ''],
   alert_orders: ['alerts', 'Naya order', 'Kisi dukaan ke naye order ki khabar nahi aayegi'],
   alert_late_orders: ['alerts', 'Dukaan ne order ka jawab nahi diya', 'Khabar nahi aayegi'],
   alert_summary: ['alerts', 'Roz raat ka khulasa', 'Raat ko din bhar ka hisaab nahi aayega'],

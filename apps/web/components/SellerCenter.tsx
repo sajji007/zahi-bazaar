@@ -9,6 +9,8 @@ import { Msg, useAction, useApi } from '@/components/ui';
 import { SellerProducts } from '@/components/SellerProducts';
 import { SellerCoupons, SellerMoney, SellerReturns, SellerReviews, SellerTeam } from '@/components/SellerMore';
 import { SellerOrders } from '@/components/SellerOrders';
+import { SellerBulk, SellerDeals } from '@/components/SellerOffers';
+import { Agreement } from '@/components/Agreement';
 import { ShareShop, ShopLook } from '@/components/ShopLook';
 import { Icon } from '@/components/icons';
 import { WorkBar, WorkDoor } from '@/components/WorkDoor';
@@ -17,8 +19,8 @@ import { ChatList, ChatRoom } from '@/components/Chat';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
 
 const STATUS_LABEL: Record<string, string> = { pending_verification: 'Manzoori ka intezar', rejected: 'Manzoor nahi hui', suspended: 'Rok di gayi', temporarily_closed: 'Filhal band', draft: 'Adhoori' };
-const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', chat: 'Chat', products: 'Saman', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai', returns: 'Wapsi', money: 'Hisab', coupons: 'Coupons', reviews: 'Raaye', team: 'Team' };
-const TAB_ICON: Record<string, string> = { dashboard: 'home', orders: 'box', chat: 'chat', products: 'tag', shop: 'shop', delivery: 'truck', documents: 'page', earnings: 'chart', returns: 'back', money: 'cash', coupons: 'bolt', reviews: 'star', team: 'user' };
+const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', chat: 'Chat', products: 'Saman', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai', returns: 'Wapsi', money: 'Hisab', offers: 'Offer aur rate', coupons: 'Coupons', reviews: 'Raaye', team: 'Team' };
+const TAB_ICON: Record<string, string> = { dashboard: 'home', orders: 'box', chat: 'chat', products: 'tag', shop: 'shop', delivery: 'truck', documents: 'page', earnings: 'chart', returns: 'back', money: 'cash', offers: 'heart', coupons: 'bolt', reviews: 'star', team: 'user' };
 const UR_DAYS = ['Itwar', 'Peer', 'Mangal', 'Budh', 'Jumeraat', 'Juma', 'Hafta'];
 const ORDER_STATUS: Record<string, string> = {
   pending: 'Naya order', confirmed: 'Qabool', preparing: 'Tayyar ho raha hai', ready_for_pickup: 'Uthane ke liye tayyar', assigned_for_delivery: 'Rider ko diya',
@@ -28,7 +30,7 @@ const ACTION_LABEL: Record<string, string> = {
   confirmed: 'Order qabool karein', cancelled: 'Cancel karein', preparing: 'Tayyari shuru karein', ready_for_pickup: 'Tayyar hai', assigned_for_delivery: 'Le jane wale ko dein',
   shipped: 'Courier ko de diya', out_for_delivery: 'Raste mein nikla', delivered: 'Gahak ko de diya', delivery_failed: 'Nahi de saka', returned: 'Dukaan par wapas aaya' };
 const SETUP_LABEL: Record<string, [string, string]> = {
-  documents: ['Shanakhti card ki dono taraf ki tasveer', 'documents'], approved: ['Zahi Bazaar aap ki dukaan manzoor kare', 'documents'], location: ['Dukaan naqshe par lagayein', ''],
+  documents: ['Shanakhti card ki dono taraf ki tasveer', 'documents'], agreement: ['Agreement par dastkhat', 'documents'], approved: ['Zahi Bazaar aap ki dukaan manzoor kare', 'documents'], location: ['Dukaan naqshe par lagayein', ''],
   delivery: ['Delivery ka charge aur ilaqa', 'delivery'], first_product: ['Pehla saman dalein', 'products'], live: ['Pehla saman live ho', 'products'] };
 /** How a delivery time reads for customers: "30 min", "1 hour", "1.5 hours", "1 day". */
 function etaText(m: number): string {
@@ -398,7 +400,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
   if (!mine.data) return <Msg error={mine.error} />;
   if (!seller) return official ? <div className="alert info">Is account ko Official Store chalane ki ijazat nahi (official_store.manage).</div> : <><Register onDone={mine.reload} /><WorkBar kind="seller" /></>;
   const approved = seller.status === 'approved';
-  const tabs = ['dashboard', 'orders', ...(chat && approved ? ['chat'] : []), 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings', 'money', 'returns', 'coupons', 'reviews', 'team'] : [])].filter((t) => !({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t] || off(({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t]));
+  const tabs = ['dashboard', 'orders', ...(chat && approved ? ['chat'] : []), 'products', 'shop', 'delivery', 'documents', ...(approved ? ['offers', 'earnings', 'money', 'returns', 'coupons', 'reviews', 'team'] : [])].filter((t) => !({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t] || off(({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t]));
   const owner = (seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true;
   return (
     <div className={`stack seller3${tab === 'dashboard' ? '' : ' intab'}`}>
@@ -407,7 +409,8 @@ export default function SellerCenter({ official = false }: { official?: boolean 
         <div><div className="muted">{official ? 'Meri apni dukaan' : 'Assalam o Alaikum'}</div><h1 style={{ margin: 0 }}>{official ? 'Products, orders aur kamai' : seller.business_name}</h1></div>
         {shops.length > 1 && <select style={{ width: 'auto' }} value={seller.id} onChange={(e) => setSel(e.target.value)}>{shops.map((s) => <option key={s.id} value={s.id}>{s.business_name}</option>)}</select>}</div>
       {!approved && <div className="alert info">Status: <b>{STATUS_LABEL[seller.status] ?? seller.status.replaceAll('_', ' ')}</b>. {seller.rejection_reason ?? (seller.status === 'pending_verification' ? 'Neeche apne documents upload karein. Zahi Bazaar check kar ke aap ki dukaan approve karega.' : '')}</div>}
-      {['pending_verification', 'rejected'].includes(seller.status) && <Documents sellerId={seller.id} compact />}
+      {['pending_verification', 'rejected'].includes(seller.status) && <><Documents sellerId={seller.id} compact /><Agreement key={seller.id} sellerId={seller.id} onSigned={setup.reload} /></>}
+      {approved && !official && tab === 'dashboard' && setup.data?.steps.some((s) => s.key === 'agreement' && !s.done) && <div className="alert info row between"><span>Zahi Bazaar ka agreement parh kar dastkhat karein.</span><button type="button" className="btn sm" onClick={() => setTab('documents')}>Kholein</button></div>}
       {seller.new_orders_restricted && <div className="alert err">Naye orders ruke hue hain: {seller.restriction_reason}</div>}
       {alertMsg && <div className="alert ok row between" role="status"><span>{alertMsg}</span><span className="row" style={{ gap: 6 }}>
         <button className="btn" onClick={() => { setTab('orders'); setAlertMsg(null); }}>Orders kholein</button><button className="btn ghost" onClick={() => setAlertMsg(null)}>Band karein</button></span></div>}
@@ -437,7 +440,8 @@ export default function SellerCenter({ official = false }: { official?: boolean 
       {tab === 'delivery' && <Delivery sellerId={seller.id} onSaved={setup.reload} />}
       {tab === 'shop' && <><MyShop sellerId={seller.id} isOwner={(seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true} onSaved={mine.reload} />
         {approved && <ShopHours sellerId={seller.id} />}</>}
-      {tab === 'documents' && !['pending_verification', 'rejected'].includes(seller.status) && <Documents sellerId={seller.id} />}
+      {tab === 'documents' && !['pending_verification', 'rejected'].includes(seller.status) && <>{!official && <Agreement key={seller.id} sellerId={seller.id} onSigned={setup.reload} />}<Documents sellerId={seller.id} /></>}
+      {tab === 'offers' && approved && <><SellerBulk sellerId={seller.id} /><SellerDeals sellerId={seller.id} /></>}
       {tab === 'earnings' && approved && <Earnings sellerId={seller.id} />}
       {tab === 'returns' && <SellerReturns sellerId={seller.id} />}
       {tab === 'money' && <SellerMoney sellerId={seller.id} owner={owner} />}

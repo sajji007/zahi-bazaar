@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, mediaUrl, rs } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';
 import { Icon } from './icons';
+import { useFlagOn } from '@/lib/flags';
 
 export function useApi<T>(path: string | null, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
@@ -43,10 +44,10 @@ export function useAction() {
 }
 
 export type Card = { id: string; slug: string; title_en: string; title_ur?: string | null; price: number; list_price: number;
-  image_key?: string | null; store_name: string; rating_avg?: number | string; rating_count?: number; sold_count?: number; is_local?: boolean };
+  image_key?: string | null; store_name: string; rating_avg?: number | string; rating_count?: number; sold_count?: number; is_local?: boolean; condition?: string; store_verified?: boolean };
 
 export function ProductCard({ p }: { p: Card }) {
-  const { locale } = useI18n();
+  const { locale } = useI18n(), used = useFlagOn('used_items') && p.condition && p.condition !== 'new', checked = useFlagOn('verified_badge') && p.store_verified;
   const off = Number(p.list_price) > Number(p.price) ? Math.round((1 - Number(p.price) / Number(p.list_price)) * 100) : 0;
   return (
     <Link href={`/p/${p.slug}`} className="pcard">
@@ -56,6 +57,7 @@ export function ProductCard({ p }: { p: Card }) {
           ? <img src={mediaUrl(p.image_key)} alt={p.title_en} loading="lazy" />
           // eslint-disable-next-line @next/next/no-img-element
           : <img className="noimg" src="/brand/zahi-bazaar-logo-transparent.png" alt="" loading="lazy" />}
+        {used && <span className="usedtag">{p.condition === 'used' ? (locale === 'ur' ? 'استعمال شدہ' : 'Used') : (locale === 'ur' ? 'مرمت شدہ' : 'Refurbished')}</span>}
         {off > 0 && <span className="off">{locale === 'ur' ? `${off}٪ رعایت` : `${off}% off`}</span>}
       </div>
       <div className="b">
@@ -63,7 +65,7 @@ export function ProductCard({ p }: { p: Card }) {
         <div className="price">{rs(p.price)} {off > 0 && <span className="strike">{rs(p.list_price)}</span>}</div>
         {(Number(p.rating_count) > 0 || Number(p.sold_count) > 0) && <div className="pmeta">{Number(p.rating_count) > 0 && <span><i className="stars">★</i> {Number(p.rating_avg).toFixed(1)} ({p.rating_count})</span>}
           {Number(p.sold_count) > 0 && <span>{locale === 'ur' ? `${p.sold_count} فروخت` : `${p.sold_count} sold`}</span>}</div>}
-        <div className="muted pstore">{p.store_name}</div>
+        <div className="muted pstore">{p.store_name}{checked && <span className="tick" title={locale === 'ur' ? 'اصلی دکان' : 'Checked shop'}><Icon name="check" size={12} /></span>}</div>
       </div>
     </Link>
   );

@@ -20,6 +20,7 @@ export const ROOMS: Room[] = [
     { title: 'Commission aur fees', items: [
       { href: '/admin/commission', label: 'Commission', icon: 'cash', note: 'Dukaan, category ya sheher ke hisaab se' },
       { href: '/admin/fees', label: 'Dukaan ki fees', icon: 'page', note: 'Mahana ya khaas fees' },
+      { href: '/admin/offers', label: 'Offer aur inaam', icon: 'star', note: 'Coins, dost ka inaam, der ka muawza' },
       { href: '/admin/coupons', label: 'Coupons', icon: 'tag', note: 'Discount code' },
     ] },
     { title: 'Hifazat', items: [

@@ -24,7 +24,7 @@ export function SellerOrders({ sellerId, shopName, next, label, action }: { sell
   const send = (id: string, body: object) => act.run(() => api(`/seller/${sellerId}/orders/${id}/status`, { method: 'POST', body }), 'Ho gaya').then(() => { setWhy(null); list.reload(); });
   const move = (id: string, to: string) => {
     if (to === 'delivery_failed') { setWhy(id); return; }
-    if (to === 'delivered') { const code = prompt('Gahak se 6 hindson wala delivery code poochein aur yahan likhein'); if (code) send(id, { to, code }); return; }
+    if (to === 'delivered') { const code = prompt('Gahak se 4 hindson wala delivery code poochein aur yahan likhein'); if (code) send(id, { to, code }); return; }
     if (to === 'cancelled') { const note = prompt('Wajah (gahak ko nazar aayegi)'); if (note) send(id, { to, note }); return; }
     send(id, { to });
   };

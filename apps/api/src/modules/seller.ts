@@ -386,7 +386,7 @@ sellerRoutes.patch('/seller/:sellerId/products/:productId', async (c) => {
   const productId = param(c, 'productId');
   const b = await body(c, patchOf(productSchema.omit({ variants: true })));
   await inTx(c, async (tx) => {
-    const [cur] = await tx`SELECT status, category_id FROM products WHERE id = ${productId} AND seller_id = ${sellerId} FOR UPDATE`;
+    const [cur] = await tx`SELECT status, category_id, title_en FROM products WHERE id = ${productId} AND seller_id = ${sellerId} FOR UPDATE`;
     if (!cur) fail('not_found', 'Product not found');
     if (b.categoryId) await checkCategory(tx, b.categoryId, sellerId);
     // content edits to a live listing send it back to review; price/stock edits are on variants and stay live

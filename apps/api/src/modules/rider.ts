@@ -69,7 +69,7 @@ riderRoutes.get('/assignments', async (c) => {
       FROM delivery_assignments da JOIN shipments sh ON sh.id = da.shipment_id JOIN seller_orders so ON so.id = sh.seller_order_id
       JOIN orders o ON o.id = so.order_id JOIN stores st ON st.id = so.store_id JOIN sellers s ON s.id = so.seller_id
      WHERE da.assignee_user_id = ${p.userId} AND da.assignee_type = 'rider' AND da.status IN ('assigned','picked_up','out_for_delivery')
-     ORDER BY da.created_at`;
+     ORDER BY o.placed_at, o.id, da.created_at`;
   return c.json({ assignments: rows });
 });
 

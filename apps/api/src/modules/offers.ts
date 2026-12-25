@@ -24,9 +24,10 @@ const openCoupon = (db: Db) => db`c.is_public AND c.user_id IS NULL AND c.is_act
   AND (c.usage_limit IS NULL OR c.used_count < c.usage_limit)`;
 
 // ---------------------------------------------------------------- what the item page and the shop page show
-export async function shopOffers(db: Db, sellerId: string, userId: string | null, productId?: string) {
+// These pages are kept near the visitors for some seconds (deploy/pages-front). So nothing personal may be in here: that is asked separately, at /offers/state.
+export async function shopOffers(db: Db, sellerId: string, productId?: string) {
   const [collect, coupons, bundles] = await Promise.all([flagEnabled(db, 'collect_coupons'), flagEnabled(db, 'coupons'), flagEnabled(db, 'bundle_deals')]);
-  const cs = collect && coupons ? await db`SELECT ${couponCols(db)}, EXISTS (SELECT 1 FROM collected_coupons k WHERE k.coupon_id = c.id AND k.user_id = ${userId}) AS collected
+  const cs = collect && coupons ? await db`SELECT ${couponCols(db)}
       FROM coupons c WHERE ${openCoupon(db)} AND (c.seller_id = ${sellerId} OR c.seller_id IS NULL) AND NOT c.is_welcome ORDER BY c.seller_id IS NULL, c.created_at DESC LIMIT 6` : [];
   const ds = bundles ? await db`SELECT d.id, d.title, d.qty, d.price, d.ends_at, (SELECT json_agg(x) FROM (SELECT p.id, p.slug, p.title_en, p.title_ur,
         (SELECT min(zb_unit_price(v.id, v.price, v.sale_price)) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS price,
@@ -36,6 +37,14 @@ export async function shopOffers(db: Db, sellerId: string, userId: string | null
         AND (${productId ?? null}::uuid IS NULL OR EXISTS (SELECT 1 FROM bundle_deal_items i WHERE i.deal_id = d.id AND i.product_id = ${productId ?? null})) ORDER BY d.created_at DESC LIMIT 5` : [];
   return { coupons: cs, deals: ds.filter((d) => (d.items as unknown[] | null)?.length) };
 }
+
+/** What is this person's own on an item or shop page: which coupons he has, whether he follows, whether he wants to be reminded. */
+offerRoutes.get('/offers/state', async (c) => {
+  const p = requireUser(c.get('principal')), db = c.get('db'), store = c.req.query('store') ?? '', product = uuid.safeParse(c.req.query('product')).data ?? null;
+  const [[f], ks, rs] = await Promise.all([db`SELECT 1 AS yes FROM store_follows f JOIN stores st ON st.id = f.store_id WHERE f.user_id = ${p.userId} AND st.slug = ${store}`,
+    db`SELECT coupon_id FROM collected_coupons WHERE user_id = ${p.userId}`, product ? db`SELECT 1 FROM sale_reminders WHERE user_id = ${p.userId} AND product_id = ${product} AND NOT sent AND starts_at > now()` : []]);
+  return c.json({ following: !!f, coupons: ks.map((k) => k.coupon_id), reminded: rs.length > 0 });
+});
 
 /** "More like this": the same category and words of the title, near in price, things that can be bought now. */
 offerRoutes.get('/products/:slug/similar', async (c) => {

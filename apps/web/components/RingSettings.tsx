@@ -11,10 +11,10 @@ const NAME: Record<string, Record<string, [string, string, string?]>> = {
     money: ['Commission ki payment', 'Dukaandar ne raqam bheji'], customers: ['Naya gahak', 'Kisi ne account banaya'], seller_changes: ['Dukaan mein tabdeeli', 'Manzoor, band ya dobara khuli'], deletes: ['Kuch hataya gaya', 'Dukaan, saman ya account'], other: ['Baqi khabrein', ''] },
   seller: { orders: ['Naya order', 'Order aaye ya gahak cancel kare', 'Is ke baghair naye order ka pata nahi chalega'], chat: ['Chat', 'Gahak ka sawal'], stock: ['Stock kam', 'Koi cheez khatam hone lage'], products: ['Saman ki manzoori', 'Live hua ya wapas aaya'], money: ['Hisab', 'Commission aur payment'], summary: ['Roz raat ka khulasa', 'Aaj ke order aur sale'], other: ['Dukaan ki khabar', 'Manzoori aur Zahi Bazaar ke paighaam'] },
   rider: { work: ['Naya kaam', 'Koi delivery mile', 'Is ke baghair naye kaam ka pata nahi chalega'], other: ['Baqi khabrein', 'Zahi Bazaar ke paighaam'] },
-  customer: { orders: ['Order ki khabar', 'Qabool hua, nikla, pohancha'], chat: ['Dukaan ka jawab', 'Chat ka naya paighaam'], other: ['Baqi khabrein', 'Madad, account waghera'] },
+  customer: { orders: ['Order ki khabar', 'Qabool hua, nikla, pohancha'], chat: ['Dukaan ka jawab', 'Chat ka naya paighaam'], offers: ['Offer aur coupon', 'Qeemat kam, sale, pasand ki dukaan'], other: ['Baqi khabrein', 'Madad, account waghera'] },
 };
-const UR: Record<string, [string, string]> = { orders: ['آرڈر کی خبر', 'قبول ہوا، نکلا، پہنچا'], chat: ['دکان کا جواب', 'چیٹ کا نیا پیغام'], other: ['باقی خبریں', 'مدد، اکاؤنٹ وغیرہ'] };
-const EN: Record<string, [string, string]> = { orders: ['Order news', 'Confirmed, on the way, delivered'], chat: ['Replies from shops', 'New chat messages'], other: ['Everything else', 'Help, account and so on'] };
+const UR: Record<string, [string, string]> = { orders: ['آرڈر کی خبر', 'قبول ہوا، نکلا، پہنچا'], chat: ['دکان کا جواب', 'چیٹ کا نیا پیغام'], offers: ['آفر اور کوپن', 'قیمت کم، سیل، پسند کی دکان'], other: ['باقی خبریں', 'مدد، اکاؤنٹ وغیرہ'] };
+const EN: Record<string, [string, string]> = { orders: ['Order news', 'Confirmed, on the way, delivered'], chat: ['Replies from shops', 'New chat messages'], offers: ['Offers and coupons', 'Price drops, sales, shops you follow'], other: ['Everything else', 'Help, account and so on'] };
 
 export function RingSettings({ app, ur }: { app: AppName | 'customer'; ur?: boolean }) {
   const q = useApi<{ kinds: { key: string; on: boolean }[] }>(`/notifications/kinds?app=${app}`), act = useAction();

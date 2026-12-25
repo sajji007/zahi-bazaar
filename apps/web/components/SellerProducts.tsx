@@ -7,13 +7,15 @@ import { useFlagOn } from '@/lib/flags';
 import { uploadFile } from '@/lib/upload';
 import { Icon } from './icons';
 import { ProductFile, ProductOptions } from './SellerMore';
+import { FactsForm, factsBody, NO_FACTS, type ItemFacts } from './FactsForm';
 import { Msg, useAction, useApi } from './ui';
 
 const PRODUCT_STATUS: Record<string, string> = { draft: 'Abhi live nahi', pending_review: 'Check ho raha hai', published: 'Live', rejected: 'Theek karna hai', archived: 'Chhupa hua' };
 type ProductRow = { pinned?: boolean; id: string; slug: string; title_en: string; status: string; moderation_note: string | null; image_key: string | null;
   variants: { id: string; sku: string; price: number; salePrice: number | null; onHand: number | null; reserved: number | null }[] | null };
 type ProductDetail = { product: { id: string; slug: string; status: string; title_en: string; title_ur: string | null; description_en: string | null;
-  category_id: string; moderation_note: string | null; was_live: boolean; publish_at: string | null; unpublish_at: string | null };
+  category_id: string; moderation_note: string | null; was_live: boolean; publish_at: string | null; unpublish_at: string | null;
+  condition?: string; warranty_kind?: string | null; warranty_months?: number | null; pta?: string | null; attributes?: Record<string, string> | null; brand_name?: string | null };
   variants: { id: string; sku: string; price: number; sale_price: number | null; is_active: boolean; options: Record<string, string> | null; on_hand: number | null; reserved: number | null }[];
   images: { id: string; storage_key: string }[] };
 
@@ -43,11 +45,12 @@ function StockBox({ sellerId, v, onDone }: { sellerId: string; v: { id: string; 
 
 function EditProduct({ sellerId, id, cats, onClose, own }: { own?: boolean; sellerId: string; id: string; cats: { id: string; name_en: string }[]; onClose: (changed: boolean) => void }) {
   const d = useApi<ProductDetail>(`/seller/${sellerId}/products/${id}`, [id]);
-  const [f, setF] = useState<null | { titleEn: string; titleUr: string; descriptionEn: string; categoryId: string; price: string; salePrice: string }>(null);
+  const [f, setF] = useState<null | { titleEn: string; titleUr: string; descriptionEn: string; categoryId: string; price: string; salePrice: string }>(null), [fx, setFx] = useState<ItemFacts>(NO_FACTS), [fx0, setFx0] = useState('');
   const act = useAction();
   useEffect(() => {
     if (!d.data || f) return;
-    const v = d.data.variants[0];
+    const v = d.data.variants[0], q = d.data.product;
+    const facts = { brandName: q.brand_name ?? '', condition: q.condition ?? 'new', warrantyKind: q.warranty_kind ?? '', warrantyMonths: q.warranty_months ? String(q.warranty_months) : '', pta: q.pta ?? '', attributes: q.attributes ?? {} }; setFx(facts); setFx0(JSON.stringify(facts));
     setF({ titleEn: d.data.product.title_en, titleUr: d.data.product.title_ur ?? '', descriptionEn: d.data.product.description_en ?? '',
       categoryId: d.data.product.category_id, price: v ? String(Number(v.price) / 100) : '', salePrice: v?.sale_price != null ? String(Number(v.sale_price) / 100) : '' });
   }, [d.data, f]);
@@ -56,10 +59,10 @@ function EditProduct({ sellerId, id, cats, onClose, own }: { own?: boolean; sell
   const priceN = Number(f.price), saleN = f.salePrice ? Number(f.salePrice) : null;
   const priceErr = !(priceN > 0) ? 'Qeemat rupay mein likhein' : null;
   const saleErr = saleN != null && (!(saleN > 0) || saleN >= priceN) ? `Sasti qeemat asal qeemat (Rs ${f.price}) se kam honi chahiye. Riayat nahi to khali chhorein.` : null;
-  const textChanged = f.titleEn !== pr.title_en || f.titleUr !== (pr.title_ur ?? '') || f.descriptionEn !== (pr.description_en ?? '') || f.categoryId !== pr.category_id;
+  const textChanged = f.titleEn !== pr.title_en || f.titleUr !== (pr.title_ur ?? '') || f.descriptionEn !== (pr.description_en ?? '') || f.categoryId !== pr.category_id || JSON.stringify(fx) !== fx0;
   const save = () => (priceErr || saleErr) ? undefined : act.run(async () => {
     if (textChanged) await api(`/seller/${sellerId}/products/${id}`, { method: 'PATCH', body: { titleEn: f.titleEn, titleUr: f.titleUr || undefined,
-      descriptionEn: f.descriptionEn || undefined, categoryId: f.categoryId } });
+      descriptionEn: f.descriptionEn || undefined, categoryId: f.categoryId, ...(JSON.stringify(fx) !== fx0 ? factsBody(fx) : {}) } });
     if (v) await api(`/seller/${sellerId}/variants/${v.id}`, { method: 'PATCH', body: { price: Math.round(priceN * 100), salePrice: saleN != null ? Math.round(saleN * 100) : null } });
     onClose(true);
   }, textChanged && !own && pr.status === 'published' ? 'Mehfooz. Naya naam ya tafseel check ke baad nazar aayegi.' : 'Mehfooz');
@@ -76,6 +79,7 @@ function EditProduct({ sellerId, id, cats, onClose, own }: { own?: boolean; sell
       <label>Naam (English)</label><input value={f.titleEn} onChange={(e) => setF({ ...f, titleEn: e.target.value })} />
       <label>Naam (اردو)</label><input dir="rtl" value={f.titleUr} onChange={(e) => setF({ ...f, titleUr: e.target.value })} />
       <label>Category</label><select value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select>
+      <FactsForm categoryId={f.categoryId} f={fx} set={setFx} />
       <label>Tafseel</label><textarea value={f.descriptionEn} onChange={(e) => setF({ ...f, descriptionEn: e.target.value })} />
       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div><label>Qeemat (Rs)</label><input type="number" min={1} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></div>
@@ -101,7 +105,7 @@ function EditProduct({ sellerId, id, cats, onClose, own }: { own?: boolean; sell
 
 const EMPTY = { titleEn: '', titleUr: '', categoryId: '', descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false };
 function AddProduct({ sellerId, cats, onClose, own }: { sellerId: string; cats: { id: string; name_en: string }[]; onClose: (added?: string) => void; own?: boolean }) {
-  const [f, setF] = useState(EMPTY), [imgs, setImgs] = useState<File[]>([]), act = useAction();
+  const [f, setF] = useState(EMPTY), [imgs, setImgs] = useState<File[]>([]), [fx, setFx] = useState<ItemFacts>(NO_FACTS), act = useAction();
   const urls = useMemo(() => imgs.map((x) => URL.createObjectURL(x)), [imgs]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
   const priceN = Number(f.price), saleN = f.salePrice ? Number(f.salePrice) : null;
@@ -109,7 +113,7 @@ function AddProduct({ sellerId, cats, onClose, own }: { sellerId: string; cats: 
   const ready = f.titleEn.trim().length >= 3 && f.categoryId && priceN > 0 && !bad;
   const save = (live: boolean) => act.run(async () => {
     const r = await api<{ id: string }>(`/seller/${sellerId}/products`, { method: 'POST', body: {
-      titleEn: f.titleEn.trim(), titleUr: f.titleUr || undefined, categoryId: f.categoryId, descriptionEn: f.descriptionEn || undefined, allowCourier: f.allowCourier,
+      titleEn: f.titleEn.trim(), titleUr: f.titleUr || undefined, categoryId: f.categoryId, descriptionEn: f.descriptionEn || undefined, allowCourier: f.allowCourier, ...factsBody(fx),
       variants: [{ sku: f.sku || `SKU-${Date.now()}`, price: Math.round(priceN * 100), salePrice: saleN != null ? Math.round(saleN * 100) : null, stock: Math.max(0, Math.round(Number(f.stock) || 0)) }] } });
     try {
       for (const [n, img] of imgs.entries()) { const u = await uploadFile(img, 'product', sellerId); await api(`/seller/${sellerId}/products/${r.id}/media`, { method: 'POST', body: { mediaId: u.id, sortOrder: n } }); }
@@ -128,6 +132,7 @@ function AddProduct({ sellerId, cats, onClose, own }: { sellerId: string; cats: 
       <div className="threein"><div><label htmlFor="np-p">Qeemat (Rs)</label><input id="np-p" type="number" inputMode="numeric" min={1} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></div>
         <div><label htmlFor="np-s">Riayati (Rs)</label><input id="np-s" type="number" inputMode="numeric" min={0} value={f.salePrice} placeholder="khali" onChange={(e) => setF({ ...f, salePrice: e.target.value })} /></div>
         <div><label htmlFor="np-q">Kitne hain</label><input id="np-q" type="number" inputMode="numeric" min={0} value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} /></div></div>
+      <FactsForm categoryId={f.categoryId} f={fx} set={setFx} />
       <details><summary>Aur tafseel (zaroori nahi)</summary><div className="stack" style={{ marginTop: 10 }}>
         <div><label htmlFor="np-u">Naam (اردو)</label><input id="np-u" dir="rtl" value={f.titleUr} onChange={(e) => setF({ ...f, titleUr: e.target.value })} /></div>
         <div><label htmlFor="np-d">Tafseel</label><textarea id="np-d" value={f.descriptionEn} onChange={(e) => setF({ ...f, descriptionEn: e.target.value })} /></div>

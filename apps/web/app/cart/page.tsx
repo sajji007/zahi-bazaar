@@ -14,7 +14,7 @@ import { Icon } from '@/components/icons';
 type Method = CartLine['method'];
 type Opt = { method: Method; charge: number; etaMinutes?: number; etaDays?: [number, number]; freeAbove?: number | null; minimumOrder?: number };
 type Address = { id: string; label: string; recipient_name: string; line1: string; city_name: string; area_name: string | null; area_id: string | null; city_id: string };
-type Quote = { itemsTotal: number; shippingTotal: number; discountTotal: number; taxTotal: number; includedTax?: number; grandTotal: number };
+type Quote = { itemsTotal: number; shippingTotal: number; discountTotal: number; taxTotal: number; includedTax?: number; grandTotal: number; couponApplied?: string | null; couponDiscount?: number; couponAuto?: boolean; dealDiscount?: number; coins?: { balance: number; usable: number; value: number; used: number } | null; oneTrip?: boolean; shipments?: { sellerId: string; shipping: number }[] };
 
 export default function CartPage() {
   const { t, locale } = useI18n();
@@ -31,6 +31,7 @@ export default function CartPage() {
   const [cityId, setCityId] = useState('');
   const [coupon, setCoupon] = useState(''), welcome = useSetting<string>('marketing.welcome_coupon_code'), couponsOn = useFlagOn('coupons');
   const bankOn = useFlagOn('bank_transfer'), bankText = useSetting<string>('payment.bank_transfer_instructions_en'), [byBank, setByBank] = useState(false), bank = bankOn && authed && byBank;
+  const [useCoins, setUseCoins] = useState(false), [noAuto, setNoAuto] = useState(false), barOn = useFlagOn('free_delivery_bar');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [options, setOptions] = useState<Record<string, Opt[]> | null>(null);
   const [want, setWant] = useState<Record<string, Method>>({}); // what the customer pressed, per shop
@@ -75,11 +76,11 @@ export default function CartPage() {
   const body = useMemo(() => ({
     items: shops.flatMap((s) => s.own.map((l) => ({ variantId: l.variantId, qty: l.qty, method: s.method ?? l.method }))),
     paymentMethod: bank ? 'bank_transfer' : anyHome ? 'cod' : 'pay_at_pickup',
-    couponCode: coupon || null,
+    couponCode: coupon || null, autoCoupon: !coupon && !noAuto, useCoins,
     ...(saved ? { addressId: saved.id } : { guest: { ...f, landmark: f.landmark || undefined, areaId: area?.id ?? null, cityId } }),
-  }), [shops, anyHome, bank, coupon, saved, f, area, cityId]);
+  }), [shops, anyHome, bank, coupon, noAuto, useCoins, saved, f, area, cityId]);
 
-  const update = (id: string, qty: number) => { const n = lines.flatMap((l) => l.variantId !== id ? [l] : qty <= 0 ? [] : [{ ...l, qty: Math.min(100, qty) }]); setLines(n); saveCart(n); setQuote(null); };
+  const update = (id: string, qty: number) => { const n = lines.flatMap((l) => l.variantId !== id ? [l] : qty <= 0 ? [] : [{ ...l, qty: Math.min(1000, qty) }]); setLines(n); saveCart(n); setQuote(null); };
   const mayOrder = authed || guestAllowed;
   const digits = f.phone.replace(/\D/g, '').length;
   const filled = !!saved || (f.name.trim().length >= 2 && digits >= 10 && f.line1.trim().length >= 3 && !!cityId);
@@ -137,6 +138,8 @@ export default function CartPage() {
             {s.common.length > 0 && <div className="ways" role="radiogroup" aria-label={ur ? 'ڈیلیوری' : 'Delivery'}>{s.common.map((o) => (
               <button type="button" role="radio" aria-checked={s.method === o.method} key={o.method} className={s.method === o.method ? 'on' : ''} onClick={() => setWant({ ...want, [s.name]: o.method })}>
                 <Icon name={o.method === 'pickup' ? 'shop' : 'truck'} /><span><b>{methodText(o.method, ur)}</b><small>{[o.charge && !(o.freeAbove && s.sum >= o.freeAbove) ? rs(o.charge) : (ur ? 'مفت' : 'Free'), etaText(o, ur)].filter(Boolean).join(' · ')}</small></span></button>))}</div>}
+            {barOn && (() => { const o = s.common.find((x) => x.method === s.method); if (!o?.freeAbove || !o.charge) return null; const left = o.freeAbove - s.sum, done = left <= 0;
+              return <div className={`freebar${done ? ' done' : ''}`}><span>{done ? <><Icon name="check" size={17} /> {ur ? 'اس دکان کی ڈیلیوری مفت' : 'Free delivery from this shop'}</> : ur ? <>اتنا اور لیں: <b>{rs(left)}</b>، ڈیلیوری مفت</> : <>Add <b>{rs(left)}</b> more, delivery is free</>}</span><i><i style={{ width: `${Math.min(100, Math.round((s.sum / o.freeAbove) * 100))}%` }} /></i>{!done && s.own[0].storeSlug && <Link href={`/store/${s.own[0].storeSlug}`}>{ur ? 'دکان دیکھیں' : 'See the shop'}</Link>}</div>; })()}
             {options && !s.common.some((o) => o.method !== 'pickup') && (destArea || !areas.length
               ? <p className="muted">{ur ? 'یہ دکان آپ کے علاقے میں گھر پر ڈیلیوری نہیں کرتی۔' : 'This shop does not deliver to your area.'}{s.common.length ? '' : ur ? ' یہ چیزیں نکال دیں یا علاقہ بدلیں۔' : ' Remove these items or change the area.'}</p>
               : <div className="alert info">{ur ? 'گھر پر ڈیلیوری کے لیے اپنا علاقہ چنیں۔' : 'Choose your area to get home delivery.'}{areaPicker}{saved && <> <button className="linkbtn" onClick={() => setAddressId('new')}><u>{ur ? 'نیا پتہ لکھیں' : 'Enter a new address with your area'}</u></button></>}</div>)}
@@ -169,7 +172,11 @@ export default function CartPage() {
         <div className="card stack bill">
           <div><span>{ur ? 'سامان' : 'Items'}</span><span>{rs(quote?.itemsTotal ?? itemsSum)}</span></div>
           <div><span>{ur ? 'ڈیلیوری' : 'Delivery'}</span><span>{quote ? (quote.shippingTotal ? rs(quote.shippingTotal) : (ur ? 'مفت' : 'Free')) : quoting ? '…' : '—'}</span></div>
-          {quote && quote.discountTotal > 0 && <div><span>{ur ? 'رعایت' : 'Discount'}</span><span>− {rs(quote.discountTotal)}</span></div>}
+          {quote?.oneTrip && quote.shippingTotal > 0 && <p className="muted">{ur ? 'سب دکانوں کا سامان ایک ہی چکر میں' : 'All shops in one trip'}</p>}
+          {quote && (() => { const deal = quote.dealDiscount ?? 0, cp = quote.couponDiscount ?? 0, co = (quote.coins?.used ?? 0) * (quote.coins?.usable ? quote.coins.value / quote.coins.usable : 0), rest = quote.discountTotal - deal - cp - co;
+            return <>{deal > 0 && <div className="less"><span>{ur ? 'ڈیل کی رعایت' : 'Deal'}</span><span>− {rs(deal)}</span></div>}{cp > 0 && <div className="less"><span>{ur ? 'کوپن' : 'Coupon'} {quote.couponAuto && <button type="button" className="linkbtn" onClick={() => setNoAuto(true)}><u>{ur ? 'نہ لگائیں' : 'don’t use'}</u></button>}</span><span>− {rs(cp)}</span></div>}
+              {co > 0 && <div className="less"><span>{ur ? 'کوائن' : 'Coins'}</span><span>− {rs(co)}</span></div>}{rest > 0 && <div className="less"><span>{ur ? 'ڈیلیوری مفت' : 'Free delivery'}</span><span>− {rs(rest)}</span></div>}</>; })()}
+          {quote?.coins && quote.coins.usable > 0 && <label className="ck"><input type="checkbox" checked={useCoins} onChange={(e) => setUseCoins(e.target.checked)} /> {ur ? `${quote.coins.usable} کوائن لگائیں، ${rs(quote.coins.value)} کم` : `Use ${quote.coins.usable} coins, ${rs(quote.coins.value)} less`}</label>}
           {quote && quote.taxTotal > 0 && <div><span>{ur ? 'ٹیکس' : 'Tax'}</span><span>{rs(quote.taxTotal)}</span></div>}
           <div className="sum"><b>{t('total')}</b><b>{quote ? rs(quote.grandTotal) : quoting ? '…' : '—'}</b></div>
           {quote && !!quote.includedTax && <p className="muted">{ur ? `قیمت میں ${rs(quote.includedTax)} ٹیکس شامل ہے` : `Includes ${rs(quote.includedTax)} tax`}</p>}

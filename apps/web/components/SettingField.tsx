@@ -7,7 +7,7 @@ import { Toggle, type useSave } from './admin';
 export type Setting = { key: string; section: string; label_en: string; label_ur: string | null; help_en: string; value_type: string; constraints: { options?: string[]; min?: number; max?: number; maxLength?: number };
   value: unknown; default_value: unknown; requires_reauth: boolean; requires_app_build: boolean; override_count: number };
 const UNIT: Record<string, string> = { money: 'Rs', percent_bps: '%', duration_minutes: 'minute', duration_hours: 'ghante', duration_days: 'din' };
-const WORD: Record<string, string> = { ur: 'Urdu', en: 'English', pending: 'Dukaan ke qubool karne tak', confirmed: 'Tayyari shuru hone tak', daily: 'Rozana', weekly: 'Har hafte', manual: 'Khud', none: 'Koi nahi', api: 'Khudkar', configured_provider: 'SMS company' };
+const WORD: Record<string, string> = { ur: 'Urdu', en: 'English', pending: 'Dukaan ke qubool karne tak', confirmed: 'Tayyari shuru hone tak', daily: 'Rozana', weekly: 'Har hafte', manual: 'Khud', none: 'Koi nahi', api: 'Khudkar', zahi: 'Zahi Bazaar ka', shop: 'Dukaan ka', configured_provider: 'SMS company' };
 const num = (t: string) => t === 'integer' || t in UNIT;
 const show = (s: Setting, v: unknown): string => v === null || v === undefined ? '' : ['money', 'percent_bps'].includes(s.value_type) ? String(Number(v) / 100) : s.value_type === 'json' ? JSON.stringify(v) : String(v);
 /** What was typed → what is stored. Throws a sentence the person can read. */
@@ -21,7 +21,7 @@ export function parse(s: Setting, t: string): unknown {
 }
 const shown = (s: Setting, v: unknown) => v === null || v === undefined || v === '' ? 'khali' : typeof v === 'boolean' ? (v ? 'On' : 'Off') : s.value_type === 'enum' ? WORD[String(v)] ?? String(v) : `${s.value_type === 'money' ? 'Rs ' : ''}${show(s, v)}${s.value_type !== 'money' && UNIT[s.value_type] ? ` ${UNIT[s.value_type]}` : ''}`;
 
-export function SettingField({ s, name, help, save, onSaved, full }: { s: Setting; name?: string; help?: string; save: ReturnType<typeof useSave>; onSaved: () => void; full?: boolean }) {
+export function SettingField({ s, name, help, save, onSaved, full, ph }: { ph?: string; s: Setting; name?: string; help?: string; save: ReturnType<typeof useSave>; onSaved: () => void; full?: boolean }) {
   const start = s.key === 'support_whatsapp' ? show(s, s.value).replace(/^https:\/\/wa\.me\/92/, '0') : show(s, s.value);
   const [t, setT] = useState(start), [bad, setBad] = useState<string | null>(null), label = name ?? s.label_en;
   const [hist, setHist] = useState<{ old_value: unknown; new_value: unknown; changed_at: string }[] | null>(null);
@@ -35,6 +35,6 @@ export function SettingField({ s, name, help, save, onSaved, full }: { s: Settin
       {bad && <small className="warn" role="alert">{bad}</small>}</div>
     <div className="setbox">{s.value_type === 'boolean' ? <Toggle on={s.value === true} label={label} disabled={save.busy} onClick={() => put(s.value !== true)} />
       : s.value_type === 'enum' ? <select id={id} value={t} disabled={save.busy || (s.constraints.options?.length ?? 0) < 2} onChange={(e) => { setT(e.target.value); put(e.target.value); }}>{!s.constraints.options?.includes(t) && <option value={t}>—</option>}{s.constraints.options?.map((o) => <option key={o} value={o}>{WORD[o] ?? o}</option>)}</select>
-      : <>{unit === 'Rs' && <span>Rs</span>}{s.value_type === 'json' || (s.constraints.maxLength ?? 0) > 200 ? <textarea id={id} value={t} onChange={(e) => setT(e.target.value)} /> : <input id={id} value={t} inputMode={num(s.value_type) ? 'decimal' : s.value_type === 'phone' || s.key === 'support_whatsapp' ? 'tel' : undefined} className={num(s.value_type) ? 'short' : ''} placeholder={num(s.value_type) ? 'koi had nahi' : ''} onChange={(e) => setT(e.target.value)} />}{unit && unit !== 'Rs' && <span>{unit}</span>}
+      : <>{unit === 'Rs' && <span>Rs</span>}{s.value_type === 'json' || (s.constraints.maxLength ?? 0) > 200 ? <textarea id={id} value={t} onChange={(e) => setT(e.target.value)} /> : <input id={id} value={t} inputMode={num(s.value_type) ? 'decimal' : s.value_type === 'phone' || s.key === 'support_whatsapp' ? 'tel' : undefined} className={num(s.value_type) ? 'short' : ''} placeholder={ph ?? (num(s.value_type) ? 'koi had nahi' : '')} onChange={(e) => setT(e.target.value)} />}{unit && unit !== 'Rs' && <span>{unit}</span>}
         {t !== start && <button className="btn sm" disabled={save.busy}>Save</button>}</>}</div></form>;
 }

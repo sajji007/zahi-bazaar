@@ -32,6 +32,7 @@ export default function Account() {
   const act = useAction();
   const support = useSupport();
   const sell = useFlag('show_sell_link'), policy = useFlag('show_policy_links'), wish = useFlagOn('wishlist'), chat = useFlagOn('chat'), help = useFlag('customer_support'), riders = useFlagOn('rider_registration');
+  const offers = useFlagOn('coupons'), coins = useFlagOn('loyalty_program'), friends = useFlagOn('referral_system'), follow = useFlagOn('follow_shops'), bulk = useFlagOn('bulk_requests');
   if (authed === null) return null;
   const roles = me.data?.roles.map((r) => r.role) ?? [];
   const Row = ({ href, icon, text, out }: { href: string; icon: string; text: string; out?: boolean }) => out
@@ -49,6 +50,9 @@ export default function Account() {
       <div className="card menu">
         {!authed && <Row href="/orders" icon="box" text={t('orders')} />}
         {authed && chat && <Row href="/chat" icon="chat" text={ur ? 'دکانوں سے بات چیت' : 'Chats with shops'} />}
+        {authed && (offers || coins || friends) && <Row href="/account/offers" icon="tag" text={ur ? 'کوپن اور آفر' : 'Coupons and offers'} />}
+        {authed && follow && <Row href="/account/shops" icon="shop" text={ur ? 'میری پسند کی دکانیں' : 'Shops you follow'} />}
+        {authed && bulk && <Row href="/account/requests" icon="box" text={ur ? 'زیادہ سامان کے ریٹ' : 'Prices for many pieces'} />}
         {authed && wish && <Row href="/wishlist" icon="heart" text={ur ? 'محفوظ چیزیں' : 'Saved items'} />}
         {help && <Row href="/support" icon="help" text={ur ? 'مدد اور شکایت' : 'Help and complaints'} />}
         {!authed && <Row href="/track" icon="search" text={ur ? 'آرڈر ٹریک کریں' : 'Track an order'} />}

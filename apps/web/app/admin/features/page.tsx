@@ -1,5 +1,6 @@
 'use client';
 // Every module of the marketplace with its own switch, in the owner's words. The server keeps to these switches; they do not only hide a button.
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { Msg, useApi } from '@/components/ui';
@@ -39,6 +40,7 @@ export default function Switches() {
             return <div key={f.key} className={`sw${f.enabled ? '' : ' off'}`}><div className="swrow">
               <div><b>{nameOf(f)}</b>{f.name_ur && <span dir="rtl" className="swur">{f.name_ur}</span>}<small>{f.enabled ? (f.key === 'maintenance_mode' ? 'On hai: dukaan band hai' : offText(f) && `Off karne par: ${offText(f)}`) : f.key === 'maintenance_mode' ? 'On karne par: koi gahak order nahi kar sakega' : offText(f) || 'Abhi band hai'}</small>
                 {needs.length > 0 && !f.enabled && <small className="warn">Pehle yeh on karein: {needs.map(nameOf).join(', ')}</small>}
+                {f.needs && !f.enabled && <Link href="/admin/offers" className="swmore">Raqam likh kar yahan se On karein</Link>}
                 {extra && <button type="button" className="swmore" aria-expanded={open} onClick={() => setMore(open ? null : f.key)}>{partly ? `Kahin alag set hai (${f.overrides.length})` : 'Website, app ya sheher ke liye alag'}</button>}</div>
               <Toggle on={f.enabled} label={nameOf(f)} disabled={save.busy || (needs.length > 0 && !f.enabled)} onClick={() => set(f, !f.enabled)} /></div>
               {open && <div className="swextra">
@@ -53,5 +55,5 @@ export default function Switches() {
   );
 }
 const LATER: Record<string, string> = {
-  online_payments: 'JazzCash, Easypaisa ya card company ka business account chahiye.', referral_system: 'Pehle aap batayein ke dost lane par kya inaam mile.', loyalty_program: 'Pehle aap batayein ke aik point kitne ka ho.',
+  online_payments: 'JazzCash, Easypaisa ya card company ka business account chahiye.',
   sponsored_products: 'Pehle aap is ki qeemat batayein.', product_videos: 'Video rakhne ki jagah ke paise lagte hain.', franchise_features: 'Franchise ke usool abhi tay nahi.', future_integrations: 'Abhi jorne ke liye kuch nahi.' };

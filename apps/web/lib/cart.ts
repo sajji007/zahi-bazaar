@@ -11,6 +11,6 @@ export function saveCart(lines: CartLine[]) { localStorage.setItem('zb_cart', JS
 export function addToCart(line: CartLine) {
   const lines = getCart();
   const ex = lines.find((l) => l.variantId === line.variantId);
-  if (ex) { ex.qty = Math.min(100, ex.qty + line.qty); ex.method = line.method; } else lines.push(line);
+  if (ex) { ex.qty = Math.min(1000, ex.qty + line.qty); ex.method = line.method; } else lines.push(line);
   saveCart(lines);
 }

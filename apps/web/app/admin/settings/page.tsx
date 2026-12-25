@@ -20,6 +20,8 @@ const EASY: { title: string; icon: string; color: string; link?: [string, string
   { title: 'Dukaandar', icon: 'shop', color: '#FFC3DC', link: ['/admin/commission', 'Commission yahan rakhein'], items: [
     ['product.require_moderation', 'Naya saman pehle main dekhoon', 'Off: dukaandar ka saman foran nazar aata hai'], ['seller.commission_free_trial_days', 'Shuru mein commission muft', 'Nayi dukaan se itne din commission nahi'],
     ['payment.cod_stop_after_refused', 'Parcel na lene wale ka cash band', 'Itne parcel wapas karne wala phir cash par order nahi kar sakta. 0 = band'], ['seller.max_shop_photos', 'Dukaan ki kitni tasveerein', 'Dukaan ke page par']] },
+  { title: 'Agreement aur qanooni', icon: 'page', color: '#BDF0D2', link: ['/admin/legal', 'Agreement ka text'], items: [
+    ['legal.operator_name', 'Agreement mein aap ka naam', 'Shanakhti card ya company ka naam'], ['legal.operator_address', 'Aap ka pata', 'Agreement par chhapta hai'], ['legal.operator_ntn', 'Aap ka NTN', 'Khali = nahi chhapega'], ['seller.docs_keep_days', 'Radd ki hui dukaan ke kaghaz kitne din', 'Phir shanakhti card ki tasveer khud mit jati hai']] },
   { title: 'Mera Official Store', icon: 'star', color: '#D9CCFF', link: ['/admin/official-store', 'Naam, logo, banner'], items: [['website.official_home_items', 'Pehle page par mera kitna saman', '0 = sirf dukaan ka naam']] },
 ];
 

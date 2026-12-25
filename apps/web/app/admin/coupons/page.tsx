@@ -15,7 +15,7 @@ export default function Coupons() {
   const list = useApi<{ coupons: Coupon[] }>('/admin/coupons');
   const cities = useApi<{ cities: { id: string; name_en: string }[] }>('/cities');
   const act = useAction();
-  const empty = { code: '', kind: 'percentage', value: '10', maxOff: '', minOrder: '', limit: '', firstOrder: true, cityId: '', endsAt: '' };
+  const empty = { code: '', kind: 'percentage', value: '10', maxOff: '', minOrder: '', limit: '', firstOrder: false, open: true, cityId: '', endsAt: '' };
   const [f, setF] = useState(empty);
   const rupees = (v: string) => (v.trim() ? Math.round(Number(v) * 100) : undefined);
   const create = () => act.run(() => api('/admin/coupons', { method: 'POST', body: {
@@ -23,7 +23,7 @@ export default function Coupons() {
     valueBps: f.kind === 'percentage' ? Math.round(Number(f.value) * 100) : undefined,
     valueAmount: f.kind === 'fixed' ? rupees(f.value) : undefined,
     maxDiscount: rupees(f.maxOff), minOrder: rupees(f.minOrder) ?? 0, usageLimit: f.limit ? Number(f.limit) : undefined,
-    firstOrderOnly: f.firstOrder, cityId: f.cityId || undefined, endsAt: f.endsAt ? new Date(`${f.endsAt}T23:59:00+05:00`).toISOString() : undefined,
+    firstOrderOnly: f.firstOrder, isPublic: f.open && !f.firstOrder, cityId: f.cityId || undefined, endsAt: f.endsAt ? new Date(`${f.endsAt}T23:59:00+05:00`).toISOString() : undefined,
   } }), `Coupon ${f.code.toUpperCase()} ban gaya`).then((r) => { if (r) { setF(empty); list.reload(); } });
   return (
     <div className="stack">
@@ -46,6 +46,7 @@ export default function Coupons() {
             <option value="">Sab shehar</option>{cities.data?.cities.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></label>
           <label style={{ margin: 0 }}>Aakhri din<input type="date" value={f.endsAt} onChange={(e) => setF({ ...f, endsAt: e.target.value })} style={{ width: 160 }} /></label>
           <label className="row" style={{ gap: 6, margin: 0, fontWeight: 400 }}><input type="checkbox" checked={f.firstOrder} onChange={(e) => setF({ ...f, firstOrder: e.target.checked })} /> Sirf pehle order par</label>
+          {!f.firstOrder && <label className="row" style={{ gap: 6, margin: 0, fontWeight: 400 }}><input type="checkbox" checked={f.open} onChange={(e) => setF({ ...f, open: e.target.checked })} /> Sab ko dikhayein, gahak tap kar ke le le</label>}
         </div>
         <div><button className="btn" disabled={act.busy || f.code.trim().length < 3} onClick={create}>Coupon banayein</button></div>
       </div>
