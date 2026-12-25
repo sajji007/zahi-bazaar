@@ -52,6 +52,15 @@ His choice from the second list, 26 Dec 2026, 01:27 ("1.2.3.5.6 7.8."). Each wit
 - H. **"Asli" badge**: only for shops the owner has checked himself; he gives and takes it.
 - I. **Coins**: collected and used as a discount. OPEN, his decision, never invent: what earns coins, what one coin is worth, limit per order, expiry, who pays (owner or shop). Stays off until set.
 - J. **Bring a friend**: OPEN, his decision: the reward for each side, and after which event. Suggested: only after the friend's first delivered order. Stays off until set.
+
+From Temu, his yes on 26 Dec 2026, 01:32 ("3.4.5 theek ha 1. 2 bh dal do"). His rule for all of these: every feature is built with its own On/Off switch, so he can switch one on later as an offer.
+- K. **One trip for several shops**: a Zahi rider collects from all shops of the order, one delivery and one delivery fee. Needs the Zahi rider switch on. OPEN: the fee for a trip with several shops (his decision).
+- L. **"Rs. X ka aur lein, delivery free"** bar in the cart, from the real free-delivery limit of the shop.
+- M. **Money-back promise** shown on every item: not arrived, broken or not like the picture. The wording must match the return policy that is really in force.
+- N. **Late order: something back by itself** (coupon or coins). Built, starts OFF. OPEN: how much, after what delay, who pays.
+- O. **Price fell after buying: the difference back**. Built, starts OFF. OPEN: within how many days, as coupon or coins, who pays.
+Never: fake discounts, fake "almost sold out", fake reviews, a forced spin wheel.
+
 Not chosen: QR scanner in the app (4), online payment and instalments (9), live video (10).
 
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
