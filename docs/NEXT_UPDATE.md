@@ -12,10 +12,14 @@ The owner goes through the admin panel part by part and collects points here. **
    In any case: the logged-out `/seller` page needs a proper welcome with two big buttons, and "create an account" there must come back to `/seller`.
 6. **Every screen fits the phone** (his photo, 25 Dec 2026, 19:57; he says he asked for this before): on the website, page "Saman" of a shop, the notifications box opens past the left edge and its first letters are cut off. Pin it to both edges on phones. In the header there "Zahi Bazaar" breaks into two lines. Then check every box, menu, form and table of the website and all three apps at 320, 360, 390 and 412 px, English and Urdu, small and large letters: nothing cut off, nothing past the edge. Make this an automatic check.
 7. **Rider app "Zahi Rider"** (approved 25 Dec 2026, built in the same update as everything else): on the same Android base as admin and seller (one project, three apps, same key). On/off duty, ring for a new delivery, shop and customer address with map and call buttons, delivery code, cash in hand, today's work. Apply as a rider inside it (point 1). A permanent rider belongs to one city. Location only while on duty with an order. The customer app keeps no rider part.
+8. **New version notice** (chosen 25 Dec 2026): every app says when a new version is out, one tap to get it.
+9. **All order buttons for shops and riders in Roman Urdu** (chosen 25 Dec 2026).
+10. **A message to the owner when the site is down** (chosen 25 Dec 2026). Must come from outside our own server, free.
+
+Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
+Not wanted: photos in chat.
 
 Small things found on the way (not asked for by him):
 
 - Aasan settings says the support phone is also on the receipt; today it shows only at the bottom of the website.
 - FIXED in the code, not live yet: on the orange website the names and prices of the Official Store's items on the home page were white on white.
-
-Suggested to him on 25 Dec 2026, waiting for his choice: (a) every app says when a new version is out, one tap to get it; (b) customer app notifications while closed (needs his free Firebase project); (c) all buttons for shops and riders in Roman Urdu; (d) photos in chat; (e) a message to him when the site is down.
