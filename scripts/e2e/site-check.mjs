@@ -94,20 +94,20 @@ await step('Add a shop with its map location (Seller Center)', async () => {
   await form.getByText(/29\.58123/).waitFor({ timeout: 10000 });
   await inputs.last().fill('E2E Test Shop');
   const resp = page.waitForResponse((r) => r.url().includes('/v1/seller/register'), { timeout: 20000 });
-  await form.getByRole('button', { name: /next: upload documents|submit application/i }).click();
+  await form.getByRole('button', { name: /aage: kaghzat/i }).click();
   const r = await resp;
   if (r.status() !== 201) throw new Error(`seller register answered ${r.status()}: ${(await r.text()).slice(0, 200)}`);
   await page.getByText(/Shop on map/).first().waitFor({ timeout: 15000 });
-  await page.getByText(/verification documents/i).first().waitFor({ timeout: 15000 });
+  await page.getByText(/shanakhti kaghaz/i).first().waitFor({ timeout: 15000 });
   for (const t of ['CNIC front', 'CNIC back']) await page.getByText(t, { exact: true }).first().waitFor({ timeout: 10000 });
 });
 
 await step('Move the shop location and see it saved', async () => {
   await ctx.setGeolocation({ latitude: 29.6, longitude: 72.25 });
-  await page.getByRole('button', { name: /update location/i }).click();
+  await page.getByRole('button', { name: /jagah badlein/i }).click();
   await page.getByRole('button', { name: /use my current location/i }).click();
   const resp = page.waitForResponse((r) => r.url().includes('/location') && r.request().method() === 'PUT', { timeout: 20000 });
-  await page.getByRole('button', { name: /save location/i }).click();
+  await page.getByRole('button', { name: /jagah save karein/i }).click();
   const r = await resp;
   if (r.status() !== 200) throw new Error(`location save answered ${r.status()}`);
   await page.getByText(/29\.60000, 72\.25000/).first().waitFor({ timeout: 15000 });
