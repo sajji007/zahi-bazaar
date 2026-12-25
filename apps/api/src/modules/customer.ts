@@ -181,7 +181,7 @@ customerRoutes.get('/orders/:id/again', async (c) => {
 });
 
 /** Order tracking without an account: the order number and the mobile number it was placed with, both together. */
-customerRoutes.post('/orders/track', rateLimit('track', 20, 900), async (c) => {
+customerRoutes.post('/orders/track', rateLimit('track', 60, 900), async (c) => {
   const b = await body(c, z.object({ orderNumber: z.string().trim().min(5).max(40), phone: z.string().max(20) }));
   const phone = normalizePhone(b.phone);
   const [o] = await c.get('db')`SELECT id, order_number, status, grand_total, items_total, shipping_total, discount_total, payment_method, placed_at,

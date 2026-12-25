@@ -1,5 +1,6 @@
 'use client';
 // The shop's orders as cards: what to pack, who it is for, how that customer took earlier parcels, and the next step.
+import { every } from '@/lib/tick';
 import { useEffect, useState } from 'react';
 import { api, mediaUrl, rs } from '@/lib/api';
 import { useFlagOn } from '@/lib/flags';
@@ -20,7 +21,7 @@ export function SellerOrders({ sellerId, shopName, next, label, action }: { sell
   const list = useApi<{ orders: Order[] }>(`/seller/${sellerId}/orders`), team = useApi<{ staff: { user_id: string; role_code: string; full_name: string }[] }>(`/seller/${sellerId}/staff`);
   const drivers = [...new Map((team.data?.staff ?? []).filter((x) => x.role_code !== 'seller_catalog').map((x) => [x.user_id, x])).values()];
   const act = useAction(), [view, setView] = useState<'open' | 'done'>('open'), [why, setWhy] = useState<string | null>(null), canBlock = useFlagOn('customer_block');
-  useEffect(() => { const t = setInterval(list.reload, 30000); return () => clearInterval(t); }, [list.reload]);
+  useEffect(() => every(list.reload, 45_000), [list.reload]);
   const send = (id: string, body: object) => act.run(() => api(`/seller/${sellerId}/orders/${id}/status`, { method: 'POST', body }), 'Ho gaya').then(() => { setWhy(null); list.reload(); });
   const move = (id: string, to: string) => {
     if (to === 'delivery_failed') { setWhy(id); return; }

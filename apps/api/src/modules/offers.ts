@@ -54,11 +54,13 @@ offerRoutes.get('/products/:slug/similar', async (c) => {
       FROM products p JOIN categories ca ON ca.id = p.category_id WHERE p.slug = ${c.req.param('slug')} AND p.status = 'published' AND p.deleted_at IS NULL`;
   if (!me) fail('not_found', 'Product not found');
   const words = [...new Set(String(me.title_en).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2))].slice(0, 8), price = Math.max(1, Number(me.price));
-  const rows = await db`SELECT * FROM (SELECT ${productCard(db)}, (p.category_id = ${me.category_id as string})::int * 4 + (p.brand_id IS NOT NULL AND p.brand_id IS NOT DISTINCT FROM ${me.brand_id as string | null})::int * 2
+  // first the 60 nearest by category, brand and words (cheap), only then their prices and pictures
+  const rows = await db`WITH c AS MATERIALIZED (SELECT p.id, (p.category_id = ${me.category_id as string})::int * 4 + (p.brand_id IS NOT NULL AND p.brand_id IS NOT DISTINCT FROM ${me.brand_id as string | null})::int * 2
         + (SELECT count(*) FROM unnest(${words}::text[]) w WHERE lower(p.title_en) LIKE '%' || w || '%')::int * 2 + (p.condition = ${me.condition as string})::int AS near
       FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id JOIN categories ca ON ca.id = p.category_id
      WHERE ${live(db)} AND p.id <> ${me.id as string} AND (p.category_id = ${me.category_id as string} OR ca.parent_id = ${me.category_id as string} OR ca.id = ${me.parent_id as string | null} OR ca.parent_id = ${me.parent_id as string | null})
-       AND EXISTS (SELECT 1 FROM product_variants v JOIN inventory i ON i.variant_id = v.id WHERE v.product_id = p.id AND v.is_active AND i.on_hand > i.reserved)) x
+       AND EXISTS (SELECT 1 FROM product_variants v JOIN inventory i ON i.variant_id = v.id WHERE v.product_id = p.id AND v.is_active AND i.on_hand > i.reserved) ORDER BY near DESC, p.sold_count DESC LIMIT 60)
+     SELECT * FROM (SELECT ${productCard(db)}, c.near FROM c JOIN products p ON p.id = c.id JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id) x
      ORDER BY near - least(3, abs(ln(greatest(1, price)::numeric / ${price}))) DESC, sold_count DESC LIMIT 12`;
   return c.json({ items: rows.map(({ near: _n, ...r }) => r) });
 });

@@ -1,11 +1,12 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { every } from '@/lib/tick';
 
 type N = { id: string; event: string; title: string; body: string; data: Record<string, string>; read_at: string | null; created_at: string };
 
-/** Bell with the number of unread messages (new orders, order updates, shop approval). Checks every minute. */
+/** Bell with the number of unread messages (new orders, order updates, shop approval). Checks while the page is in front. */
 export function NotificationBell() {
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
@@ -13,8 +14,7 @@ export function NotificationBell() {
   useEffect(() => {
     const check = () => api<{ unread: number }>('/notifications/unread').then((r) => setUnread(r.unread)).catch(() => {});
     check();
-    const t = setInterval(check, 60000);
-    return () => clearInterval(t);
+    return every(check, 90_000);
   }, []);
   const toggle = () => {
     if (open) { setOpen(false); return; }

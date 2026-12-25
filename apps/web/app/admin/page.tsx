@@ -1,6 +1,6 @@
 'use client';
 // Admin opens here: the few places the owner uses every day as big blocks, everything else under "Baqi settings".
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useState } from 'react';
 import { Icon } from '@/components/icons';
 import { PushCard } from '@/components/PushCard';

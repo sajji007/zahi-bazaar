@@ -1,6 +1,6 @@
 'use client';
 // The first Super Admin of a fresh marketplace. The one-time code is in the part of the address after "#", which browsers never send to a server.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { PasswordInput } from '@/components/Auth';

@@ -1,6 +1,6 @@
 'use client';
 // Settings in two parts: "Aasan" has the few that matter, in plain words; "Advanced" has every setting there is.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Msg, useApi } from '@/components/ui';

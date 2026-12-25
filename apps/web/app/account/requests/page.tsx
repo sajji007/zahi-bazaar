@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, isLoggedIn, mediaUrl, rs } from '@/lib/api';

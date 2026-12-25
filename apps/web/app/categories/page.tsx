@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useApi, Msg } from '@/components/ui';
 import { CatArt } from '@/components/CatArt';
 import { useI18n } from '@/lib/i18n';

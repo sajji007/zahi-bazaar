@@ -1,6 +1,6 @@
 'use client';
 import { Suspense, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, setSession } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';

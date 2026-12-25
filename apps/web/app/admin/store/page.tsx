@@ -1,6 +1,6 @@
 'use client';
 // The owner's own shop, run from inside the admin side: open it, add products, see its orders and money.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { Suspense } from 'react';
 import SellerCenter from '@/components/SellerCenter';
 import { useApi } from '@/components/ui';

@@ -1,6 +1,6 @@
 'use client';
 // Where the Android apps can be had: /get?app=seller shows that one first.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n';

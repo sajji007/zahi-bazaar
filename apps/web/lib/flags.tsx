@@ -2,7 +2,8 @@
 // Show/hide switches from Super Admin → Feature Manager. The website reads them from the server, so a switch
 // takes effect for every visitor within a minute (and at once when a tab comes back into view). No new build needed.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, getCity } from '@/lib/api';
+import { api, forget, getCity } from '@/lib/api';
+import { every } from './tick';
 
 export type Config = { revision: number; emailCodes?: boolean; docs: Record<string, any>; edited: string[]; settings: Record<string, unknown>; flags: Record<string, boolean> };
 const FlagsCtx = createContext<Record<string, boolean>>({});
@@ -19,14 +20,13 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
     const load = (rev?: number) => api<Config>(`/config?city=${encodeURIComponent(getCity() ?? '')}&r=${rev ?? ''}`).then((r) => {
       if (!alive) return; seen = r.revision; setCfg(r); window.dispatchEvent(new CustomEvent('zb-default-locale', { detail: r.settings['general.default_locale'] })); try { localStorage.setItem('zb_flags', JSON.stringify(r.flags)); } catch { /* private mode */ }
     }).catch(() => { /* keep the last known switches */ });
-    // a tiny question every minute; everything is read again only when something was really changed
-    const ask = () => api<{ revision: number }>('/config/revision').then((r) => { if (alive && r.revision !== seen) load(r.revision); }).catch(() => {});
+    // a tiny question every two minutes while the page is in front; everything is read again only when something was really changed
+    const ask = () => api<{ revision: number }>('/config/revision').then((r) => { if (alive && r.revision !== seen) { forget(); load(r.revision); } }).catch(() => {});
     load();
-    const t = setInterval(ask, 60_000);
-    const vis = () => { if (document.visibilityState === 'visible') ask(); };
+    const stop = every(ask, 120_000);
     const city = () => { load(); };
-    document.addEventListener('visibilitychange', vis); window.addEventListener('zb-city', city);
-    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('zb-city', city); };
+    window.addEventListener('zb-city', city);
+    return () => { alive = false; stop(); window.removeEventListener('zb-city', city); };
   }, []);
   return <ConfigCtx.Provider value={cfg}><FlagsCtx.Provider value={cfg?.flags ?? first}>{children}</FlagsCtx.Provider></ConfigCtx.Provider>;
 }

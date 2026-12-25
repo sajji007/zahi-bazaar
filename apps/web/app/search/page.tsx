@@ -1,6 +1,6 @@
 'use client';
 import { Suspense, useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useSearchParams } from 'next/navigation';
 import { Empty, Grid, Msg, useApi, type Card } from '@/components/ui';
 import { pick, useI18n } from '@/lib/i18n';

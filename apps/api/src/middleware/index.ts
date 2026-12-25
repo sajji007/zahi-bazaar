@@ -138,9 +138,9 @@ export function rateLimit(name: string, max: number, windowSec: number): Middlew
     const now = Date.now();
     const b = buckets.get(key);
     if (!b || b.reset < now) buckets.set(key, { n: 1, reset: now + windowSec * 1000 });
-    else if (++b.n > max) {
+    else if (++b.n > (c.get('principal') ? max : max * 4)) {   // many visitors can share one address of a mobile company
       c.header('Retry-After', String(Math.ceil((b.reset - now) / 1000)));
-      if (b.n === max + 1) await securityEvent(c.get('db'), c.get('principal')?.userId ?? null, 'rate_limited', { name, path: c.req.path }).catch(() => {});
+      if (b.n === (c.get('principal') ? max : max * 4) + 1) await securityEvent(c.get('db'), c.get('principal')?.userId ?? null, 'rate_limited', { name, path: c.req.path }).catch(() => {});
       throw new AppError('rate_limited', 'Too many requests. Please slow down.');
     }
     if (buckets.size > 50_000) for (const [k, v] of buckets) if (v.reset < now) buckets.delete(k);

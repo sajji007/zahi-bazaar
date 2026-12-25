@@ -8,6 +8,7 @@ import { PushCard } from '@/components/PushCard';
 import { WorkBar, WorkDoor } from '@/components/WorkDoor';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { useFlag } from '@/lib/flags';
+import { every } from '@/lib/tick';
 
 type A = { order_id?: string; id: string; status: string; cod_amount: number; sub_number: string; store_name: string; store_phone: string | null; pickup_address: string | null; store_lat: string | null; store_lng: string | null;
   items: { title: string; qty: number }[]; drop_address: { recipientName?: string; phone?: string; line1?: string; landmark?: string; areaName?: string; cityName?: string; latitude?: number; longitude?: number } };
@@ -45,7 +46,7 @@ function Apply({ no, done }: { no: string | null; done: () => void }) {
 function Work() {
   const me = useApi<Me>('/rider/me'), list = useApi<{ assignments: A[] }>('/rider/assignments'), act = useAction(), [step, setStep] = useState<{ id: string; what: 'code' | 'why' } | null>(null), [code, setCode] = useState('');
   const again = useRef(() => {}); again.current = () => { me.reload(); list.reload(); };
-  useEffect(() => { const t = setInterval(() => again.current(), 30_000); return () => clearInterval(t); }, []);
+  useEffect(() => every(() => again.current(), 30_000), []);
   const go = (path: string, ok: string, body?: object) => act.run(() => api(path, { method: 'POST', body }), ok).then((r) => { if (r) { setStep(null); setCode(''); } again.current(); });
   if (!me.data) return <Msg error={me.error} />;
   const on = me.data.rider.is_available, jobs = list.data?.assignments ?? [];

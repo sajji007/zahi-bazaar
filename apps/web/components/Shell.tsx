@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { NotificationBell } from './Notifications';
 import { BusyBar } from './Busy';
 import { UpdateNotice } from './WorkDoor';

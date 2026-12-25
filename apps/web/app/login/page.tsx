@@ -1,6 +1,6 @@
 'use client';
 // Customers and shop owners. Staff have their own page (/admin/login); the server keeps the two apart.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, ApiError, keepLogin, setSession } from '@/lib/api';

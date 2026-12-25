@@ -13,7 +13,9 @@ export const authRoutes = new Hono<{ Variables: AppVars }>();
 
 const ua = (c: C) => c.req.header('user-agent');
 
-authRoutes.post('/register', rateLimit('register', 10, 3600), async (c) => {
+// Before a login the limits count per internet address. Mobile companies put hundreds of customers behind one address, so these are wide;
+// guessing is stopped per account: five wrong passwords lock it, a code works for five tries and only three are sent in 15 minutes.
+authRoutes.post('/register', rateLimit('register', 60, 3600), async (c) => {
   const b = await body(c, z.object({
     fullName: z.string().trim().min(2).max(80), phone: z.string().max(20).optional(), email: z.string().email().max(120).optional(),
     password: z.string().min(8).max(128), locale: z.enum(['ur', 'en']).optional(), cityId: z.string().uuid().optional(), ref: z.string().max(20).optional(),
@@ -24,7 +26,7 @@ authRoutes.post('/register', rateLimit('register', 10, 3600), async (c) => {
   return c.json({ userId, ...tokens }, 201);
 });
 
-authRoutes.post('/login', rateLimit('login', 20, 900), async (c) => {
+authRoutes.post('/login', rateLimit('login', 100, 900), async (c) => {
   const b = await body(c, z.object({ identifier: z.string().min(3).max(120), password: z.string().min(1).max(128), portal: z.enum(['shop', 'admin']).optional(), remember: z.boolean().optional() }));
   return c.json(await auth.login(c.get('db'), c.get('env'), b.identifier, b.password, ua(c), b.portal, b.remember));
 });
@@ -65,7 +67,7 @@ authRoutes.patch('/me', async (c) => {
   return c.json({ ok: true });
 });
 
-authRoutes.post('/otp/request', rateLimit('otp', 5, 900), async (c) => {
+authRoutes.post('/otp/request', rateLimit('otp', 30, 900), async (c) => {
   const b = await body(c, z.object({ destination: z.string().min(5).max(120), purpose: z.enum(['register', 'login', 'password_reset']) }));
   const dest = b.destination.includes('@') ? b.destination.toLowerCase() : auth.normalizePhone(b.destination);
   const r = await auth.requestOtp(c.get('db'), c.get('env'), dest, b.purpose);
@@ -85,7 +87,7 @@ authRoutes.post('/otp/verify-phone', async (c) => {
 });
 
 const emailAddress = z.string().trim().toLowerCase().max(120).pipe(z.email());
-authRoutes.post('/password/forgot', rateLimit('forgot', 6, 3600), async (c) => {
+authRoutes.post('/password/forgot', rateLimit('forgot', 40, 3600), async (c) => {
   const b = await body(c, z.object({ email: emailAddress }));
   await auth.forgotByEmail(c.get('db'), c.get('env'), b.email);
   return c.json({ sent: true });
@@ -119,7 +121,7 @@ authRoutes.post('/admin-setup', rateLimit('admin-setup', 10, 3600), async (c) =>
   return c.json({ ok: true }, 201);
 });
 
-authRoutes.post('/password/reset', rateLimit('reset', 10, 3600), async (c) => {
+authRoutes.post('/password/reset', rateLimit('reset', 40, 3600), async (c) => {
   const b = await body(c, z.object({ identifier: z.string().min(5).max(120), code: z.string().regex(/^\d{6}$/), newPassword: z.string().min(8).max(128) }));
   const ok = await c.get('db').begin((tx) => auth.resetPassword(tx, b.identifier, b.code, b.newPassword));
   if (!ok) fail('unauthenticated', 'Code is not correct or has expired');

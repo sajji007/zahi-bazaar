@@ -9,7 +9,7 @@ import { Msg, useAction } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { ReturnBox, returnText, type ReturnInfo } from '@/components/ReturnBox';
 import { useFlagOn, useSetting } from '@/lib/flags';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useRouter } from 'next/navigation';
 import { PushCard } from '@/components/PushCard';
 import { addToCart, type CartLine } from '@/lib/cart';

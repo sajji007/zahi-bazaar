@@ -1,6 +1,6 @@
 'use client';
 // "Aaj" (today): what waits for the owner in the marketplace, then today's latest orders.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useState } from 'react';
 import { rs } from '@/lib/api';
 import { Msg, useApi } from '@/components/ui';

@@ -1,6 +1,6 @@
 'use client';
 // Every module of the marketplace with its own switch, in the owner's words. The server keeps to these switches; they do not only hide a button.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { Msg, useApi } from '@/components/ui';

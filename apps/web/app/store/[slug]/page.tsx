@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useParams } from 'next/navigation';
 import { Icon } from '@/components/icons';
 import { Checked, CouponRow, DealBox, FollowButton, useMine, type Coupon, type Deal } from '@/components/Offers';

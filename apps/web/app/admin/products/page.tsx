@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { api } from '@/lib/api';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { askReason } from '@/components/admin';

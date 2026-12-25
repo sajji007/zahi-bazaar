@@ -1,6 +1,6 @@
 'use client';
 /** Phones: the owner's five places at the bottom of the screen, like the shop has for customers. */
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { roomCount, ROOMS, whereAmI } from '@/lib/admin-nav';
 import { Icon } from './icons';

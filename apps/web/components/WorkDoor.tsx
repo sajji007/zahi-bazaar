@@ -1,6 +1,6 @@
 'use client';
 // What somebody sees in the shop's or rider's app before logging in, the bar at the bottom, and the small menu page (ring, account, log-out).
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, isLoggedIn, setSession } from '@/lib/api';

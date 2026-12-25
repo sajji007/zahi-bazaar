@@ -1,10 +1,11 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, isLoggedIn, mediaUrl, rs } from '@/lib/api';
 import { useFlagOn, useFlags } from '@/lib/flags';
 import { uploadFile } from '@/lib/upload';
+import { every } from '@/lib/tick';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { SellerProducts } from '@/components/SellerProducts';
 import { SellerCoupons, SellerMoney, SellerReturns, SellerReviews, SellerTeam } from '@/components/SellerMore';
@@ -391,10 +392,10 @@ export default function SellerCenter({ official = false }: { official?: boolean 
       last = n; setNewOrders(n);
     }).catch(() => {});
     check();
-    const t = setInterval(check, 30000);
+    const stop = every(check, 30_000, 120_000);   // in the background the phone's own notification rings first
     const vis = () => { if (!document.hidden) document.title = 'Zahi Bazaar'; };
     document.addEventListener('visibilitychange', vis);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+    return () => { stop(); document.removeEventListener('visibilitychange', vis); };
   }, [seller?.id, seller?.status]);
   if (authed === false) return <WorkDoor kind="seller" />;
   if (!mine.data) return <Msg error={mine.error} />;

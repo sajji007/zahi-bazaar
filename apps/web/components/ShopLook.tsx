@@ -1,6 +1,6 @@
 'use client';
 // How the shop looks to customers (banner, pictures, colour, one line of news) and ways to bring customers to it (link, WhatsApp, QR poster).
-import Link from 'next/link';
+import Link from '@/components/Link';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { api, mediaUrl } from '@/lib/api';

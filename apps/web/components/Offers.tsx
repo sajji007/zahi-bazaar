@@ -1,6 +1,6 @@
 'use client';
 // Everything that saves a customer money or brings him back: coupons to collect, "any 3" deals, coming sales, a price for many pieces, following a shop.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, getCity, isLoggedIn, mediaUrl, rs } from '@/lib/api';

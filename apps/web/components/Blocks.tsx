@@ -1,6 +1,6 @@
 'use client';
 // Draws a custom page made in Admin → Pages. Text is always shown as text, never run as HTML.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { mediaUrl } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 export type Block = { type: 'heading' | 'text' | 'image' | 'button' | 'faq' | 'divider'; en?: string; ur?: string; answerEn?: string; answerUr?: string; key?: string; href?: string };

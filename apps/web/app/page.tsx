@@ -1,12 +1,13 @@
 'use client';
 import { findMe } from '@/lib/place';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useEffect, useRef, useState } from 'react';
 import { api, getCity, mediaUrl, setCity } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';
 import { Feed, Grid, useApi, type Card } from '@/components/ui';
 import { CatArt } from '@/components/CatArt';
 import { Icon } from '@/components/icons';
+import { Near } from '@/components/Near';
 import { useFlag, useFlags } from '@/lib/flags';
 import { recentlyViewed } from '@/lib/recent';
 import { ComingSales, Countdown } from '@/components/Offers';
@@ -179,7 +180,7 @@ export default function HomePage() {
           );
         }
         if (s.template === 'product_showcase' || s.template === 'flash_sale' || s.template === 'free_delivery') {
-          return <Showcase key={s.id} title={title} source={s.source} limit={s.limit} onSale={s.template === 'flash_sale'} until={home.flashEndsAt} />;
+          return <Near key={s.id}><Showcase title={title} source={s.source} limit={s.limit} onSale={s.template === 'flash_sale'} until={home.flashEndsAt} /></Near>;
         }
         if (s.template === 'featured_stores' && home.featuredStores?.length) return (
           <section key={s.id} className="section"><div className="shead"><h2>{title}</h2></div><div className="shops rail2">{home.featuredStores.map((st, i) => (
@@ -192,7 +193,7 @@ export default function HomePage() {
         }
         return null;
       })}
-      {on('show_feed') && <Feed query="mode=all&sort=popular" title={ur ? 'آپ کے لیے' : 'Just for you'} />}
+      {on('show_feed') && <Near><Feed query="mode=all&sort=popular" title={ur ? 'آپ کے لیے' : 'Just for you'} /></Near>}
     </div>
   );
 }

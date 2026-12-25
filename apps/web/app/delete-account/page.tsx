@@ -1,6 +1,6 @@
 'use client';
 // Public page: Google Play asks for a web address where people can ask for their account to be deleted.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useEffect, useState } from 'react';
 import { api, isLoggedIn, setSession } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';

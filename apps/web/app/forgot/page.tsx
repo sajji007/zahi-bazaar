@@ -1,7 +1,7 @@
 'use client';
 // Forgotten password. By email when codes by email are switched on; otherwise (and for accounts that only have a mobile
 // number) Zahi Bazaar staff send the code to the account's own number on WhatsApp.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';

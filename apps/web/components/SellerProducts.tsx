@@ -1,6 +1,6 @@
 'use client';
 // The shop's items as cards that work under a thumb: photo, price, stock, and one button for the next thing. Adding an item is one form, one tap to go live.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useEffect, useMemo, useState } from 'react';
 import { api, mediaUrl, rs } from '@/lib/api';
 import { useFlagOn } from '@/lib/flags';

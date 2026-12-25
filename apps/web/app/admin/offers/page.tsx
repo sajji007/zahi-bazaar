@@ -1,6 +1,6 @@
 'use client';
 // The five features that cost the owner money. Each one shows what it does, asks for the amounts, and can be switched on only when they are written.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { api } from '@/lib/api';
 import { Msg, useApi } from '@/components/ui';
 import { Toggle, useSave } from '@/components/admin';

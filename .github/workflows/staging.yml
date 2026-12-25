@@ -393,6 +393,12 @@ jobs:
               # Same address for the API: /v1/... and /media/... go to the API Worker, everything else to the website.
               printf '\n[[services]]\nbinding = "API"\nservice = "%s"\n' "$api_script" >> "$dir/wrangler.toml"
               printf '\n[vars]\nMAIN = "%s"\n' "${{ inputs.main_domain }}" >> "$dir/wrangler.toml"
+              # Scripts, styles, fonts and our own pictures are given out by Pages itself: free, without limit, and without waking the front script.
+              for d in _next fonts art brand; do [ -d ".open-next/assets/$d" ] && cp -r ".open-next/assets/$d" "$dir/$d"; done
+              cp "$GITHUB_WORKSPACE/deploy/pages-front/_routes.json" "$dir/_routes.json"
+              printf '/_next/static/*\n  Cache-Control: public, max-age=31536000, immutable\n/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n/art/*\n  Cache-Control: public, max-age=86400\n/brand/*\n  Cache-Control: public, max-age=86400\n' > "$dir/_headers"
+              echo 'Not found' > "$dir/404.html"
+              [ -d "$dir/_next/static" ] || { echo "::error::The website files are missing"; exit 1; }
             fi
             (cd "$dir" && "$GITHUB_WORKSPACE/apps/web/node_modules/.bin/wrangler" pages deploy . --project-name "$proj" --branch main --commit-dirty=true)
             # 2. Own name on the Pages project.

@@ -1,6 +1,6 @@
 'use client';
 // The staff door. Only accounts that work for Zahi Bazaar get in here, and always with the authenticator code.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import QRCode from 'qrcode';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';

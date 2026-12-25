@@ -53,7 +53,7 @@ describe('codes and sessions', () => {
     expect((await hit()).status).toBe(404);
     const [r] = await h.sql`SELECT key, hits FROM rate_limits WHERE key LIKE 'track%' AND key LIKE '%9.9.9.9%'`;
     expect(r.hits).toBe(1);
-    await h.sql`UPDATE rate_limits SET hits = 20 WHERE key = ${r.key as string}`;
+    await h.sql`UPDATE rate_limits SET hits = 60 WHERE key = ${r.key as string}`;
     expect((await hit()).status).toBe(429);
   });
 });

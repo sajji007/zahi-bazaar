@@ -1,6 +1,6 @@
 'use client';
 // Official Store as a business: what was bought, where it lies, what it cost, who must be paid, and the real profit.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useState } from 'react';
 import { api, newIdempotencyKey, rs } from '@/lib/api';
 import { Msg, useAction, useApi } from '@/components/ui';

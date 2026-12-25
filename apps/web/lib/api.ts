@@ -74,7 +74,19 @@ async function tryRefresh(): Promise<boolean> {
 }
 
 type ApiOpts = { method?: string; body?: unknown; headers?: Record<string, string>; retry?: boolean };
+/** Lists every page needs and that hardly ever change: asked once, then kept for a few minutes. Forgotten at once when the owner changes something. */
+const LISTS = /^\/(cities|categories)$|^\/cities\/[^/]+\/areas$/, KEEP_MS = 5 * 60_000;
+const kept = new Map<string, { at: number; v: Promise<unknown> }>();
+export function forget() { kept.clear(); }
 export async function api<T = any>(path: string, opts: ApiOpts = {}): Promise<T> {
+  if (typeof window !== 'undefined' && !opts.method && LISTS.test(path)) {
+    const key = `${path}|${getCity() ?? ''}`, k = kept.get(key);
+    if (k && Date.now() - k.at < KEEP_MS) return k.v as Promise<T>;
+    const v = ask<T>(path, opts); kept.set(key, { at: Date.now(), v }); v.catch(() => kept.delete(key)); return v;
+  }
+  return ask<T>(path, opts);
+}
+async function ask<T>(path: string, opts: ApiOpts): Promise<T> {
   const release = opts.retry === false ? () => {} : (opts.method && opts.method !== 'GET' ? holdPressedButton() : () => {});
   inFlight++; busyChanged();
   try { return await apiInner<T>(path, opts); } finally { inFlight--; busyChanged(); release(); }

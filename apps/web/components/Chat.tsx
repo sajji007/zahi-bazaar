@@ -1,6 +1,6 @@
 'use client';
 // Chat between a customer and a shop: the list, and one conversation. The same parts serve both sides.
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, mediaUrl } from '@/lib/api';
 import { Icon } from './icons';

@@ -262,7 +262,8 @@ publicRoutes.get('/products/:slug', async (c) => {
                         WHERE p.slug = ${c.req.param('slug')} AND p.status = 'published' AND s.status = 'approved' AND p.deleted_at IS NULL AND st.is_active
                           AND p.category_id NOT IN (SELECT zb_categories_off())`;
   if (!p) fail('not_found', 'Product not found');
-  const { search_vector: _sv, opens_at, closes_at, closed_days, is_closed_now, ...rest } = p;
+  // notes of the people who check items are for the shop, not for everybody
+  const { search_vector: _sv, moderation_note: _mn, deleted_at: _da, deleted_by: _db, delete_reason: _dr, publish_at: _pa, unpublish_at: _ua, attributes: _at, opens_at, closes_at, closed_days, is_closed_now, ...rest } = p;
   const product = { ...rest, storeOpen: openState({ opens_at, closes_at, closed_days, is_closed_now } as Hours) };
   const variants = await db`SELECT v.id, v.sku, v.options, v.color_hex, v.price, CASE WHEN zb_unit_price(v.id, v.price, v.sale_price) < v.price THEN zb_unit_price(v.id, v.price, v.sale_price) END AS sale_price, v.image_key,
                                    greatest(0, i.on_hand - i.reserved) AS available

@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useParams, useRouter } from 'next/navigation';
 import { BulkAsk, Checked, Countdown, CouponRow, DealBox, Marks, RemindButton, SpecTable, useMine, when, type About, type Coupon, type Deal } from '@/components/Offers';
 import { useEffect, useRef, useState } from 'react';

@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useParams, useRouter } from 'next/navigation';
 import { mediaUrl, setCity } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';

@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import Link from '@/components/Link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, mediaUrl, rs } from '@/lib/api';
 import { pick, useI18n } from '@/lib/i18n';
