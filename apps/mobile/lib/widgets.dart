@@ -70,7 +70,7 @@ class Block extends StatelessWidget {
 
 /// The 3D category pictures (the same as on the website).
 const _art = {'clothes', 'bags', 'furniture', 'tools', 'grocery', 'drinking-water', 'food', 'mobiles', 'electronics', 'fashion', 'home-kitchen', 'health-beauty', 'baby-kids', 'books-stationery', 'shoes', 'jewelry', 'bakery', 'meat', 'vegetables', 'fruits', 'pharmacy', 'sports'};
-const _artOther = {'kapre': 'clothes', 'jewellery': 'jewelry', 'medicine': 'pharmacy', 'cosmetics': 'health-beauty', 'toys': 'baby-kids'};
+const _artOther = {'kapre': 'clothes', 'jewellery': 'jewelry', 'medicine': 'pharmacy', 'cosmetics': 'health-beauty', 'toys': 'baby-kids', 'other-products': 'parcel'};
 String catArt(Object? slug) => 'assets/art/${_art.contains(slug) ? slug : _artOther[slug] ?? 'tag'}.webp';
 
 class Panel extends StatelessWidget {

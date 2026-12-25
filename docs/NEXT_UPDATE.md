@@ -28,6 +28,8 @@ The owner goes through the admin panel part by part and collects points here. **
 14. **Daily summary at night** (offered 21:34, asked again 21:40, no clear yes yet): orders, sales, commission for the owner; the same for each shop.
 15. **Only the admin adds categories** (his correction, 25 Dec 2026, 22:02: "Category sirf admin add kar sake only"). Already so: Categories, "+ Nayi category". Nothing to build; shops only choose from the list, no request form.
 
+16. **"Other Products" (دیگر سامان) as the last category** for things that fit nowhere else (his words, 25 Dec 2026, 22:04). DONE in the code: seed 0015, order 900. He adds or renames the rest himself.
+
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
 Not wanted: photos in chat.
 

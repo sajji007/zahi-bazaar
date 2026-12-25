@@ -1,5 +1,5 @@
 // The 3D category pictures (public/art, chosen in scripts/art/pictures.py).
-const BY_SLUG: Record<string, string> = { kapre: 'clothes', jewellery: 'jewelry', medicine: 'pharmacy', cosmetics: 'health-beauty', toys: 'baby-kids' };
+const BY_SLUG: Record<string, string> = { kapre: 'clothes', jewellery: 'jewelry', medicine: 'pharmacy', cosmetics: 'health-beauty', toys: 'baby-kids', 'other-products': 'parcel' };
 const OWN = ['clothes', 'bags', 'furniture', 'tools', 'grocery', 'drinking-water', 'food', 'mobiles', 'electronics', 'fashion', 'home-kitchen', 'health-beauty', 'baby-kids', 'books-stationery', 'shoes', 'jewelry', 'bakery', 'meat', 'vegetables', 'fruits', 'pharmacy', 'sports'];
 // a category the owner makes himself gets the nearest picture by its name
 const WORDS: [RegExp, string][] = [[/bag|purse/, 'bags'], [/furnitur|sofa|bed/, 'furniture'], [/tool|hardware|cement|paint/, 'tools'], [/lad(y|ies)|women|dress|suit|dupatta/, 'fashion'], [/shoe|chappal|sandal/, 'shoes'], [/cloth|wear|garment|kapr/, 'clothes'], [/jewel|ring|watch/, 'jewelry'], [/mobile|phone/, 'mobiles'], [/electr|fan|light|appliance/, 'electronics'],
