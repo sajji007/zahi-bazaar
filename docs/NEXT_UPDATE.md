@@ -63,6 +63,11 @@ Never: fake discounts, fake "almost sold out", fake reviews, a forced spin wheel
 
 Not chosen: QR scanner in the app (4), online payment and instalments (9), live video (10).
 
+From iShopping.pk, his yes on 26 Dec 2026, 01:35 ("ye dal to reletable item keliye or update start kro"): only in categories where it belongs (mobiles, electronics and so on), never on food or grocery:
+- P. **Warranty** (company, shop or none, and months). Q. **PTA approved** on mobiles. R. **Used things apart** from new ones. S. **By brand and by price**. T. **Specification table**.
+
+**The list A to T is final and being built since 26 Dec 2026, 01:35.** New ideas go to the update after it. Live only after pictures and his yes.
+
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
 Not wanted: photos in chat.
 
