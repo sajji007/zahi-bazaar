@@ -10,7 +10,7 @@ concurrency: { group: app-preview, cancel-in-progress: true }
 permissions:
   contents: write   # only for the app-preview release
 env:
-  API_URL: https://bazaar.zahi.pk
+  API_URL: https://zahi.pk
 jobs:
   build:
     runs-on: ubuntu-latest

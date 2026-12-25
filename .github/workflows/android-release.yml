@@ -17,7 +17,7 @@ on:
       api_url:
         description: Server the app talks to
         required: true
-        default: https://bazaar.zahi.pk
+        default: https://zahi.pk
 permissions:
   contents: read
 jobs:
