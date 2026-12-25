@@ -204,16 +204,21 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// The first ten categories as blocks: a tall one with two beside it, then a pair, and again.
+  /// All categories as blocks: a tall one with two beside it, then a pair, and again.
   Widget _cats() {
     final h = 66 + MediaQuery.textScalerOf(context).scale(ur ? 38 : 34);
     Widget at(int i, {bool big = false}) => i < cats.length ? CategoryTile(cats[i] as Map<String, dynamic>, i, big: big) : const SizedBox.shrink();
     Widget pair(int i) => SizedBox(height: h, child: Row(children: [Expanded(child: at(i)), const SizedBox(width: 9), Expanded(child: at(i + 1))]));
     Widget tall(int i) => SizedBox(height: 2 * h + 9, child: Row(children: [Expanded(child: at(i, big: true)), const SizedBox(width: 9), Expanded(child: Column(children: [Expanded(child: SizedBox(width: double.infinity, child: at(i + 1))), const SizedBox(height: 9), Expanded(child: SizedBox(width: double.infinity, child: at(i + 2)))]))]));
-    return Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Column(children: [
-      tall(0),
-      for (final (i, big) in const [(3, false), (5, true), (8, false)]) if (i < cats.length) Padding(padding: const EdgeInsets.only(top: 9), child: big ? tall(i) : pair(i)),
-    ]));
+    // any number of categories fills the width: one left over gets the whole row
+    final rows = <Widget>[];
+    for (var i = 0; i < cats.length;) {
+      final left = cats.length - i, step = left == 1 ? 1 : i % 5 == 0 && left > 2 ? 3 : 2;
+      if (i > 0) rows.add(const SizedBox(height: 9));
+      rows.add(step == 1 ? SizedBox(height: h, width: double.infinity, child: at(i)) : step == 3 ? tall(i) : pair(i));
+      i += step;
+    }
+    return Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Column(children: rows));
   }
 
   Widget _shops() {

@@ -217,3 +217,6 @@ html.inapp:has(.auth, .adlogin) .zh { display: none; }
 .getapp { display: flex; gap: 16px; align-items: flex-start; } .getapp img { flex: none; object-fit: contain; } .getapp h2 { margin: 0; } .getapp p { margin: 2px 0 10px; }
 .door h1 { margin-bottom: 14px; } .door ul + * { margin-top: 18px; }
 /* the seller and rider apps are not the shop window */ .inapp :is(.shopnav, .announce) { display: none; }
+/* any number of categories fills the width: one left over gets the whole row */
+.bento a:nth-child(10n+1):last-child { grid-column: 1 / -1; grid-row: span 1; }
+@media (max-width: 760px) { .bento a:is(:nth-child(5n+1), :nth-child(5n+4)):last-child { grid-column: 1 / -1; grid-row: span 1; } .bento a:nth-child(5n+1):nth-last-child(2) { grid-row: span 1; } .bento a:nth-child(5n+1):is(:last-child, :nth-last-child(2)) img { width: 84px; height: 84px; } }
