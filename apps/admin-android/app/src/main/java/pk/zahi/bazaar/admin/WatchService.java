@@ -22,7 +22,7 @@ import org.json.JSONObject;
 
 /** Asks the server about once a minute whether something new came, and rings. Runs only while somebody is logged in. */
 public class WatchService extends Service {
-    private static final String QUIET = "chal_raha", ORDERS = "naye_orders", NEWS = "khabrein";
+    private static final String SITE = "website", QUIET = "chal_raha", ORDERS = "naye_orders", NEWS = "khabrein";
     private HandlerThread thread; private Handler h;
     private final Runnable round = this::round;
 
@@ -35,9 +35,10 @@ public class WatchService extends Service {
     static void channels(Context c) {
         NotificationManager m = c.getSystemService(NotificationManager.class);
         NotificationChannel q = new NotificationChannel(QUIET, "App chal rahi hai", NotificationManager.IMPORTANCE_MIN); q.setShowBadge(false); m.createNotificationChannel(q);
-        NotificationChannel o = new NotificationChannel(ORDERS, "Naye orders", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel o = new NotificationChannel(ORDERS, c.getString(R.string.ring_channel), NotificationManager.IMPORTANCE_HIGH);
         o.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build());
         o.enableVibration(true); o.setVibrationPattern(new long[]{0, 600, 300, 600, 300, 600}); o.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE); m.createNotificationChannel(o);
+        if (BuildConfig.WHO.equals("Admin")) m.createNotificationChannel(new NotificationChannel(SITE, "Website band ho to", NotificationManager.IMPORTANCE_HIGH));
         m.createNotificationChannel(new NotificationChannel(NEWS, "Baqi khabrein", NotificationManager.IMPORTANCE_DEFAULT));
     }
     private static PendingIntent open(Context c, String link, int id) {
@@ -52,7 +53,7 @@ public class WatchService extends Service {
 
     @Override public void onCreate() { super.onCreate(); channels(this); thread = new HandlerThread("news"); thread.start(); h = new Handler(thread.getLooper()); }
     @Override public int onStartCommand(Intent i, int flags, int id) {
-        Notification n = new Notification.Builder(this, QUIET).setSmallIcon(R.drawable.ic_note).setContentTitle("Naye order ka intezar").setContentText("Order aate hi phone bajega").setContentIntent(open(this, "/admin/store?tab=orders", 0)).setOngoing(true).build();
+        Notification n = new Notification.Builder(this, QUIET).setSmallIcon(R.drawable.ic_note).setContentTitle(getString(R.string.wait_title)).setContentText(getString(R.string.wait_text)).setContentIntent(open(this, BuildConfig.ORDERS, 0)).setOngoing(true).build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); else startForeground(1, n);
         if (Store.key(this) == null) { stopSelf(); return START_NOT_STICKY; }
         alarm(this, true); h.removeCallbacks(round); h.post(round); return START_STICKY;
@@ -62,11 +63,25 @@ public class WatchService extends Service {
         PowerManager.WakeLock w = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zahi:news"); w.acquire(40_000L);
         try {
             Store.Answer a = Store.call("GET", "/device-watch/news", key);
-            if (a.status == 401 && a.text.contains("unauthenticated")) { if (key.equals(Store.key(this))) Store.key(this, null); show("login", NEWS, "Dobara login karein", "Is phone par naye order ki ghanti band ho gayi hai. App khol kar login karein.", "/admin"); alarm(this, false); stopSelf(); return; }
-            if (a.status == 200) { JSONArray l = new JSONObject(a.text).getJSONArray("news"); for (int k = 0; k < l.length(); k++) { JSONObject n = l.getJSONObject(k); show(n.getString("id"), n.optBoolean("order") ? ORDERS : NEWS, n.optString("title"), n.optString("body"), n.optString("link", "/admin")); } }
-        } catch (Exception e) { /* no internet: the server keeps the news for a day, the next round asks again */ }
+            if (a.status == 401 && a.text.contains("unauthenticated")) { if (key.equals(Store.key(this))) Store.key(this, null); show("login", NEWS, "Dobara login karein", "Is phone par ghanti band ho gayi hai. App khol kar login karein.", BuildConfig.HOME); alarm(this, false); stopSelf(); return; }
+            site(a.status < 500);
+            if (a.status == 200) { JSONArray l = new JSONObject(a.text).getJSONArray("news"); for (int k = 0; k < l.length(); k++) { JSONObject n = l.getJSONObject(k); show(n.getString("id"), n.optBoolean("order") ? ORDERS : NEWS, n.optString("title"), n.optString("body"), n.optString("link", BuildConfig.HOME)); } }
+        } catch (java.io.IOException e) { site(false); /* the server keeps the news for a day, the next round asks again */ }
+        catch (Exception e) { /* an answer nobody can read: ask again next round */ }
         finally { if (w.isHeld()) w.release(); }
         h.postDelayed(round, BuildConfig.EVERY_SECONDS * 1000L);
+    }
+    /** The owner's app also notices when the website itself is gone: this phone has internet, but the site did not answer three rounds in a row. */
+    private int misses; private boolean told;
+    private void site(boolean up) {
+        if (!BuildConfig.WHO.equals("Admin")) return;
+        if (up) { misses = 0; if (told) { told = false; show("site", SITE, "Website wapas chal rahi hai", "bazaar.zahi.pk theek hai.", "/admin"); } return; }
+        if (told || ++misses < 3) return;
+        try {
+            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("https://www.gstatic.com/generate_204").openConnection(); h.setConnectTimeout(8000); h.setReadTimeout(8000);
+            try { if (h.getResponseCode() != 204) return; } finally { h.disconnect(); }
+            told = true; show("site", SITE, "Website nahi khul rahi", "Aap ka internet chal raha hai magar bazaar.zahi.pk jawab nahi de rahi. Theek hote hi yahan khabar aayegi.", "/admin");
+        } catch (java.io.IOException e) { misses = 0; /* this phone itself has no internet */ }
     }
     private void show(String id, String channel, String title, String text, String link) {
         getSystemService(NotificationManager.class).notify(id, 2, new Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_note).setColor(0xFFFF7A1F).setContentTitle(title).setContentText(text)

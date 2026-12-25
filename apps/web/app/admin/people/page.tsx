@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { api } from '@/lib/api';
+import { api, API_URL, freshToken } from '@/lib/api';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { ReauthBox } from '@/components/admin';
 import { waLink } from '@/lib/labels';
@@ -8,6 +8,18 @@ import { waLink } from '@/lib/labels';
 type Person = { id: string; full_name: string; phone: string | null; email: string | null; status: string; created_at: string; orders: number; roles: string[] };
 type Req = { id: string; full_name: string; phone: string | null; email: string | null; created_at: string; has_shop: boolean; open_orders: number };
 type Rider = { id: string; full_name: string; phone: string; status: string; is_available: boolean; vehicle: string | null; city_name: string; active_deliveries: number };
+type Ask = { id: string; full_name: string; phone: string; vehicle: string; note: string | null; id_front: string; id_back: string; city_name: string; created_at: string };
+function RiderAsks({ onDone }: { onDone: () => void }) {
+  const q = useApi<{ applications: Ask[] }>('/admin/rider-applications'), act = useAction(), [card, setCard] = useState<Record<string, string[]>>({});
+  const say = (a: Ask, approve: boolean) => { const reason = approve ? undefined : prompt('Wajah likhein, darkhwast dene wala parhega') ?? ''; if (!approve && !reason) return; if (approve && !confirm(`${a.full_name} ko ${a.city_name} ka rider bana dein?`)) return;
+    act.run(() => api(`/admin/rider-applications/${a.id}`, { method: 'POST', body: { approve, reason } }), approve ? 'Rider ban gaya' : 'Na-manzoor').then(() => { q.reload(); onDone(); }); };
+  const show = (a: Ask) => act.run(async () => { const token = await freshToken(), one = async (k: string) => { const r = await fetch(`${API_URL}/v1/media/private?key=${encodeURIComponent(k)}`, { headers: { authorization: `Bearer ${token}` } }); if (!r.ok) throw new Error('Tasveer nahi khul saki'); return URL.createObjectURL(await r.blob()); }; setCard({ ...card, [a.id]: [await one(a.id_front), await one(a.id_back)] }); });
+  if (!q.data?.applications.length) return null;
+  return <div className="card stack"><h2>Rider ki darkhwastein ({q.data.applications.length})</h2><Msg error={act.error} ok={act.ok} />
+    {q.data.applications.map((a) => <div key={a.id} className="stack addr"><div className="row between"><span><b>{a.full_name}</b><small>{a.phone}, {a.city_name}, {a.vehicle}{a.note ? `. "${a.note}"` : ''}</small></span><a className="btn ghost sm" href={`tel:${a.phone}`}>Call</a></div>
+      {card[a.id] ? <div className="idpics">{card[a.id].map((u) => /* eslint-disable-next-line @next/next/no-img-element */ <img key={u} src={u} alt="Shanakhti card" />)}</div> : <button type="button" className="btn ghost" disabled={act.busy} onClick={() => show(a)}>Shanakhti card dekhein</button>}
+      <div className="row"><button type="button" className="btn" disabled={act.busy} onClick={() => say(a, true)}>Manzoor karein</button><button type="button" className="btn ghost" disabled={act.busy} onClick={() => say(a, false)}>Na-manzoor</button></div></div>)}</div>;
+}
 export default function People() {
   const [q, setQ] = useState('');
   const [who, setWho] = useState<Person | null>(null);
@@ -33,6 +45,7 @@ export default function People() {
         {code && who && <div className="codebox"><div><b>Code (24 ghante)</b><small>Yeh dobara nazar nahi aayega.</small></div><strong>{code.code}</strong>
           {who.phone && <a className="btn" target="_blank" rel="noopener noreferrer" href={waLink(who.phone, `Zahi Bazaar: aap ka password code ${code.code} hai. ${location.origin}/forgot par naya password lagayein. Yeh code kisi ko na batayein.`)}>WhatsApp par bhejein</a>}</div>}
       </div>
+      <RiderAsks onDone={riders.reload} />
       <div className="card stack">
         <h2>Riders</h2>
         <p className="muted">Rider pehle aam account banaye, phir us ka number yahan likhein. Rider apna kaam /rider par dekhta hai. Rider delivery sheher mein Cities &amp; areas se on hoti hai.</p>

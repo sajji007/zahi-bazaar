@@ -37,8 +37,9 @@ describe('codes and sessions', () => {
     const l = await h.call('POST', '/v1/auth/login', { body: { identifier: u.phone, password: u.password } });
     const n = await h.call('POST', '/v1/auth/refresh', { body: { refreshToken: l.json.refreshToken } });
     expect(n.status).toBe(200);
+    const m = await h.call('POST', '/v1/auth/refresh', { body: { refreshToken: n.json.refreshToken } }); expect(m.status).toBe(200);   // the new key was used, so the first one is really old now
     expect((await h.call('POST', '/v1/auth/refresh', { body: { refreshToken: l.json.refreshToken } })).status).toBe(401);
-    expect((await h.call('POST', '/v1/auth/refresh', { body: { refreshToken: n.json.refreshToken } })).status).toBe(401);
+    expect((await h.call('POST', '/v1/auth/refresh', { body: { refreshToken: m.json.refreshToken } })).status).toBe(401);
     expect((await h.sql`SELECT 1 FROM security_events WHERE kind = 'refresh_token_reuse' AND user_id = ${u.id}`).length).toBe(1);
   });
   it('an authenticator code works only once', async () => {

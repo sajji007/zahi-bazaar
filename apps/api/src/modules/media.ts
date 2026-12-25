@@ -25,6 +25,7 @@ const PURPOSES = {
   banner: { bucket: 'public', seller: false, perm: 'banners.manage', pdf: false, max: 5 << 20 },
   branding: { bucket: 'public', seller: false, perm: 'branding.manage', pdf: false, max: 5 << 20 },
   official_store: { bucket: 'public', seller: false, perm: 'official_store.manage', pdf: false, max: 5 << 20 },
+  rider_document: { bucket: 'private', seller: false, perm: null, pdf: false, max: 8 << 20 }, // the applicant's own identity card
   review: { bucket: 'public', seller: false, perm: null, pdf: false, max: 5 << 20 }, // any signed-in customer, for review photos
 } as const;
 type Purpose = keyof typeof PURPOSES;
@@ -103,6 +104,7 @@ function keyPrefix(purpose: Purpose, sellerId: string | null, userId?: string): 
   switch (purpose) {
     case 'review': return `public/reviews/${userId}/`;
     case 'seller_document': return `private/sellers/${sellerId}/docs/`;
+    case 'rider_document': return `private/riders/${userId}/docs/`;
     case 'receipt': return `private/sellers/${sellerId}/receipts/`;
     case 'product': case 'store_logo': case 'store_banner': case 'store_photo': return `public/sellers/${sellerId}/${purpose}/`;
     default: return `public/platform/${purpose}/`;
@@ -132,21 +134,30 @@ mediaRoutes.post('/seller/:sellerId/products/:productId/media', async (c) => {
 mediaRoutes.get('/media/private', async (c) => {
   const key = c.req.query('key') ?? '';
   const p = requireUser(c.get('principal'));
+  const db: Db = c.get('db');
+  const rider = /^private\/riders\/([0-9a-f-]{36})\/docs\/[0-9a-f-]{36}\.(jpg|png|webp)$/.exec(key);
+  if (rider) {
+    const [a] = await db`SELECT city_id FROM rider_applications WHERE user_id = ${rider[1]} AND (id_front = ${key} OR id_back = ${key}) ORDER BY created_at DESC LIMIT 1`;
+    if (rider[1] !== p.userId && !(a && can(p, 'riders.manage', a.city_id as string))) fail('not_found', 'File not found');
+    return sendPrivate(c, key);
+  }
   const m = /^private\/sellers\/([0-9a-f-]{36})\/(docs|receipts)\/[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/.exec(key);
   if (!m) fail('not_found', 'File not found');
-  const db: Db = c.get('db');
   const [s] = await db`SELECT city_id FROM sellers WHERE id = ${m![1]}`;
   if (!s) fail('not_found', 'File not found');
   const staffPerm = m![2] === 'docs' ? 'sellers.verify' : 'finance.view';
   if (!p.grants.some((g) => g.sellerId === m![1] && g.role === 'seller_owner') && !can(p, staffPerm, s.city_id as string)) {
     fail('forbidden', 'You do not have permission for this action');
   }
+  return sendPrivate(c, key);
+});
+async function sendPrivate(c: C, key: string) {
   const obj = await bucketFor(c, 'private').get(key);
   if (!obj) fail('not_found', 'File not found');
   return new Response(await obj!.arrayBuffer(), { headers: {
     'content-type': obj!.httpMetadata?.contentType ?? 'application/octet-stream', 'cache-control': 'private, no-store',
     'content-disposition': 'inline', 'x-content-type-options': 'nosniff' } });
-});
+}
 
 /** Public images. In production the R2 public domain (PUBLIC_MEDIA_BASE_URL) serves them directly. */
 mediaPublicRoutes.get('/media/*', async (c) => {

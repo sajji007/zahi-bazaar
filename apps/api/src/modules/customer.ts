@@ -1,4 +1,5 @@
 // Customer endpoints: addresses, cart, checkout, orders, returns, reviews, wishlist, support, notifications.
+import { KINDS } from '../services/notice-kinds';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars } from '../env';
@@ -63,7 +64,7 @@ customerRoutes.get('/cart', async (c) => {
   const items = await c.get('db')`
     SELECT ci.variant_id, ci.qty, ci.delivery_method, v.sku, v.options, v.price, v.sale_price, p.title_en, p.title_ur, p.slug,
            st.name AS store_name, s.id AS seller_id, greatest(0, i.on_hand - i.reserved) AS available,
-           (p.status = 'published' AND s.status = 'approved' AND v.is_active) AS purchasable
+           (p.status = 'published' AND s.status = 'approved' AND v.is_active AND p.category_id NOT IN (SELECT zb_categories_off())) AS purchasable
       FROM carts ca JOIN cart_items ci ON ci.cart_id = ca.id JOIN product_variants v ON v.id = ci.variant_id
       JOIN products p ON p.id = v.product_id JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
       LEFT JOIN inventory i ON i.variant_id = v.id
@@ -169,7 +170,7 @@ customerRoutes.get('/orders/:id/again', async (c) => {
   const rows = await db`SELECT oi.variant_id, oi.title_snapshot, sum(oi.qty)::int AS qty, min(so.delivery_method) AS method, pr.title_en, pr.title_ur, pr.slug, coalesce(v.sale_price, v.price) AS price,
         v.options, st.name AS store_name, st.slug AS store_slug, greatest(0, coalesce(i.on_hand - i.reserved, 0)) AS available,
         (SELECT m.storage_key FROM product_media pm JOIN media_assets m ON m.id = pm.media_id WHERE pm.product_id = pr.id ORDER BY pm.sort_order LIMIT 1) AS image,
-        (pr.status = 'published' AND pr.deleted_at IS NULL AND v.is_active AND st.is_active AND s.status = 'approved') AS on_sale
+        (pr.status = 'published' AND pr.deleted_at IS NULL AND v.is_active AND st.is_active AND s.status = 'approved' AND pr.category_id NOT IN (SELECT zb_categories_off())) AS on_sale
       FROM order_items oi JOIN seller_orders so ON so.id = oi.seller_order_id JOIN product_variants v ON v.id = oi.variant_id JOIN products pr ON pr.id = oi.product_id
       JOIN sellers s ON s.id = so.seller_id JOIN stores st ON st.id = so.store_id LEFT JOIN inventory i ON i.variant_id = v.id
      WHERE so.order_id = ${id} GROUP BY oi.variant_id, oi.title_snapshot, pr.id, v.id, st.id, s.id, i.on_hand, i.reserved`;
@@ -345,6 +346,20 @@ customerRoutes.get('/notifications/unread', async (c) => {
 customerRoutes.post('/notifications/read-all', async (c) => {
   const p = requireUser(c.get('principal'));
   await c.get('db')`UPDATE notifications SET read_at = now() WHERE user_id = ${p.userId} AND read_at IS NULL`;
+  return c.json({ ok: true });
+});
+/** Which kinds of news may ring on this person's phones, app by app. */
+customerRoutes.get('/notifications/kinds', async (c) => {
+  const p = requireUser(c.get('principal')), app = z.enum(['admin', 'seller', 'rider', 'customer']).catch('customer').parse(c.req.query('app'));
+  const [np] = await c.get('db')`SELECT muted FROM notification_preferences WHERE user_id = ${p.userId}`, muted = (np?.muted as string[] | undefined) ?? [];
+  return c.json({ app, kinds: KINDS[app].map((k) => ({ key: k, on: !muted.includes(`${app}:${k}`) })) });
+});
+customerRoutes.put('/notifications/kinds', async (c) => {
+  const p = requireUser(c.get('principal')), b = await body(c, z.object({ app: z.enum(['admin', 'seller', 'rider', 'customer']), key: z.string().max(40), on: z.boolean() }));
+  if (!KINDS[b.app].includes(b.key)) fail('validation_failed', 'Unknown kind of notification');
+  const k = `${b.app}:${b.key}`;
+  await c.get('db')`INSERT INTO notification_preferences (user_id, muted) VALUES (${p.userId}, ${b.on ? [] : [k]}::text[])
+    ON CONFLICT (user_id) DO UPDATE SET muted = CASE WHEN ${b.on} THEN array_remove(notification_preferences.muted, ${k}) ELSE array_append(array_remove(notification_preferences.muted, ${k}), ${k}) END, updated_at = now()`;
   return c.json({ ok: true });
 });
 customerRoutes.put('/notifications/preferences', async (c) => {

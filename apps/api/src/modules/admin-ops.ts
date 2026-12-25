@@ -385,7 +385,8 @@ const categorySchema = z.object({ parentId: uuid.nullable().optional(), slug, na
   sortOrder: z.number().int().min(0).max(10000).default(100), attributeSchema: z.array(z.record(z.string(), z.unknown())).max(50).default([]) }).strict();
 adminOpsRoutes.get('/categories', async (c) => {
   requirePerm(c.get('principal'), 'categories.manage');
-  return c.json({ categories: await c.get('db')`SELECT * FROM categories WHERE deleted_at IS NULL ORDER BY sort_order, name_en` });
+  return c.json({ categories: await c.get('db')`SELECT ca.*, (SELECT count(*)::int FROM products p WHERE p.category_id = ca.id AND p.status = 'published' AND p.deleted_at IS NULL) AS live_items
+      FROM categories ca WHERE deleted_at IS NULL ORDER BY sort_order, name_en` });
 });
 adminOpsRoutes.post('/categories', async (c) => {
   const p = requirePerm(c.get('principal'), 'categories.manage');
@@ -518,6 +519,33 @@ adminOpsRoutes.get('/riders', async (c) => {
       FROM riders r JOIN users u ON u.id = r.user_id JOIN cities ci ON ci.id = r.city_id
      WHERE (${cities}::uuid[] IS NULL OR r.city_id = ANY(${cities}::uuid[])) ORDER BY r.status, u.full_name LIMIT 200` });
 });
+/** People who asked to become riders. */
+adminOpsRoutes.get('/rider-applications', async (c) => {
+  const cities = scopeList(c, 'riders.manage');
+  if (cities && !cities.length) fail('forbidden', 'You do not have permission for this action');
+  return c.json({ applications: await c.get('db')`SELECT a.id, a.vehicle, a.note, a.id_front, a.id_back, a.status, a.reason, a.created_at, u.full_name, u.phone, ci.name_en AS city_name
+      FROM rider_applications a JOIN users u ON u.id = a.user_id JOIN cities ci ON ci.id = a.city_id
+     WHERE a.status = 'pending' AND (${cities}::uuid[] IS NULL OR a.city_id = ANY(${cities}::uuid[])) ORDER BY a.created_at LIMIT 100` });
+});
+adminOpsRoutes.post('/rider-applications/:id', async (c) => {
+  const id = param(c, 'id'), b = await body(c, z.object({ approve: z.boolean(), reason: z.string().trim().max(300).optional() }));
+  if (!b.approve && !b.reason) fail('validation_failed', 'Write the reason; the applicant will read it');
+  return c.json(await inTx(c, async (tx) => {
+    const [a] = await tx`SELECT * FROM rider_applications WHERE id = ${id} FOR UPDATE`;
+    if (!a) fail('not_found', 'Application not found');
+    const p = requirePerm(c.get('principal'), 'riders.manage', a.city_id as string), uid = a.user_id as string;
+    if (a.status !== 'pending') fail('conflict', 'This application was already answered');
+    await tx`UPDATE rider_applications SET status = ${b.approve ? 'approved' : 'rejected'}, reason = ${b.approve ? null : b.reason!}, decided_by = ${p.userId}, decided_at = now() WHERE id = ${id}`;
+    if (b.approve) {
+      await tx`INSERT INTO riders (user_id, city_id, status, vehicle) VALUES (${uid}, ${a.city_id as string}, 'active', ${a.vehicle as string})
+               ON CONFLICT (user_id) DO UPDATE SET status = 'active', city_id = excluded.city_id, vehicle = excluded.vehicle`;
+      await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${uid}, 'rider', ${a.city_id as string}, ${p.userId}) ON CONFLICT DO NOTHING`;
+    }
+    await notify(tx, uid, b.approve ? 'rider.approved' : 'rider.rejected', b.approve ? 'Aap Zahi rider ban gaye' : 'Rider ki darkhwast manzoor nahi hui', b.approve ? 'Duty On karein, naya kaam yahin aayega.' : b.reason!, {});
+    await audit(tx, p, `rider.application_${b.approve ? 'approved' : 'rejected'}`, 'rider_application', id, { after: { approve: b.approve }, cityId: a.city_id as string });
+    return { ok: true };
+  }));
+});
 adminOpsRoutes.patch('/riders/:id', async (c) => {
   const id = param(c, 'id');
   const b = await body(c, z.object({ status: z.enum(['active', 'suspended']) }));
@@ -618,6 +646,8 @@ adminOpsRoutes.post('/people/deletion-requests/:id/complete', async (c) => {
     await tx`DELETE FROM notifications WHERE user_id = ${uid}`;
     await tx`DELETE FROM push_subscriptions WHERE user_id = ${uid}`;
     await tx`DELETE FROM device_watch WHERE user_id = ${uid}`;
+    const cards = (await tx`DELETE FROM rider_applications WHERE user_id = ${uid} RETURNING id_front, id_back`).flatMap((r) => [r.id_front as string, r.id_back as string]);
+    if (cards.length) { await tx`DELETE FROM media_assets WHERE storage_key = ANY(${cards}::text[])`; await tx`DELETE FROM media_blobs WHERE storage_key = ANY(${cards}::text[])`; }
     await tx`DELETE FROM chats WHERE customer_id = ${uid}`;
     await tx`UPDATE users SET full_name = 'Deleted account', phone = NULL, email = ${`deleted-${uid}@deleted.invalid`}, password_hash = NULL,
                phone_verified_at = NULL, email_verified_at = NULL, status = 'deleted' WHERE id = ${uid}`;

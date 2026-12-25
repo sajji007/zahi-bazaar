@@ -8,11 +8,12 @@ export class ApiError extends Error {
 }
 
 const store = {
-  get(k: string) { if (typeof window === 'undefined') return null; return k === 'zb_refresh' ? localStorage.getItem(k) : sessionStorage.getItem(k); },
+  get(k: string) { if (typeof window === 'undefined') return null; return sessionStorage.getItem(k) ?? (k === 'zb_refresh' ? localStorage.getItem(k) : null); },
   set(k: string, v: string | null) {
     if (typeof window === 'undefined') return;
-    const s = k === 'zb_refresh' ? localStorage : sessionStorage;
-    if (v === null) s.removeItem(k); else s.setItem(k, v);
+    if (v === null) { sessionStorage.removeItem(k); if (k === 'zb_refresh') localStorage.removeItem(k); return; }
+    // "Login yaad rakhein" not ticked: the login lives in this window only and is gone when it closes
+    if (k === 'zb_refresh' && sessionStorage.getItem('zb_short') !== '1') { sessionStorage.removeItem(k); localStorage.setItem(k, v); } else { sessionStorage.setItem(k, v); if (k === 'zb_refresh') localStorage.removeItem(k); }
   },
 };
 
@@ -21,6 +22,8 @@ export function setSession(t: { accessToken: string; refreshToken: string } | nu
   store.set('zb_refresh', t?.refreshToken ?? null);
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('zb-auth'));
 }
+/** Called just before a login is stored. */
+export function keepLogin(yes: boolean) { if (yes) sessionStorage.removeItem('zb_short'); else sessionStorage.setItem('zb_short', '1'); }
 /** After MFA verification or re-authentication only the access token changes. */
 export function setAccessToken(t: string) { store.set('zb_access', t); if (typeof window !== 'undefined') window.dispatchEvent(new Event('zb-auth')); }
 export const isLoggedIn = () => !!(store.get('zb_access') || store.get('zb_refresh'));
@@ -60,9 +63,11 @@ async function tryRefresh(): Promise<boolean> {
   refreshing ??= fetch(`${API_URL}/v1/auth/refresh`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: rt }),
   }).then(async (r) => {
-    if (!r.ok) { setSession(null); return false; }
+    // only a clear no from the server ends a login; a busy server or a bad line does not
+    if (r.status === 401 || r.status === 403) { setSession(null); return false; }
+    if (!r.ok) throw new ApiError(0, 'network', 'The Zahi Bazaar server is busy. Please try again.');
     setSession(await r.json()); return true;
-  }).finally(() => { refreshing = null; });
+  }).catch((e) => { throw e instanceof ApiError ? e : new ApiError(0, 'network', 'Could not reach the Zahi Bazaar server. Check your internet connection and try again.'); }).finally(() => { refreshing = null; });
   return refreshing;
 }
 
@@ -121,6 +126,6 @@ export async function freshToken(): Promise<string | null> {
     if (r?.ok) return at;
     if (r && r.status !== 401) return at; // server busy: keep the token, try again later
   }
-  return (await tryRefresh()) ? store.get('zb_access') : null;
+  return (await tryRefresh().catch(() => false)) ? store.get('zb_access') : null;
 }
 if (typeof window !== 'undefined') (window as unknown as { zbSession?: unknown }).zbSession = { token: freshToken, api: API_URL };

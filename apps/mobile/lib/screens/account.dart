@@ -46,8 +46,10 @@ class AccountScreen extends StatelessWidget {
         builder: (context, d, reload) {
           final user = d['user'] as Map?;
           final addresses = (d['addresses'] as List?) ?? [];
+          final rider = ((d['roles'] as List?) ?? []).any((r) => '$r' == 'rider');
           final seller = ((d['roles'] as List?) ?? []).any((r) => '$r'.startsWith('seller_'));
           return ListView(padding: const EdgeInsets.all(16), children: [
+            const UpdateCard(),
             if (user != null)
               Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: zbViolet, borderRadius: BorderRadius.circular(18)), child: Row(children: [
                 CircleAvatar(radius: 28, backgroundColor: zbSun, foregroundColor: zbNavy, child: Text('${user['full_name']}'.isEmpty ? '?' : '${user['full_name']}'.substring(0, 1).toUpperCase(), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800))),
@@ -73,11 +75,13 @@ class AccountScreen extends StatelessWidget {
               if (user != null && !Demo.instance.on.value) ...[
                 if (Flags.instance.surelyOn('chat')) row(Icons.chat_bubble_outline, ur ? 'دکانوں سے بات چیت' : 'Chats with shops', () => go(context, const ChatsScreen())),
                 row(Icons.notifications_none, ur ? 'پیغامات' : 'Messages', () => go(context, const MessagesScreen())),
+                row(Icons.notifications_active_outlined, ur ? 'اطلاعات آن / آف' : 'Notifications on / off', () => go(context, const RingScreen())),
                 if (Flags.instance.surelyOn('wishlist')) row(Icons.favorite_border, ur ? 'محفوظ چیزیں' : 'Saved items', () => go(context, const SavedScreen())),
                 if (Flags.instance.surelyOn('customer_support')) row(Icons.support_agent, ur ? 'مدد اور شکایت' : 'Help and complaints', () => go(context, const HelpScreen())),
               ],
               if (user == null) row(Icons.search, ur ? 'آرڈر ٹریک کریں' : 'Track an order', () => go(context, const TrackScreen())),
-              if (on('show_sell_link')) row(Icons.storefront_outlined, seller ? (ur ? 'میری دکان' : 'My shop') : (ur ? 'اپنی دکان کھولیں' : 'Open your shop'), () => web('/seller')),
+              if (on('show_sell_link')) row(Icons.storefront_outlined, seller ? (ur ? 'میری دکان' : 'My shop') : (ur ? 'اپنی دکان کھولیں' : 'Open your shop'), () => openWorkApp(context, 'seller')),
+              if (user != null && Flags.instance.surelyOn('rider_registration')) row(Icons.two_wheeler, rider ? (ur ? 'میری ڈیلیوریاں' : 'My deliveries') : (ur ? 'رائیڈر بنیں' : 'Become a rider'), () => openWorkApp(context, 'rider')),
               if (d['help'] != null) row(Icons.chat_outlined, ur ? 'واٹس ایپ پر مدد' : 'Help on WhatsApp', () => openLink(context, d['help'] as String)),
               row(Icons.language, ur ? 'زبان' : 'Language', () => setAppLanguage(ur ? 'en' : 'ur'), end: ur ? 'اردو' : 'English'),
             ])),

@@ -105,11 +105,18 @@ class Api {
     Flags.instance.refresh();
   }
 
-  Future<bool> get loggedIn async => _access != null || (await _secure.read(key: 'refresh')) != null;
+  Future<bool> get loggedIn async => _access != null || (await _refreshKey()) != null;
+
+  bool keep = true;
+  String? _short;
+  Future<String?> _refreshKey() async => _short ?? await _secure.read(key: 'refresh');
 
   Future<void> saveSession(Map<String, dynamic> t) async {
     _access = t['accessToken'] as String?;
-    if (t['refreshToken'] != null) await _secure.write(key: 'refresh', value: t['refreshToken'] as String);
+    final r = t['refreshToken'] as String?;
+    if (r == null) return;
+    // "Keep me logged in" not ticked: the login lives only while the app is open
+    if (keep) { _short = null; await _secure.write(key: 'refresh', value: r); } else { _short = r; await _secure.delete(key: 'refresh'); }
   }
 
   /// Saves the session and tells every screen that somebody has logged in.
@@ -125,6 +132,7 @@ class Api {
 
   Future<void> forget() async {
     _access = null;
+    _short = null;
     await _secure.delete(key: 'refresh');
     sessionChanged.value++;
   }
@@ -145,7 +153,7 @@ class Api {
 
   Future<bool> _doRefresh() async {
     if (Demo.instance.on.value) return false;
-    final rt = await _secure.read(key: 'refresh');
+    final rt = await _refreshKey();
     if (rt == null) return false;
     final http.Response r;
     try {
@@ -154,8 +162,8 @@ class Api {
     } catch (_) {
       throw ApiException(0, 'offline', 'Could not reach the Zahi Bazaar server');
     }
-    if (r.statusCode >= 500) throw ApiException(0, 'offline', 'Could not reach the Zahi Bazaar server'); // a server hiccup never logs anybody out
-    if (r.statusCode != 200) { await _secure.delete(key: 'refresh'); _access = null; return false; }
+    if (r.statusCode >= 500 || r.statusCode == 429) throw ApiException(0, 'offline', 'Could not reach the Zahi Bazaar server'); // a server hiccup never logs anybody out
+    if (r.statusCode != 200) { await _secure.delete(key: 'refresh'); _short = null; _access = null; return false; }
     await saveSession(jsonDecode(r.body) as Map<String, dynamic>);
     return true;
   }

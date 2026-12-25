@@ -3,7 +3,7 @@ import type { Db, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
 import { hmacSha256, timingSafeEqual } from '../lib/crypto';
 import { acct, post } from './ledger';
-import { audit, notify } from './core';
+import { audit, notify, shopPeople } from './core';
 import { isOfficialSeller, postOfficialSale, soldFromStock } from './official';
 
 export type SubStatus =
@@ -218,6 +218,8 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
   await refreshParentStatus(db, so.order_id as string);
 
   const [order] = await db`SELECT customer_id, order_number FROM orders WHERE id = ${so.order_id as string}`;
+  if (inp.to === 'cancelled' && order.customer_id && actor?.userId === order.customer_id)
+    for (const u of await shopPeople(db, so.seller_id as string)) await notify(db, u, 'order.cancel_shop', 'Order cancel ho gaya', `Gahak ne ${so.sub_number} cancel kar diya. Isay na bhejein.`, { sellerOrderId: soId, sellerId: so.seller_id });
   if (order.customer_id) {
     const msgs: Partial<Record<SubStatus, string>> = {
       confirmed: 'Your order was confirmed by the seller', preparing: 'The seller is preparing your order',

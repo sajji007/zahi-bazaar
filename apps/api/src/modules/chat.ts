@@ -1,5 +1,6 @@
 // Chat between a customer and a shop, and the switch for phone notifications.
 // A conversation can be read by exactly two sides: its customer, and the people who work in that shop.
+import { kindOf } from '../services/notice-kinds';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Db, Principal } from '../env';
@@ -119,9 +120,9 @@ chatRoutes.post('/push/test', rateLimit('push-test', 5, 600), async (c) => {
 
 // ---- The admin app on the phone: a key of its own, good for the titles of this person's news and nothing else ----
 chatRoutes.post('/device-watch', rateLimit('device-watch', 20, 3600), async (c) => {
-  const p = requireUser(c.get('principal')), db = c.get('db');
+  const p = requireUser(c.get('principal')), db = c.get('db'), app = z.enum(['admin', 'seller', 'rider']).catch('admin').parse(((await c.req.json().catch(() => ({}))) as { app?: string }).app);
   const key = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');
-  await db`INSERT INTO device_watch (user_id, key_hash) VALUES (${p.userId}, ${await sha256Hex(key)})`;
+  await db`INSERT INTO device_watch (user_id, key_hash, app) VALUES (${p.userId}, ${await sha256Hex(key)}, ${app})`;
   await db`DELETE FROM device_watch WHERE user_id = ${p.userId} AND id NOT IN (SELECT id FROM device_watch WHERE user_id = ${p.userId} ORDER BY created_at DESC LIMIT 5)`;
   return c.json({ key }, 201);
 });
@@ -129,12 +130,14 @@ const watchKey = async (c: { req: { header(n: string): string | undefined } }) =
 /** What is new since the last time this phone asked. 401 = the key has ended: the app stops asking until somebody logs in again. */
 chatRoutes.get('/device-watch/news', async (c) => {
   const db = c.get('db'), h = await watchKey(c);
-  const rows = await db`WITH w AS (SELECT dw.id, dw.user_id, dw.seen_until FROM device_watch dw JOIN users u ON u.id = dw.user_id AND u.status = 'active' WHERE dw.key_hash = ${h})
-      SELECT w.id AS watch, n.id, n.event, n.title, n.body, n.data, n.created_at::text AS at FROM w LEFT JOIN LATERAL
+  const rows = await db`WITH w AS (SELECT dw.id, dw.user_id, dw.seen_until, dw.app, coalesce(np.muted, '{}') AS muted FROM device_watch dw JOIN users u ON u.id = dw.user_id AND u.status = 'active' LEFT JOIN notification_preferences np ON np.user_id = dw.user_id WHERE dw.key_hash = ${h})
+      SELECT w.id AS watch, w.app, w.muted, n.id, n.event, n.title, n.body, n.data, n.created_at::text AS at FROM w LEFT JOIN LATERAL
         (SELECT * FROM notifications n WHERE n.user_id = w.user_id AND n.read_at IS NULL AND n.created_at > greatest(w.seen_until, now() - interval '1 day') ORDER BY n.created_at LIMIT 20) n ON true ORDER BY n.created_at`;
   if (!rows.length) throw new AppError('unauthenticated', 'This phone has to log in again');
   const news = rows.filter((r) => r.id);
   if (news.length) await db`UPDATE device_watch SET seen_until = ${news[news.length - 1].at as string}::text::timestamptz WHERE id = ${rows[0].watch as string}`;
-  return c.json({ news: news.map((n) => ({ id: n.id, title: n.title, body: n.body, link: pushLink(n.event as string, (n.data ?? {}) as Record<string, unknown>), order: n.event === 'order.new' || n.event === 'staff.orders' })) });
+  // the shop's app and the rider's app ring for their own work only; what the same person buys for himself stays in the customer app
+  const app = `${rows[0].app}:`, muted = rows[0].muted as string[];
+  return c.json({ news: news.filter((n) => { const k = kindOf(n.event as string, (n.data ?? {}) as Record<string, unknown>); return k.startsWith(app) && !muted.includes(k); }).map((n) => ({ id: n.id, title: n.title, body: n.body, link: pushLink(n.event as string, (n.data ?? {}) as Record<string, unknown>), order: ['order.new', 'staff.orders', 'delivery.assigned'].includes(n.event as string) })) });
 });
 chatRoutes.post('/device-watch/stop', async (c) => { await c.get('db')`DELETE FROM device_watch WHERE key_hash = ${await watchKey(c)}`; return c.json({ ok: true }); });

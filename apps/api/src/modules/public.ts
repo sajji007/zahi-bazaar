@@ -1,4 +1,5 @@
 // Public storefront endpoints: cities, branding, flags, categories, homepage, search, product, store, legal.
+import { APPS } from '../lib/app-versions';
 import { emailSender } from '../lib/email';
 import { Hono } from 'hono';
 import type { AppVars, Db } from '../env';
@@ -33,6 +34,8 @@ publicRoutes.get('/health', async (c) => {
   return c.json({ ok: r.ok === 1, service: 'zahi-bazaar-api', env: c.get('env').APP_ENV });
 });
 
+/** The newest version of the Android apps; each app compares it with its own. */
+publicRoutes.get('/apps', (c) => { c.header('cache-control', 'public, max-age=300'); return c.json(APPS); });
 publicRoutes.get('/cities', async (c) => {
   const rows = await c.get('db')`SELECT ${c.get('db')(PUBLIC_CITY_COLS)} FROM cities WHERE is_visible ORDER BY sort_order, name_en`;
   return c.json({ cities: rows });
@@ -91,9 +94,9 @@ publicRoutes.get('/sitemap', async (c) => {
   const db = c.get('db');
   const [products, stores, categories, cities, pages] = await Promise.all([
     db`SELECT p.slug, p.updated_at AS at FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
-        WHERE p.status = 'published' AND p.deleted_at IS NULL AND s.status = 'approved' AND st.is_active ORDER BY p.updated_at DESC LIMIT 5000`,
+        WHERE p.status = 'published' AND p.deleted_at IS NULL AND s.status = 'approved' AND st.is_active AND p.category_id NOT IN (SELECT zb_categories_off()) ORDER BY p.updated_at DESC LIMIT 5000`,
     db`SELECT st.slug FROM stores st JOIN sellers s ON s.id = st.seller_id WHERE s.status = 'approved' AND st.is_active LIMIT 5000`,
-    db`SELECT slug FROM categories WHERE is_active AND NOT is_prohibited AND deleted_at IS NULL LIMIT 500`,
+    db`SELECT slug FROM categories WHERE id NOT IN (SELECT zb_categories_off()) LIMIT 500`,
     db`SELECT slug FROM cities WHERE is_visible LIMIT 500`,
     db`SELECT slug, updated_at AS at FROM cms_pages WHERE status = 'published' AND deleted_at IS NULL LIMIT 500`]);
   c.header('Cache-Control', 'public, max-age=3600');
@@ -110,9 +113,7 @@ publicRoutes.get('/categories', async (c) => {
   const city = await cityFrom(c).catch(() => null);
   const cityId = (city?.id as string) ?? null;
   const rows = await c.get('db')`SELECT id, parent_id, slug, name_en, name_ur, icon_key, returns_allowed, return_window_days
-                                  FROM categories ca WHERE is_active AND NOT is_prohibited AND deleted_at IS NULL
-                                   AND (${cityId}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM city_categories cc
-                                        WHERE cc.city_id = ${cityId}::uuid AND cc.category_id = ca.id AND NOT cc.enabled))
+                                  FROM categories ca WHERE id NOT IN (SELECT zb_categories_off(${cityId}::uuid))
                                  ORDER BY sort_order, name_en`;
   return c.json({ categories: rows });
 });
@@ -148,7 +149,7 @@ publicRoutes.get('/home', async (c) => {
   const officialItems = async () => {
     const n = Number(await getSetting(db, 'website.official_home_items', {}, 8));
     return n > 0 ? db`SELECT ${productCard(db)} FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
-        WHERE p.store_id = ${OFFICIAL_STORE_ID} AND p.status = 'published' AND p.deleted_at IS NULL ORDER BY p.pinned_at IS NULL, p.pinned_at DESC, p.sold_count DESC, p.created_at DESC LIMIT ${n}` : [];
+        WHERE p.store_id = ${OFFICIAL_STORE_ID} AND p.status = 'published' AND p.deleted_at IS NULL AND p.category_id NOT IN (SELECT zb_categories_off()) ORDER BY p.pinned_at IS NULL, p.pinned_at DESC, p.sold_count DESC, p.created_at DESC LIMIT ${n}` : [];
   };
   const officialQ = (async () => {
     if (!(flags.official_store && sections.some((s) => s.template === 'official_store'))) return null;
@@ -214,7 +215,7 @@ publicRoutes.get('/search', async (c) => {
     SELECT * FROM (
       SELECT ${productCard(db)}, p.published_at, p.search_vector, (s.city_id = ${city!.id as string}) AS is_local
         FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id JOIN cities oc ON oc.id = s.city_id
-       WHERE ${deliverable} ${textFor(q)} ${cat} ${flash} AND p.deleted_at IS NULL AND st.is_active
+       WHERE ${deliverable} ${textFor(q)} ${cat} ${flash} AND p.deleted_at IS NULL AND st.is_active AND p.category_id NOT IN (SELECT zb_categories_off(${city!.id as string}::uuid))
          AND EXISTS (SELECT 1 FROM product_variants v JOIN inventory i ON i.variant_id = v.id
                       WHERE v.product_id = p.id AND v.is_active AND i.on_hand - i.reserved > 0)
     ) p
@@ -242,7 +243,8 @@ publicRoutes.get('/products/:slug', async (c) => {
                               ci.name_en AS origin_city_name, c.name_en AS category_name, c.slug AS category_slug, c.returns_allowed, c.return_window_days
                          FROM products p JOIN stores st ON st.id = p.store_id JOIN sellers s ON s.id = p.seller_id
                          JOIN cities ci ON ci.id = s.city_id JOIN categories c ON c.id = p.category_id
-                        WHERE p.slug = ${c.req.param('slug')} AND p.status = 'published' AND s.status = 'approved' AND p.deleted_at IS NULL AND st.is_active`;
+                        WHERE p.slug = ${c.req.param('slug')} AND p.status = 'published' AND s.status = 'approved' AND p.deleted_at IS NULL AND st.is_active
+                          AND p.category_id NOT IN (SELECT zb_categories_off())`;
   if (!p) fail('not_found', 'Product not found');
   const { search_vector: _sv, opens_at, closes_at, closed_days, is_closed_now, ...rest } = p;
   const product = { ...rest, storeOpen: openState({ opens_at, closes_at, closed_days, is_closed_now } as Hours) };
@@ -306,7 +308,7 @@ publicRoutes.get('/stores/:slug', async (c) => {
   if (flags.shop_look === false && !st.is_official) Object.assign(st, { banner_key: null, photo_keys: [], notice: null, theme: {} });
   const { limit, offset } = page(c);
   const products = await db`SELECT ${productCard(db)} FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
-                             WHERE p.store_id = ${st.id as string} AND p.status = 'published' AND p.deleted_at IS NULL ORDER BY p.pinned_at IS NULL, p.pinned_at DESC, p.sold_count DESC LIMIT ${limit} OFFSET ${offset}`;
+                             WHERE p.store_id = ${st.id as string} AND p.status = 'published' AND p.deleted_at IS NULL AND p.category_id NOT IN (SELECT zb_categories_off()) ORDER BY p.pinned_at IS NULL, p.pinned_at DESC, p.sold_count DESC LIMIT ${limit} OFFSET ${offset}`;
   const { status: _s, is_active: _a, ...store } = st;
   return c.json({ store: { ...store, open: openState(st as Hours) }, products });
 });

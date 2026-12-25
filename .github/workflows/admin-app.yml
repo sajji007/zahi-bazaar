@@ -1,5 +1,5 @@
-# The owner's own Android app (apps/admin-android): built, signed with the one key, tried on an emulator and only then put on the "app-preview" release.
-name: Admin app
+# The three working apps for Android (apps/admin-android: admin, seller, rider): built, signed with the one key, tried on an emulator and only then put on the "app-preview" release.
+name: Working apps
 on:
   workflow_dispatch:
   push:
@@ -22,16 +22,18 @@ jobs:
       - name: Build
         working-directory: apps/admin-android
         run: |
-          mkdir -p out
-          gradle --no-daemon -q assembleRelease -Psite=http://10.0.2.2:8099 -Pevery=5; cp app/build/outputs/apk/release/app-release.apk trial.apk
-          gradle --no-daemon -q assembleRelease; cp app/build/outputs/apk/release/app-release.apk out/Zahi-Bazaar-Admin.apk
+          mkdir -p out try
+          for t in "admin Zahi-Bazaar-Admin" "seller Zahi-Bazaar-Seller" "rider Zahi-Rider"; do set -- $t; F=$(echo "$1" | sed 's/./\u&/')
+            gradle --no-daemon -q "assemble${F}Release" -Psite=http://10.0.2.2:8099 -Pevery=5; cp "app/build/outputs/apk/$1/release/app-$1-release.apk" "try/$1.apk"
+            gradle --no-daemon -q "assemble${F}Release" "bundle${F}Release"; cp "app/build/outputs/apk/$1/release/app-$1-release.apk" "out/$2.apk"; cp "app/build/outputs/bundle/${1}Release/app-$1-release.aab" "out/$2-play.aab"
+          done; rm -f out/Zahi-Bazaar-Admin-play.aab
           bash ../../scripts/ci/app-key.sh off android apps/admin-android
-          bash ../../scripts/ci/app-key.sh check "$PWD/out/Zahi-Bazaar-Admin.apk" "$PWD/trial.apk"
-          "$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)" dump badging out/Zahi-Bazaar-Admin.apk | grep -E "^package:|application-label:|dkVersion|uses-permission"
+          bash ../../scripts/ci/app-key.sh check "$PWD"/out/*.apk "$PWD"/try/*.apk
+          for f in out/*.apk; do "$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)" dump badging "$f" | grep -E "^package:|application-label:"; done
           ls -la out
       - name: The version before this one
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release download app-preview -p Zahi-Bazaar-Admin.apk -O "$RUNNER_TEMP/prev.apk" || rm -f "$RUNNER_TEMP/prev.apk"
+        run: mkdir -p "$RUNNER_TEMP/prev"; for n in Zahi-Bazaar-Admin Zahi-Bazaar-Seller Zahi-Rider; do gh release download app-preview -p "$n.apk" -D "$RUNNER_TEMP/prev" || true; done
       - name: Allow the emulator to use the machine's speed
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -44,7 +46,10 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: bash scripts/ci/admin-screens.sh "$PWD/apps/admin-android/out/Zahi-Bazaar-Admin.apk" "$PWD/apps/admin-android/trial.apk" "${{ runner.temp }}/prev.apk"
+          script: |
+            bash scripts/ci/admin-screens.sh admin "$PWD/apps/admin-android/out/Zahi-Bazaar-Admin.apk" "$PWD/apps/admin-android/try/admin.apk" "${{ runner.temp }}/prev/Zahi-Bazaar-Admin.apk"
+            bash scripts/ci/admin-screens.sh seller "$PWD/apps/admin-android/out/Zahi-Bazaar-Seller.apk" "$PWD/apps/admin-android/try/seller.apk" "${{ runner.temp }}/prev/Zahi-Bazaar-Seller.apk"
+            bash scripts/ci/admin-screens.sh rider "$PWD/apps/admin-android/out/Zahi-Rider.apk" "$PWD/apps/admin-android/try/rider.apk" "${{ runner.temp }}/prev/Zahi-Rider.apk"
       - name: Pictures
         if: always()
         uses: actions/upload-artifact@v4
@@ -53,5 +58,5 @@ jobs:
         if: always()
         env: { GH_TOKEN: '${{ github.token }}', OK: '${{ job.status }}' }
         run: |
-          (cd apps/admin-android/shots && zip -q ../admin-screens.zip ./*) && gh release upload app-preview apps/admin-android/admin-screens.zip --clobber || true
-          [ "$OK" = success ] && gh release upload app-preview apps/admin-android/out/Zahi-Bazaar-Admin.apk --clobber
+          (cd apps/admin-android/shots && zip -qr ../admin-screens.zip .) && gh release upload app-preview apps/admin-android/admin-screens.zip --clobber || true
+          [ "$OK" = success ] && gh release upload app-preview apps/admin-android/out/* --clobber

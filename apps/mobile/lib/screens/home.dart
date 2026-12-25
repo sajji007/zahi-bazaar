@@ -159,7 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 own('tag', zbSun, ur ? 'سامان دروازے پر، پیسے تب ہی' : 'Pay when it reaches your door', ur ? 'دیکھیں، لیں، پھر نقد ادا کریں' : 'See it, take it, then pay in cash',
                     ur ? 'نیا سامان دیکھیں' : 'See new items', () => go(context, const BrowseScreen(newest: true))),
                 if (Flags.instance.on('show_sell_link')) own('shop', const Color(0xFF2F5BFF), ur ? 'آپ کی دکان، پورے شہر کے سامنے' : 'Your shop, open to the whole city', ur ? 'سامان ڈالیں، آرڈر فون پر لیں' : 'Add items, take orders on your phone',
-                    ur ? 'اپنی دکان کھولیں' : 'Open your shop', () => openLink(context, '$buildApiUrl/seller')),
+                    ur ? 'اپنی دکان کھولیں' : 'Open your shop', () => openWorkApp(context, 'seller')),
               ],
       ),
     );
@@ -378,6 +378,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: NotificationListener<ScrollUpdateNotification>(
                 onNotification: (n) { if (n.metrics.axis == Axis.vertical && n.metrics.extentAfter < 700) _next(); return false; },
                 child: CustomScrollView(slivers: [
+                  const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(14, 10, 14, 0), child: UpdateCard())),
                 SliverList.list(children: [
                   if (home!['comingSoon'] == true)
                     Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: Note(ur ? '$cityName میں زاہی بازار جلد آ رہا ہے۔' : 'Zahi Bazaar is coming soon to $cityName.'))

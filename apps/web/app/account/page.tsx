@@ -31,7 +31,7 @@ export default function Account() {
   const count = (k: OrderGroup) => (k === 'wait' || k === 'way' ? orders.filter((o) => orderGroup(o) === k).length : 0);
   const act = useAction();
   const support = useSupport();
-  const sell = useFlag('show_sell_link'), policy = useFlag('show_policy_links'), wish = useFlagOn('wishlist'), chat = useFlagOn('chat'), help = useFlag('customer_support');
+  const sell = useFlag('show_sell_link'), policy = useFlag('show_policy_links'), wish = useFlagOn('wishlist'), chat = useFlagOn('chat'), help = useFlag('customer_support'), riders = useFlagOn('rider_registration');
   if (authed === null) return null;
   const roles = me.data?.roles.map((r) => r.role) ?? [];
   const Row = ({ href, icon, text, out }: { href: string; icon: string; text: string; out?: boolean }) => out
@@ -53,6 +53,8 @@ export default function Account() {
         {help && <Row href="/support" icon="help" text={ur ? 'مدد اور شکایت' : 'Help and complaints'} />}
         {!authed && <Row href="/track" icon="search" text={ur ? 'آرڈر ٹریک کریں' : 'Track an order'} />}
         {roles.includes('rider') && <Row href="/rider" icon="truck" text={ur ? 'میری ڈیلیوریاں' : 'My deliveries'} />}
+        {!roles.includes('rider') && riders && <Row href="/rider" icon="truck" text={ur ? 'رائیڈر بنیں' : 'Become a rider'} />}
+        {authed && <Row href="/account/notifications" icon="bell" text={ur ? 'اطلاعات آن / آف' : 'Notifications on / off'} />}
         {sell && <Row href="/seller" icon="shop" text={roles.some((r) => r.startsWith('seller_')) ? (ur ? 'میری دکان' : 'My shop') : (ur ? 'اپنی دکان کھولیں' : 'Open your shop')} />}
         {support && <Row href={support} icon="chat" text={ur ? 'واٹس ایپ پر مدد' : 'Help on WhatsApp'} out />}
         <button className="mrow" onClick={() => setLocale(ur ? 'en' : 'ur')}><Icon name="globe" /><span>{ur ? 'زبان: اردو' : 'Language: English'}</span><small lang={ur ? 'en' : 'ur'}>{ur ? 'English' : 'اردو'}</small></button>

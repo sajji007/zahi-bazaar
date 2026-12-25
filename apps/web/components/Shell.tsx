@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { NotificationBell } from './Notifications';
 import { BusyBar } from './Busy';
+import { UpdateNotice } from './WorkDoor';
 import { usePathname, useRouter } from 'next/navigation';
 import { Icon } from './icons';
 import { useArea, findMe } from '@/lib/place';
@@ -243,7 +244,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <FlagsProvider>
         <BusyBar /><BrandColors /><Quiet />
         <Announcement />
-        <DemoBar />
+        <DemoBar /><UpdateNotice />
         <Header />
         <main><div className="container">{children}</div></main>
         <Footer />

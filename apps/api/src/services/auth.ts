@@ -46,12 +46,12 @@ export async function registerUser(db: Db, inp: { fullName: string; phone?: stri
   return u.id as string;
 }
 
-export async function issueSession(db: Db, env: Env, userId: string, mfaVerified: boolean, ua?: string) {
+export async function issueSession(db: Db, env: Env, userId: string, mfaVerified: boolean, ua?: string, remember = true) {
   const refresh = randomToken(32);
   const days = await sessionDays(db);
-  const [s] = await db`INSERT INTO sessions (user_id, refresh_hash, mfa_verified, user_agent, expires_at, reauth_at)
-    VALUES (${userId}, ${await sha256Hex(refresh)}, ${mfaVerified}, ${ua?.slice(0, 200) ?? null},
-            now() + make_interval(days => ${days}), now()) RETURNING id`;
+  const [s] = await db`INSERT INTO sessions (user_id, refresh_hash, mfa_verified, user_agent, remember, expires_at, reauth_at)
+    VALUES (${userId}, ${await sha256Hex(refresh)}, ${mfaVerified}, ${ua?.slice(0, 200) ?? null}, ${remember},
+            now() + CASE WHEN ${remember} THEN make_interval(days => ${days}) ELSE interval '12 hours' END, now()) RETURNING id`;
   const access = await signJwt({ sub: userId, sid: s.id as string, mfa: mfaVerified }, env.JWT_SECRET, ACCESS_TTL);
   return { accessToken: access, refreshToken: `${s.id}.${refresh}`, expiresIn: ACCESS_TTL };
 }
@@ -59,7 +59,7 @@ export async function issueSession(db: Db, env: Env, userId: string, mfaVerified
 /** Staff = works for Zahi Bazaar itself. Shop owners, shop staff, riders and customers are not. */
 export const isStaffGrant = (g: { role: string; sellerId: string | null }) => !g.sellerId && !['customer', 'rider'].includes(g.role);
 
-export async function login(db: Db, env: Env, identifier: string, password: string, ua?: string, portal?: 'shop' | 'admin') {
+export async function login(db: Db, env: Env, identifier: string, password: string, ua?: string, portal?: 'shop' | 'admin', remember = true) {
   const id = identifier.trim();
   const isEmail = id.includes('@');
   const key = isEmail ? id.toLowerCase() : (() => { try { return normalizePhone(id); } catch { return id; } })();
@@ -92,7 +92,7 @@ export async function login(db: Db, env: Env, identifier: string, password: stri
   }
   await db`UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = now() WHERE id = ${u.id as string}`;
   const needsMfa = grants.some((g) => g.requiresMfa);
-  const tokens = await issueSession(db, env, u.id as string, false, ua);
+  const tokens = await issueSession(db, env, u.id as string, false, ua, remember);
   await securityEvent(db, u.id as string, 'login_success');
   return { ...tokens, mfaRequired: needsMfa, mfaEnrolled: u.mfa_enabled as boolean, userId: u.id as string };
 }
@@ -102,7 +102,10 @@ export async function refresh(db: Db, env: Env, token: string) {
   if (!sid || !secret || !/^[0-9a-f-]{36}$/.test(sid)) fail('unauthenticated', 'Invalid session');
   const [s] = await db`SELECT * FROM sessions WHERE id = ${sid} FOR UPDATE`;
   if (!s || s.revoked_at || new Date(s.expires_at as string) < new Date()) fail('unauthenticated', 'Session expired, please log in again');
-  if (s.refresh_hash !== (await sha256Hex(secret))) {
+  // The phone may never have received its new key (no signal, app closed at that moment). So the key before it still works,
+  // but only until the new one has been used once; after that an old key again means a copied one.
+  const given = await sha256Hex(secret);
+  if (s.refresh_hash !== given && s.prev_hash !== given) {
     // refresh token reuse = likely theft: revoke the session
     // (returned, not thrown: throwing here would undo the revocation together with the transaction)
     await db`UPDATE sessions SET revoked_at = now() WHERE id = ${sid}`;
@@ -112,7 +115,8 @@ export async function refresh(db: Db, env: Env, token: string) {
   const [u] = await db`SELECT status FROM users WHERE id = ${s.user_id as string}`;
   if (u.status !== 'active') fail('forbidden', 'Account is not active');
   const next = randomToken(32);
-  await db`UPDATE sessions SET refresh_hash = ${await sha256Hex(next)}, expires_at = now() + make_interval(days => ${await sessionDays(db)}) WHERE id = ${sid}`;
+  await db`UPDATE sessions SET refresh_hash = ${await sha256Hex(next)}, prev_hash = ${given},
+             expires_at = now() + CASE WHEN remember THEN make_interval(days => ${await sessionDays(db)}) ELSE interval '12 hours' END WHERE id = ${sid}`;
   const access = await signJwt({ sub: s.user_id as string, sid, mfa: s.mfa_verified as boolean }, env.JWT_SECRET, ACCESS_TTL);
   return { accessToken: access, refreshToken: `${sid}.${next}`, expiresIn: ACCESS_TTL };
 }

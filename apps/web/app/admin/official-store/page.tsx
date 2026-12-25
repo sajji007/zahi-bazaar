@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import Link from 'next/link';
+import { api, mediaUrl } from '@/lib/api';
 import { uploadFile } from '@/lib/upload';
 import { Msg, useAction, useApi } from '@/components/ui';
-import { askReason } from '@/components/admin';
 
 type Branding = { name: string; nameUr: string | null; logoKey: string | null; bannerKey: string | null; description: string | null; descriptionUr: string | null;
   colors: { primary: string; secondary: string; accent: string; background: string }; badge: { visible: boolean; labelEn: string; labelUr: string };
@@ -14,58 +14,42 @@ type R = { store: { id: string; slug: string; products: number; orders: number; 
 export default function OfficialStoreEditor() {
   const { data, error, reload } = useApi<R>('/admin/official-store');
   const [f, setF] = useState<Branding | null>(null);
-  const [preview, setPreview] = useState<Branding | null>(null);
+  const [start, setStart] = useState('');
   const act = useAction();
   useEffect(() => { if (!data) return;
-    const b = structuredClone(data.draft?.data ?? data.published?.data ?? data.default), s = data.store;
-    // what was changed in the shop itself (Meri dukaan) is the newest, so publishing here does not undo it
-    setF(data.draft ? b : { ...b, name: s.name, nameUr: s.name_ur, description: s.description, descriptionUr: s.description_ur, logoKey: s.logo_key, bannerKey: s.banner_key, colors: s.color ? { ...b.colors, primary: s.color } : b.colors }); }, [data]);
+    // what was changed in the shop itself (Meri dukaan) is the newest; an old draft must not undo it
+    const b = structuredClone(data.published?.data ?? data.default), s = data.store;
+    const now = { ...b, name: s.name, nameUr: s.name_ur, description: s.description, descriptionUr: s.description_ur, logoKey: s.logo_key, bannerKey: s.banner_key, colors: s.color ? { ...b.colors, primary: s.color } : b.colors };
+    setF(now); setStart(JSON.stringify(now)); }, [data]);
   if (error) return <Msg error={error} />;
   if (!data || !f) return null;
   const doc = encodeURIComponent(data.docKey);
   const up = (k: 'logoKey' | 'bannerKey') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
-    act.run(async () => { const u = await uploadFile(file, 'official_store'); setF({ ...f, [k]: u.key }); }, 'Uploaded — Save Draft to keep it');
+    act.run(async () => { const u = await uploadFile(file, 'official_store'); setF((x) => ({ ...x!, [k]: u.key })); });
   };
-  const color = (k: keyof Branding['colors']) => (
-    <div key={k}><label>{k}</label><input type="color" value={f.colors[k]} onChange={(e) => setF({ ...f, colors: { ...f.colors, [k]: e.target.value } })} style={{ width: 70, height: 36, padding: 2 }} /></div>
-  );
+  const live = () => act.run(async () => { await api(`/admin/config/${doc}/draft`, { method: 'PUT', body: { data: f } }); await api(`/admin/config/${doc}/publish`, { method: 'POST', body: { reason: 'Official Store ki shakal badli' } }); reload(); }, 'Live ho gaya. Home page par dekh lein.');
+  const pic = (k: 'logoKey' | 'bannerKey', text: string) => <div className={`brandpic ${k}`}>{f[k] && !f[k]!.startsWith('/') ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={mediaUrl(f[k])} alt="" /> : <span>{k === 'logoKey' ? 'Zahi Bazaar ka logo lagega' : 'Abhi koi banner nahi'}</span>}
+    <label className="btn ghost">{text}<input type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={up(k)} /></label></div>;
+  const dirty = JSON.stringify(f) !== start;
   return (
-    <div className="stack">
-      <h1 style={{ margin: 0 }}>Official Store branding</h1>
-      <div className="alert info">Permanent store ID <code>{data.store.id}</code> · {data.store.products} products · {data.store.orders} orders. {data.note}</div>
-      <div className="muted">Published: v{data.published?.version_no ?? '—'} {data.published ? `(${new Date(data.published.published_at).toLocaleString()})` : ''} · Draft: {data.draft ? `v${data.draft.version_no}` : 'none'}</div>
-      <div className="two">
-        <div className="card">
-          <label>Store name</label><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-          <label>نام (اردو)</label><input dir="rtl" value={f.nameUr ?? ''} onChange={(e) => setF({ ...f, nameUr: e.target.value || null })} />
-          <label>Description</label><textarea value={f.description ?? ''} onChange={(e) => setF({ ...f, description: e.target.value || null })} />
-          <label>تفصیل (اردو)</label><textarea dir="rtl" value={f.descriptionUr ?? ''} onChange={(e) => setF({ ...f, descriptionUr: e.target.value || null })} />
-          <label>Logo</label><input type="file" accept="image/png,image/jpeg,image/webp" onChange={up('logoKey')} /> <span className="muted">{f.logoKey ?? 'default logo'}</span>
-          <label>Banner</label><input type="file" accept="image/png,image/jpeg,image/webp" onChange={up('bannerKey')} /> <span className="muted">{f.bannerKey ?? 'none'}</span>
-          <div className="row">{(['primary', 'secondary', 'accent', 'background'] as const).map(color)}</div>
-          <label><input type="checkbox" checked={f.badge.visible} onChange={(e) => setF({ ...f, badge: { ...f.badge, visible: e.target.checked } })} /> Show “Official” badge</label>
-          <div className="row"><div><label>Badge (English)</label><input value={f.badge.labelEn} onChange={(e) => setF({ ...f, badge: { ...f.badge, labelEn: e.target.value } })} /></div>
-            <div><label>بیج (اردو)</label><input dir="rtl" value={f.badge.labelUr} onChange={(e) => setF({ ...f, badge: { ...f.badge, labelUr: e.target.value } })} /></div></div>
-          <label><input type="checkbox" checked={f.homepage.visible} onChange={(e) => setF({ ...f, homepage: { ...f.homepage, visible: e.target.checked } })} /> Show on homepage</label>
-          <label>Homepage position (0 = top)</label><input type="number" min={0} max={1000} value={f.homepage.position} onChange={(e) => setF({ ...f, homepage: { ...f.homepage, position: Number(e.target.value) } })} />
-          <label><input type="checkbox" checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} /> Store active</label>
-          <div className="row" style={{ marginTop: 14 }}>
-            <button className="btn secondary" disabled={act.busy} onClick={() => act.run(() => api(`/admin/config/${doc}/draft`, { method: 'PUT', body: { data: f } }), 'Draft saved').then(reload)}>Save Draft</button>
-            <button className="btn ghost" disabled={act.busy} onClick={() => act.run(async () => setPreview((await api<{ draft: Branding | null; published: Branding | null }>(`/admin/config/${doc}/preview`)).draft ?? f))}>Preview</button>
-            <button className="btn" disabled={act.busy} onClick={() => { const reason = askReason('publish Official Store branding'); if (reason) act.run(() => api(`/admin/config/${doc}/publish`, { method: 'POST', body: { reason } }), 'Published — live on the website now').then(reload); }}>Publish</button>
-            <button className="btn danger" disabled={act.busy} onClick={() => { if (confirm('Restore the default branding (“Zahi Bazaar Official”) into a new draft? Nothing goes live until you publish.')) act.run(() => api(`/admin/config/${doc}/restore-default`, { method: 'POST' }), 'Default restored as a draft. Publish to make it live.').then(reload); }}>Restore Default</button>
-          </div>
-          <Msg error={act.error} ok={act.ok} />
-        </div>
-        <div className="card" style={{ background: (preview ?? f).colors.background, borderTop: `6px solid ${(preview ?? f).colors.primary}` }}>
-          <div className="muted">{preview ? 'Saved draft preview' : 'Live preview of your edits (not saved)'}</div>
-          <h2 style={{ color: (preview ?? f).colors.secondary }}>{(preview ?? f).name} {(preview ?? f).badge.visible && <span className="badge" style={{ background: (preview ?? f).colors.accent }}>{(preview ?? f).badge.labelEn}</span>}</h2>
-          <div dir="rtl">{(preview ?? f).nameUr}</div>
-          <p>{(preview ?? f).description}</p>
-          <p className="muted">{(preview ?? f).isActive ? 'Active' : 'Inactive (hidden from customers)'} · {(preview ?? f).homepage.visible ? `On homepage at position ${(preview ?? f).homepage.position}` : 'Not on homepage'}</p>
-        </div>
+    <div className="stack narrow brandpage">
+      <h1>Naam, logo, banner</h1>
+      <p className="muted">Yahan jo badlein, neeche <b>Save karein aur live karein</b> dabate hi website aur app par lag jata hai.</p>
+      <div className="card stack">{pic('bannerKey', 'Banner chunein')}{pic('logoKey', 'Logo chunein')}</div>
+      <div className="card stack">
+        <label htmlFor="o1">Dukaan ka naam</label><input id="o1" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <label htmlFor="o2">نام (اردو)</label><input id="o2" dir="rtl" value={f.nameUr ?? ''} onChange={(e) => setF({ ...f, nameUr: e.target.value || null })} />
+        <label htmlFor="o3">Dukaan ke bare mein (English)</label><textarea id="o3" value={f.description ?? ''} onChange={(e) => setF({ ...f, description: e.target.value || null })} />
+        <label htmlFor="o4">دکان کے بارے میں (اردو)</label><textarea id="o4" dir="rtl" value={f.descriptionUr ?? ''} onChange={(e) => setF({ ...f, descriptionUr: e.target.value || null })} />
       </div>
+      <div className="card stack">
+        <label className="ck"><input type="checkbox" checked={f.homepage.visible} onChange={(e) => setF({ ...f, homepage: { ...f.homepage, visible: e.target.checked } })} /> Home page par dikhayein</label>
+        <label className="ck"><input type="checkbox" checked={f.badge.visible} onChange={(e) => setF({ ...f, badge: { ...f.badge, visible: e.target.checked } })} /> Naam ke sath &quot;Official&quot; likha aaye</label>
+        <label className="ck"><input type="checkbox" checked={f.isActive} onChange={(e) => { if (e.target.checked || confirm('Official Store gahak se bilkul chhup jayega. Theek hai?')) setF({ ...f, isActive: e.target.checked }); }} /> Dukaan chalu hai</label>
+        <p className="muted">Home page par dukaan kis hisse ke upar ya neeche aaye, yeh <Link href="/admin/config/homepage">Pehla page</Link> mein ↑ ↓ se badalta hai. Rang, waqt aur elaan <Link href="/admin/store?tab=shop">Meri dukaan</Link> mein hain.</p>
+      </div>
+      <div className="savebar"><Msg error={act.error} ok={act.ok} />{dirty && !act.ok && <b>Tabdeeli abhi live nahi hui</b>}<button type="button" className="btn big wide" disabled={act.busy || !dirty} onClick={live}>{act.busy ? 'Ho raha hai…' : dirty ? 'Save karein aur live karein' : 'Sab live hai'}</button></div>
     </div>
   );
 }

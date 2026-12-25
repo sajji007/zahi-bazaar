@@ -28,6 +28,14 @@ Future<void> openLink(BuildContext c, String url) async {
   if (!ok) m.showSnackBar(SnackBar(content: Text(ur ? 'یہ لنک نہیں کھل سکا۔' : 'This link could not be opened.')));
 }
 
+/// Opens our own app for shops or riders when it is on this phone, else the page where it can be had.
+Future<void> openWorkApp(BuildContext c, String who) async {
+  try {
+    if (await launchUrl(Uri.parse('zahi$who://open'), mode: LaunchMode.externalApplication)) return;
+  } catch (_) {}
+  if (c.mounted) await openLink(c, '$buildApiUrl/get?app=$who');
+}
+
 const shopColors = <Color>[Color(0xFF2F5BFF), zbSun, zbOrange, zbViolet, Color(0xFFBDF0D2), Color(0xFFFFC3DC)];
 const tileColors = <Color>[Color(0xFFBDF0D2), Color(0xFFC6E6FF), zbSun, Color(0xFFFFC3DC), Color(0xFFD9CCFF), Color(0xFF2F5BFF), Color(0xFFFFB78A), Color(0xFFFFC3DC), Color(0xFFBDF0D2), Color(0xFFC6E6FF)];
 

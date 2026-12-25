@@ -16,6 +16,9 @@ The owner goes through the admin panel part by part and collects points here. **
 9. **All order buttons for shops and riders in Roman Urdu** (chosen 25 Dec 2026).
 10. **A message to the owner when the site is down** (chosen 25 Dec 2026). Must come from outside our own server, free.
 
+11. **Notification switches in every app** (his words, 25 Dec 2026, 20:52): each person turns each kind of notification on or off, in the customer, seller, rider and admin app, so an unwanted ring can be stopped. The list inside the app keeps everything.
+12. **Every category has its own On/Off switch** (his words, 25 Dec 2026, 20:55).
+
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
 Not wanted: photos in chat.
 

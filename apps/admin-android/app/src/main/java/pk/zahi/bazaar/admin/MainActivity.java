@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
     private WebView web, printing;
     private ValueCallback<Uri[]> files; private Uri photo;
     private GeolocationPermissions.Callback place; private String placeFor;
-    private String last = BuildConfig.SITE + "/admin"; private boolean broken; private long backAt;
+    private String last = BuildConfig.SITE + BuildConfig.HOME; private boolean broken; private long backAt;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle b) {
@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
         web = new WebView(this); setContentView(web);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setGeolocationEnabled(true); s.setSupportMultipleWindows(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " ZahiBazaarAdminApp/" + BuildConfig.VERSION_NAME);
+        s.setUserAgentString(s.getUserAgentString() + " ZahiBazaar" + BuildConfig.WHO + "App/" + BuildConfig.VERSION_NAME + " (c" + BuildConfig.VERSION_CODE + ")");
         web.addJavascriptInterface(new Bridge(), "ZahiAdmin");
         web.setWebViewClient(new Pages()); web.setWebChromeClient(new Asks());
         web.setDownloadListener((url, ua, cd, mime, len) -> { if (url.startsWith("http")) out(Uri.parse(url)); });
@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
     @Override protected void onResume() { super.onResume(); web.onResume(); WatchService.start(this); }
     @Override protected void onPause() { web.onPause(); super.onPause(); }
-    private void go(Intent i) { String l = i == null ? null : i.getStringExtra("link"); last = BuildConfig.SITE + (l != null && l.startsWith("/") && !l.startsWith("//") ? l : "/admin"); web.loadUrl(last); }
+    private void go(Intent i) { String l = i == null ? null : i.getStringExtra("link"); last = BuildConfig.SITE + (l != null && l.startsWith("/") && !l.startsWith("//") ? l : BuildConfig.HOME); web.loadUrl(last); }
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
@@ -82,12 +82,12 @@ public class MainActivity extends Activity {
         + "var o=window.open;window.open=function(u){if(String(u).indexOf('blob:')!==0)return o.apply(window,arguments);fetch(u).then(function(r){return r.blob()}).then(function(b){"
         + "if(b.type.indexOf('image/')!==0){give(u,'zahi-bazaar-'+Date.now()+(b.type==='application/pdf'?'.pdf':''));return}var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:9999;background:#14121F;display:grid;place-items:center';"
         + "var i=new Image();i.src=URL.createObjectURL(b);i.style.cssText='max-width:100%;max-height:100%';d.appendChild(i);d.onclick=function(){d.remove()};document.body.appendChild(d)});return null}})();";
-    private static final String KEY = "(function(){var z=window.zbSession;if(!z||window.zaAsk)return;window.zaAsk=1;z.token().then(function(t){if(!t)throw 0;return fetch((z.api||'')+'/v1/device-watch',{method:'POST',headers:{authorization:'Bearer '+t,'content-type':'application/json'},body:'{}'})})"
+    private static final String KEY = "(function(){var z=window.zbSession;if(!z||window.zaAsk)return;window.zaAsk=1;z.token().then(function(t){if(!t)throw 0;return fetch((z.api||'')+'/v1/device-watch',{method:'POST',headers:{authorization:'Bearer '+t,'content-type':'application/json'},body:JSON.stringify({app:'" + BuildConfig.WHO.toLowerCase(java.util.Locale.ROOT) + "'})})})"
         + ".then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){ZahiAdmin.key(j.key)}).catch(function(){setTimeout(function(){window.zaAsk=0},30000)})})();";
     private final Runnable askKey = new Runnable() { @Override public void run() {
         ui.removeCallbacks(this); Uri u = Uri.parse(String.valueOf(web.getUrl())); String p = String.valueOf(u.getPath());
         if (Store.key(MainActivity.this) != null || broken || !ours(u)) return;
-        if (p.startsWith("/admin") && !p.startsWith("/admin/login") && !p.startsWith("/admin/setup")) web.evaluateJavascript(KEY, null);
+        if (p.startsWith(BuildConfig.HOME) && !p.startsWith("/admin/login") && !p.startsWith("/admin/setup")) web.evaluateJavascript(KEY, null);
         ui.postDelayed(this, 10_000);
     } };
     private final Runnable again = new Runnable() { @Override public void run() { if (broken && !isDestroyed()) new Thread(() -> {

@@ -25,11 +25,11 @@ authRoutes.post('/register', rateLimit('register', 10, 3600), async (c) => {
 });
 
 authRoutes.post('/login', rateLimit('login', 20, 900), async (c) => {
-  const b = await body(c, z.object({ identifier: z.string().min(3).max(120), password: z.string().min(1).max(128), portal: z.enum(['shop', 'admin']).optional() }));
-  return c.json(await auth.login(c.get('db'), c.get('env'), b.identifier, b.password, ua(c), b.portal));
+  const b = await body(c, z.object({ identifier: z.string().min(3).max(120), password: z.string().min(1).max(128), portal: z.enum(['shop', 'admin']).optional(), remember: z.boolean().optional() }));
+  return c.json(await auth.login(c.get('db'), c.get('env'), b.identifier, b.password, ua(c), b.portal, b.remember));
 });
 
-authRoutes.post('/refresh', rateLimit('refresh', 60, 900), async (c) => {
+authRoutes.post('/refresh', rateLimit('refresh', 600, 900), async (c) => {
   const b = await body(c, z.object({ refreshToken: z.string().min(10).max(200) }));
   const r = await c.get('db').begin((tx) => auth.refresh(tx, c.get('env'), b.refreshToken));
   if ('reused' in r) fail('unauthenticated', 'Session revoked, please log in again');

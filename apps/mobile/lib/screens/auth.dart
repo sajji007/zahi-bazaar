@@ -16,7 +16,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final email = TextEditingController(), phone = TextEditingController(), pw = TextEditingController(), fullName = TextEditingController();
   late bool registering = widget.register;
-  bool busy = false;
+  bool busy = false, keep = true;
   String? error;
 
   @override
@@ -37,7 +37,8 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       final r = registering
           ? await Api.instance.call('POST', '/auth/register', body: {'fullName': fullName.text.trim(), 'email': mail, 'phone': phone.text.trim(), 'password': pw.text, 'locale': ur ? 'ur' : 'en'})
-          : await Api.instance.call('POST', '/auth/login', body: {'identifier': mail, 'password': pw.text, 'portal': 'shop'});
+          : await Api.instance.call('POST', '/auth/login', body: {'identifier': mail, 'password': pw.text, 'portal': 'shop', 'remember': keep});
+      Api.instance.keep = registering || keep;
       if (r['mfaRequired'] == true) throw ApiException(403, 'forbidden', '');
       await Api.instance.login(r as Map<String, dynamic>);
       if (registering && Flags.instance.emailCodes.value) {
@@ -80,6 +81,9 @@ class _AuthScreenState extends State<AuthScreen> {
           PasswordField(pw, fresh: registering, onDone: () { if (!busy) submit(); }),
           if (!registering) Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(onPressed: () => go(context, ForgotScreen(email: email.text.trim())), child: Text(ur ? 'پاس ورڈ بھول گئے؟' : 'Forgot password?'))),
           const SizedBox(height: 12),
+          if (!registering) CheckboxListTile(value: keep, onChanged: (v) => setState(() => keep = v ?? true), contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+              title: Text(ur ? 'لاگ اِن یاد رکھیں' : 'Keep me logged in', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(ur ? 'صرف اپنے فون پر۔ ٹِک نہ ہو تو ایپ بند کرتے ہی لاگ اِن ختم۔' : 'Only on your own phone. Without it the login ends when the app closes.')),
           if (error != null) Note(error!, bad: true),
           FilledButton(onPressed: busy ? null : submit, child: Text(title)),
           TextButton(onPressed: () => setState(() { registering = !registering; error = null; }), child: Text(registering ? (ur ? 'پہلے سے اکاؤنٹ ہے؟ لاگ ان کریں' : 'Already have an account? Log in') : (ur ? 'نیا اکاؤنٹ بنائیں' : 'New here? Create an account'))),

@@ -1,4 +1,5 @@
 // Phone notifications: who wants them, what they say, and sending them.
+import { kindOf } from './notice-kinds';
 import type { Db, Env, Sql } from '../env';
 import { decryptField, encryptField } from '../lib/crypto';
 import { makeVapidKeys, sendPush, type VapidKeys } from '../lib/webpush';
@@ -35,8 +36,8 @@ export function pushLink(event: string, data: Record<string, unknown>): string {
   if (event.startsWith('staff.')) return String(data.link ?? '/admin');
   const desk = data.sellerId === 'a0000000-0000-4000-8000-000000000001' ? '/admin/store' : '/seller';   // the Official Store is run from the admin side
   if (event === 'chat.message') return data.shop ? `${desk}?tab=chat&chat=${data.chatId}` : `/chat?id=${data.chatId}`;
-  if (event === 'order.new') return `${desk}?tab=orders`;
-  if (event === 'delivery.assigned') return '/rider';
+  if (event === 'order.new' || event === 'order.cancel_shop') return `${desk}?tab=orders`;
+  if (event === 'delivery.assigned' || event.startsWith('rider.')) return '/rider';
   if (data.orderId) return `/orders/${data.orderId}`;
   if (event.startsWith('order.') || event.startsWith('payment.')) return '/orders';
   return data.sellerId || /^(seller|product|stock|settlement|fee)\./.test(event) ? '/seller' : '/account';
@@ -45,11 +46,11 @@ export function pushLink(event: string, data: Record<string, unknown>): string {
 /** Sends one stored notification to every phone of that person. Never inside a transaction: the network can be slow. */
 export async function deliverPush(sql: Sql, env: Env, notificationId: string): Promise<number> {
   if ((await sql`SELECT 1 FROM feature_flags WHERE key = 'push_notifications' AND NOT enabled`).length) return 0;
-  const subs = await sql`SELECT s.id, s.endpoint, s.p256dh, s.auth, n.event, n.title, n.body, n.data, u.preferred_locale
+  const subs = await sql`SELECT s.id, s.endpoint, s.p256dh, s.auth, n.event, n.title, n.body, n.data, u.preferred_locale, np.muted
       FROM notifications n JOIN users u ON u.id = n.user_id JOIN push_subscriptions s ON s.user_id = n.user_id
       LEFT JOIN notification_preferences np ON np.user_id = n.user_id
      WHERE n.id = ${notificationId} AND coalesce(np.push, true) AND n.created_at > now() - interval '1 day' LIMIT 10`;
-  if (!subs.length) return 0;
+  if (!subs.length || ((subs[0].muted as string[] | null) ?? []).includes(kindOf(subs[0].event as string, subs[0].data as Record<string, unknown>))) return 0;
   const keys = await vapidKeys(sql, env), contact = (env.CORS_ORIGINS ?? '').split(',').find((x) => x.startsWith('https://'))?.trim() ?? 'https://bazaar.zahi.pk';
   let sent = 0;
   await Promise.all(subs.map(async (s) => {

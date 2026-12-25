@@ -19,6 +19,13 @@ export function PasswordInput({ value, onChange, fresh }: { value: string; onCha
     autoComplete={fresh ? 'new-password' : 'current-password'} /><button type="button" onClick={() => setShow(!show)} aria-pressed={show}>{show ? (ur ? 'چھپائیں' : 'Hide') : (ur ? 'دکھائیں' : 'Show')}</button></span>;
 }
 
+/** Ticked: this phone stays logged in. Not ticked: nothing is kept, the login ends when the app or window is closed. The password itself is never stored. */
+export function RememberTick({ on, set, roman }: { on: boolean; set: (v: boolean) => void; roman?: boolean }) {
+  const ur = useI18n().locale === 'ur' && !roman;
+  return <label className="remember"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span><b>{roman ? 'Login yaad rakhein' : ur ? 'لاگ اِن یاد رکھیں' : 'Keep me logged in'}</b>
+    <small>{roman ? 'Sirf apne phone par tick karein. Tick na ho to band karte hi login khatam.' : ur ? 'صرف اپنے فون پر۔ ٹِک نہ ہو تو بند کرتے ہی لاگ اِن ختم۔' : 'Only on your own phone. Without it the login ends when you close this.'}</small></span></label>;
+}
+
 export function CodeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return <input className="otp" dir="ltr" inputMode="numeric" maxLength={6} autoComplete="one-time-code" placeholder="••••••" value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))} required />;
 }

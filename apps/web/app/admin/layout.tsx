@@ -17,7 +17,7 @@ const ROLE_NAME: Record<string, string> = {
 };
 
 type Me = { user: { full_name?: string; phone?: string; email?: string }; roles: { role: string }[]; mfaVerified: boolean; mfaRequired: boolean };
-type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'not_staff'; me: Me } | { kind: 'staff'; me: Me };
+type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'wait' } | { kind: 'not_staff'; me: Me } | { kind: 'staff'; me: Me };
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const path = usePathname();
@@ -25,16 +25,19 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const [st, setSt] = useState<State>({ kind: 'loading' });
 
   useEffect(() => {
+    let again: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       if (!isLoggedIn()) { setSt({ kind: 'out' }); return; }
       api<Me>('/auth/me').then((me) => {
         const staff = me.roles.some((r) => !NON_STAFF.has(r.role));
         setSt(staff ? { kind: 'staff', me } : { kind: 'not_staff', me });
-      }).catch(() => setSt({ kind: 'out' }));
+      }).catch(() => { if (!isLoggedIn()) { setSt({ kind: 'out' }); return; }
+        // no internet or a busy server is not a log-out: keep the login and ask again by itself
+        setSt((s) => (s.kind === 'staff' ? s : { kind: 'wait' })); clearTimeout(again); again = setTimeout(check, 4000); });
     };
     check();
     window.addEventListener('zb-auth', check);
-    return () => window.removeEventListener('zb-auth', check);
+    return () => { clearTimeout(again); window.removeEventListener('zb-auth', check); };
   }, []);
 
   const switchToAdmin = () => {
@@ -45,6 +48,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const door = path === '/admin/login' || path === '/admin/setup';
   useEffect(() => { if (st.kind === 'out' && !door) router.replace(`/admin/login?next=${encodeURIComponent(path)}`); }, [st.kind, door, path, router]);
   if (door) return <>{children}</>;
+  if (st.kind === 'wait') return <div className="card stack"><h2>Internet nahi mil raha</h2><p>Aap ka login mehfooz hai. Internet aate hi yeh page khud khul jayega.</p></div>;
   if (st.kind === 'loading' || st.kind === 'out') return <div className="card">Checking your account…</div>;
   if (st.kind === 'not_staff') {
     const who = st.me.user.full_name || st.me.user.phone || st.me.user.email || 'this account';
@@ -87,6 +91,7 @@ function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaW
             : <div className="chips scroll roomchips">{room.groups.flatMap((g) => g.items).map((i) => { const n = i.key ? Number(counts.data?.[i.key] ?? 0) : 0; return <Link key={i.href} href={i.href} className={`chip${item?.href === i.href ? ' on' : ''}`}>{i.label}{n > 0 ? ` (${n})` : ''}</Link>; })}</div>}
           {mfaWarn && <div className="alert info">Two-step check is not done for this session. <a href="#" onClick={(e) => { e.preventDefault(); onRelogin(); }}>Log in again</a> and enter the code from your authenticator app.</div>}
           {children}
+          {path === '/admin' && <Link className="btn ghost outbtn" href="/admin/ghanti"><Icon name="bell" size={19} /> Meri ghanti: On / Off</Link>}
           {path === '/admin' && <button type="button" className="btn ghost outbtn" onClick={onRelogin}>Logout</button>}
         </section>
       </div>

@@ -11,24 +11,25 @@ import { SellerCoupons, SellerMoney, SellerReturns, SellerReviews, SellerTeam } 
 import { SellerOrders } from '@/components/SellerOrders';
 import { ShareShop, ShopLook } from '@/components/ShopLook';
 import { Icon } from '@/components/icons';
+import { WorkBar, WorkDoor } from '@/components/WorkDoor';
 import { PushCard } from '@/components/PushCard';
 import { ChatList, ChatRoom } from '@/components/Chat';
 import { LocationPicker, MapLink, type Point } from '@/components/location';
 
-const STATUS_LABEL: Record<string, string> = { pending_verification: 'Waiting for approval', rejected: 'Not approved', suspended: 'Suspended', temporarily_closed: 'Closed for now', draft: 'Draft' };
+const STATUS_LABEL: Record<string, string> = { pending_verification: 'Manzoori ka intezar', rejected: 'Manzoor nahi hui', suspended: 'Rok di gayi', temporarily_closed: 'Filhal band', draft: 'Adhoori' };
 const TAB_LABEL: Record<string, string> = { dashboard: 'Home', orders: 'Orders', chat: 'Chat', products: 'Saman', shop: 'Meri dukaan', delivery: 'Delivery', documents: 'Documents', earnings: 'Kamai', returns: 'Wapsi', money: 'Hisab', coupons: 'Coupons', reviews: 'Raaye', team: 'Team' };
 const TAB_ICON: Record<string, string> = { dashboard: 'home', orders: 'box', chat: 'chat', products: 'tag', shop: 'shop', delivery: 'truck', documents: 'page', earnings: 'chart', returns: 'back', money: 'cash', coupons: 'bolt', reviews: 'star', team: 'user' };
 const UR_DAYS = ['Itwar', 'Peer', 'Mangal', 'Budh', 'Jumeraat', 'Juma', 'Hafta'];
 const ORDER_STATUS: Record<string, string> = {
-  pending: 'New order', confirmed: 'Accepted', preparing: 'Being prepared', ready_for_pickup: 'Ready for pickup', assigned_for_delivery: 'Rider assigned',
-  shipped: 'Sent by courier', out_for_delivery: 'Out for delivery', delivered: 'Delivered', completed: 'Completed', cancelled: 'Cancelled',
-  delivery_failed: 'Delivery failed', returned: 'Returned' };
+  pending: 'Naya order', confirmed: 'Qabool', preparing: 'Tayyar ho raha hai', ready_for_pickup: 'Uthane ke liye tayyar', assigned_for_delivery: 'Rider ko diya',
+  shipped: 'Courier se bheja', out_for_delivery: 'Raste mein', delivered: 'Pohanch gaya', completed: 'Mukammal', cancelled: 'Cancel',
+  delivery_failed: 'Nahi pohancha', returned: 'Wapas aa gaya' };
 const ACTION_LABEL: Record<string, string> = {
-  confirmed: 'Accept', cancelled: 'Cancel', preparing: 'Start preparing', ready_for_pickup: 'Ready for pickup', assigned_for_delivery: 'Give to rider',
-  shipped: 'Sent by courier', out_for_delivery: 'Out for delivery', delivered: 'Delivered', delivery_failed: 'Could not deliver', returned: 'Returned to shop' };
+  confirmed: 'Order qabool karein', cancelled: 'Cancel karein', preparing: 'Tayyari shuru karein', ready_for_pickup: 'Tayyar hai', assigned_for_delivery: 'Le jane wale ko dein',
+  shipped: 'Courier ko de diya', out_for_delivery: 'Raste mein nikla', delivered: 'Gahak ko de diya', delivery_failed: 'Nahi de saka', returned: 'Dukaan par wapas aaya' };
 const SETUP_LABEL: Record<string, [string, string]> = {
-  documents: ['Upload CNIC front and back', 'documents'], approved: ['Zahi Bazaar approves your shop', 'documents'], location: ['Set your shop on the map', ''],
-  delivery: ['Set delivery charges and areas', 'delivery'], first_product: ['Add your first product', 'products'], live: ['First product goes live', 'products'] };
+  documents: ['Shanakhti card ki dono taraf ki tasveer', 'documents'], approved: ['Zahi Bazaar aap ki dukaan manzoor kare', 'documents'], location: ['Dukaan naqshe par lagayein', ''],
+  delivery: ['Delivery ka charge aur ilaqa', 'delivery'], first_product: ['Pehla saman dalein', 'products'], live: ['Pehla saman live ho', 'products'] };
 /** How a delivery time reads for customers: "30 min", "1 hour", "1.5 hours", "1 day". */
 function etaText(m: number): string {
   if (!m || m < 1) return '—';
@@ -56,23 +57,23 @@ function Register({ onDone }: { onDone: () => void }) {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const open = cities.data?.cities.filter((c) => c.seller_registration) ?? [];
   return (
-    <form className="card stack" style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault(); act.run(() => api('/seller/register', { method: 'POST', body: { ...f, storeName: f.storeName || f.businessName, ...(loc ?? {}) } }), 'Shop details saved. Now upload your documents.').then((r) => r && onDone()); }}>
-      <h2 style={{ marginTop: 0 }}>Become a Zahi Bazaar seller</h2>
+    <form className="card stack" style={{ maxWidth: 560 }} onSubmit={(e) => { e.preventDefault(); act.run(() => api('/seller/register', { method: 'POST', body: { ...f, storeName: f.storeName || f.businessName, ...(loc ?? {}) } }), 'Dukaan ki maloomat mehfooz. Ab kaghzat ki tasveer dein.').then((r) => r && onDone()); }}>
+      <h2 style={{ marginTop: 0 }}>Apni dukaan kholein</h2>
       <ol className="muted" style={{ margin: 0, paddingInlineStart: 18 }}>
-        <li><b>Shop details</b> (this form)</li>
-        <li>Upload your <b>CNIC front and back</b> and a <b>shop photo</b> (next screen)</li>
-        <li>Zahi Bazaar checks them and approves your shop. Then you add your products.</li>
+        <li><b>Dukaan ki maloomat</b> (yeh form)</li>
+        <li><b>Shanakhti card</b> ki dono taraf aur <b>dukaan ki tasveer</b> (agla page)</li>
+        <li>Zahi Bazaar check kar ke manzoor karega. Phir aap apna saman dalein.</li>
       </ol>
-      <label>Shop / business name</label><input value={f.businessName} onChange={set('businessName')} required />
-      <label>Owner name (as on CNIC)</label><input value={f.ownerName} onChange={set('ownerName')} required />
-      <label>Contact mobile</label><input value={f.contactPhone} onChange={set('contactPhone')} inputMode="tel" placeholder="03001234567" required />
-      <label>City</label><select value={f.cityId} onChange={set('cityId')} required><option value="">—</option>{open.map((c) => <option key={c.id} value={c.id}>{c.name_en}{c.name_ur ? ` · ${c.name_ur}` : ''}</option>)}</select>
-      {cities.data && !open.length && <div className="alert info">Seller sign-up is not open in any city yet.</div>}
-      <label>Shop address</label><input value={f.shopAddress} onChange={set('shopAddress')} placeholder="Bazaar, street, landmark" required />
-      <label>Shop location on the map (optional, best done standing at the shop)</label>
+      <label>Dukaan ka naam</label><input value={f.businessName} onChange={set('businessName')} required />
+      <label>Malik ka naam (shanakhti card wala)</label><input value={f.ownerName} onChange={set('ownerName')} required />
+      <label>Mobile number</label><input value={f.contactPhone} onChange={set('contactPhone')} inputMode="tel" placeholder="03001234567" required />
+      <label>Sheher</label><select value={f.cityId} onChange={set('cityId')} required><option value="">—</option>{open.map((c) => <option key={c.id} value={c.id}>{c.name_en}{c.name_ur ? ` · ${c.name_ur}` : ''}</option>)}</select>
+      {cities.data && !open.length && <div className="alert info">Abhi kisi sheher mein nayi dukaan nahi khul rahi.</div>}
+      <label>Dukaan ka pata</label><input value={f.shopAddress} onChange={set('shopAddress')} placeholder="Bazaar, gali, qareeb ki jagah" required />
+      <label>Dukaan naqshe par (zaroori nahi, dukaan par khare ho kar karein)</label>
       <LocationPicker value={loc} onChange={setLoc} />
-      <label>Store name shown to customers (leave empty to use the shop name)</label><input value={f.storeName} onChange={set('storeName')} />
-      <button className="btn" disabled={act.busy}>Next: upload documents</button>
+      <label>Gahak ko nazar aane wala naam (khali chhorein to dukaan ka naam)</label><input value={f.storeName} onChange={set('storeName')} />
+      <button className="btn" disabled={act.busy}>Aage: kaghzat</button>
       <Msg error={act.error} ok={act.ok} />
     </form>
   );
@@ -392,14 +393,15 @@ export default function SellerCenter({ official = false }: { official?: boolean 
     document.addEventListener('visibilitychange', vis);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
   }, [seller?.id, seller?.status]);
-  if (authed === false) return <div className="card">Please <Link href="/login?next=/seller">log in</Link> or <Link href="/register">create an account</Link> to open the Seller Center.</div>;
+  if (authed === false) return <WorkDoor kind="seller" />;
   if (!mine.data) return <Msg error={mine.error} />;
-  if (!seller) return official ? <div className="alert info">Is account ko Official Store chalane ki ijazat nahi (official_store.manage).</div> : <Register onDone={mine.reload} />;
+  if (!seller) return official ? <div className="alert info">Is account ko Official Store chalane ki ijazat nahi (official_store.manage).</div> : <><Register onDone={mine.reload} /><WorkBar kind="seller" /></>;
   const approved = seller.status === 'approved';
   const tabs = ['dashboard', 'orders', ...(chat && approved ? ['chat'] : []), 'products', 'shop', 'delivery', 'documents', ...(approved ? ['earnings', 'money', 'returns', 'coupons', 'reviews', 'team'] : [])].filter((t) => !({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t] || off(({ coupons: 'coupons', team: 'seller_team' } as Record<string, string>)[t]));
   const owner = (seller as Mine & { myRoles?: string[] }).myRoles?.includes('seller_owner') ?? true;
   return (
     <div className={`stack seller3${tab === 'dashboard' ? '' : ' intab'}`}>
+      {!official && <WorkBar kind="seller" orders={newOrders} chats={unread} />}
       <div className="row between">
         <div><div className="muted">{official ? 'Meri apni dukaan' : 'Assalam o Alaikum'}</div><h1 style={{ margin: 0 }}>{official ? 'Products, orders aur kamai' : seller.business_name}</h1></div>
         {shops.length > 1 && <select style={{ width: 'auto' }} value={seller.id} onChange={(e) => setSel(e.target.value)}>{shops.map((s) => <option key={s.id} value={s.id}>{s.business_name}</option>)}</select>}</div>

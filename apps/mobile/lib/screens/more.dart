@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../flags.dart';
 import '../labels.dart';
+import '../main.dart';
 import '../widgets.dart';
 import 'auth.dart';
 import 'chat.dart';
@@ -340,5 +341,78 @@ class _ReturnScreenState extends State<ReturnScreen> {
         FilledButton(onPressed: busy || qty.values.every((n) => n == 0) ? null : () => _send(ur), child: Text(ur ? 'درخواست بھیجیں' : 'Send request')),
       ]),
     );
+  }
+}
+
+/// Which news may ring. The list of messages keeps everything.
+class RingScreen extends StatelessWidget {
+  const RingScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final ur = isUrdu(context);
+    final names = <String, (String, String)>{
+      'orders': ur ? ('آرڈر کی خبر', 'قبول ہوا، نکلا، پہنچا') : ('Order news', 'Confirmed, on the way, delivered'),
+      'chat': ur ? ('دکان کا جواب', 'چیٹ کا نیا پیغام') : ('Replies from shops', 'New chat messages'),
+      'other': ur ? ('باقی خبریں', 'مدد، اکاؤنٹ وغیرہ') : ('Everything else', 'Help, account and so on'),
+    };
+    return Scaffold(
+      appBar: AppBar(title: Text(ur ? 'اطلاعات' : 'Notifications')),
+      body: Loader(
+        load: () => Api.instance.call('GET', '/notifications/kinds?app=customer'),
+        builder: (context, d, reload) => ListView(padding: const EdgeInsets.all(16), children: [
+          Text(ur ? 'جو بند کریں گے اس پر فون نہیں بجے گا۔ خبر پیغامات کی فہرست میں رہے گی۔' : 'What you switch off will not ring your phone. It still stays in the list of messages.'),
+          const SizedBox(height: 12),
+          Panel(padding: EdgeInsets.zero, child: Column(children: [
+            for (final k in (d['kinds'] as List)) SwitchListTile(
+              value: k['on'] == true, activeTrackColor: zbGreen, title: Text(names[k['key']]?.$1 ?? '${k['key']}', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(names[k['key']]?.$2 ?? ''),
+              onChanged: (v) async {
+                final m = ScaffoldMessenger.of(context);
+                try {
+                  await Api.instance.call('PUT', '/notifications/kinds', body: {'app': 'customer', 'key': k['key'], 'on': v});
+                } catch (e) {
+                  m.showSnackBar(SnackBar(content: Text(friendlyError(e, ur: ur))));
+                }
+                await reload();
+              },
+            ),
+          ])),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A newer version of this app is out: one tap gets it.
+class UpdateCard extends StatefulWidget {
+  const UpdateCard({super.key});
+  @override
+  State<UpdateCard> createState() => _UpdateCardState();
+}
+
+class _UpdateCardState extends State<UpdateCard> {
+  Map<dynamic, dynamic>? to;
+  @override
+  void initState() {
+    super.initState();
+    _ask();
+  }
+
+  Future<void> _ask() async {
+    try {
+      final a = ((await Api.instance.call('GET', '/apps')) as Map)['customer'] as Map;
+      if (mounted && (a['code'] as num) > Flags.appBuild) setState(() => to = a);
+    } catch (_) {/* no internet, or the demo: nothing to say */}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (to == null) return const SizedBox.shrink();
+    final ur = isUrdu(context);
+    return Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: zbSun, borderRadius: BorderRadius.circular(18)), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(ur ? 'نئی اپڈیٹ آ گئی (${to!['name']})' : 'A new version is here (${to!['name']})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+      Text(ur ? 'پرانی کے اوپر لگ جائے گی، لاگ اِن محفوظ رہے گا۔' : 'It goes over the old one. You stay logged in.'),
+      const SizedBox(height: 10),
+      FilledButton(onPressed: () => openLink(context, '${to!['url']}'), child: Text(ur ? 'اپڈیٹ کریں' : 'Update')),
+    ]));
   }
 }

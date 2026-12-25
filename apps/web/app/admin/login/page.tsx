@@ -4,15 +4,15 @@ import Link from 'next/link';
 import QRCode from 'qrcode';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { api, setAccessToken, setSession } from '@/lib/api';
+import { api, keepLogin, setAccessToken, setSession } from '@/lib/api';
 import { Msg, useAction } from '@/components/ui';
-import { CodeInput, PasswordInput, safePath } from '@/components/Auth';
+import { CodeInput, PasswordInput, RememberTick, safePath } from '@/components/Auth';
 import { Icon } from '@/components/icons';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, demoCode, useIsDemo } from '@/lib/demo';
 
 function AdminLogin() {
   const router = useRouter(), want = safePath(useSearchParams().get('next'), '/admin'), next = want.startsWith('/admin') && !want.startsWith('/admin/login') ? want : '/admin';
-  const [id, setId] = useState(''), [pw, setPw] = useState(''), [code, setCode] = useState('');
+  const [id, setId] = useState(''), [pw, setPw] = useState(''), [code, setCode] = useState(''), [keep, setKeep] = useState(true);
   const [stage, setStage] = useState<'login' | 'mfa' | 'enrol'>('login'), [secret, setSecret] = useState(''), [qr, setQr] = useState<string | null>(null);
   const demo = useIsDemo(), act = useAction();
   useEffect(() => { if (demo && stage !== 'login') demoCode().then((c) => { if (c) setCode(c); }); }, [stage, demo]);
@@ -22,7 +22,7 @@ function AdminLogin() {
       <div className="adbrand"><img src="/brand/logo-header.png" alt="" width={48} height={48} /><span><b>Zahi Bazaar</b><small>Admin</small></span><Icon name="lock" /></div>
       <ol className="adsteps"><li className={stage === 'login' ? 'on' : 'done'}>Email aur password</li><li className={stage === 'login' ? '' : 'on'}>Authenticator code</li></ol>
       {stage === 'login' ? <form onSubmit={(e) => { e.preventDefault(); act.run(async () => {
-        const r = await api<{ accessToken: string; refreshToken: string; mfaRequired: boolean; mfaEnrolled: boolean }>('/auth/login', { method: 'POST', body: { identifier: id.trim(), password: pw, portal: 'admin' } });
+        const r = await api<{ accessToken: string; refreshToken: string; mfaRequired: boolean; mfaEnrolled: boolean }>('/auth/login', { method: 'POST', body: { identifier: id.trim(), password: pw, portal: 'admin', remember: keep } }); keepLogin(keep);
         setSession(r);
         if (!r.mfaRequired) { router.push(next); return; }
         if (r.mfaEnrolled) { setStage('mfa'); return; }
@@ -34,6 +34,7 @@ function AdminLogin() {
         {demo && <button type="button" className="btn secondary wide" onClick={() => { setId(DEMO_ACCOUNTS.find((a) => a.label === 'Super Admin')!.phone); setPw(DEMO_PASSWORD); }}>Demo Super Admin bharein</button>}
         <label>Email<input value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" inputMode="email" autoCapitalize="none" required /></label>
         <label>Password<PasswordInput value={pw} onChange={setPw} /></label>
+        <RememberTick roman on={keep} set={setKeep} />
         <Msg error={act.error} />
         <button className="btn big wide" disabled={act.busy}>Aage</button>
         <p className="authlink"><Link href="/forgot?for=admin">Password bhool gaye?</Link></p>
