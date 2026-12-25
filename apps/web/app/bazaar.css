@@ -218,5 +218,5 @@ html.inapp:has(.auth, .adlogin) .zh { display: none; }
 .door h1 { margin-bottom: 14px; } .door ul + * { margin-top: 18px; }
 /* the seller and rider apps are not the shop window */ .inapp :is(.shopnav, .announce) { display: none; }
 /* any number of categories fills the width: one left over gets the whole row */
-.bento a:nth-child(10n+1):last-child { grid-column: 1 / -1; grid-row: span 1; }
+.bento a:nth-child(10n+1):last-child { grid-column: 1 / -1; grid-row: span 1; } .bento a:nth-child(10n+1):last-child img { width: 130px; height: 130px; }
 @media (max-width: 760px) { .bento a:is(:nth-child(5n+1), :nth-child(5n+4)):last-child { grid-column: 1 / -1; grid-row: span 1; } .bento a:nth-child(5n+1):nth-last-child(2) { grid-row: span 1; } .bento a:nth-child(5n+1):is(:last-child, :nth-last-child(2)) img { width: 84px; height: 84px; } }
