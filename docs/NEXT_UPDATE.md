@@ -6,6 +6,7 @@ The owner goes through the admin panel part by part and collects points here. **
    The owner gets a notification and approves or rejects, like a shop. Its own On/Off switch. "My deliveries" also in the app (today only on the website). Show him a picture before it goes live.
 2. **Home page position of the Official Store** (his question, 25 Dec 2026): the number "Homepage position" on the branding page changes nothing; the real order comes from the homepage sections. Remove the number or make it work.
 3. **Official Store branding page** (he got stuck, 25 Dec 2026): choosing a logo or banner looks finished but needs Save Draft and Publish as well, and the small note is easy to miss. Make a chosen picture show at once and go live with one clear button, in Roman Urdu, or send him to Meri dukaan. An old draft must not undo what was saved in Meri dukaan.
+4. **"Login yaad rakhein" tick on the login page** (25 Dec 2026): ticked = this phone stays logged in, no login again and again; not ticked = nothing is kept and the login ends when the app closes. Admin app first, the same for customer and shop. Keep a long login on the phone, never the password itself. Logout, a password change and "end all logins" must still end it.
 
 Small things found on the way (not asked for by him):
 
