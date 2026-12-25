@@ -7,6 +7,7 @@ The owner goes through the admin panel part by part and collects points here. **
 2. **Home page position of the Official Store** (his question, 25 Dec 2026): the number "Homepage position" on the branding page changes nothing; the real order comes from the homepage sections. Remove the number or make it work.
 3. **Official Store branding page** (he got stuck, 25 Dec 2026): choosing a logo or banner looks finished but needs Save Draft and Publish as well, and the small note is easy to miss. Make a chosen picture show at once and go live with one clear button, in Roman Urdu, or send him to Meri dukaan. An old draft must not undo what was saved in Meri dukaan.
 4. **"Login yaad rakhein" tick on the login page** (25 Dec 2026): ticked = this phone stays logged in, no login again and again; not ticked = nothing is kept and the login ends when the app closes. Admin app first, the same for customer and shop. Keep a long login on the phone, never the password itself. Logout, a password change and "end all logins" must still end it.
+   Seen in the code: a login should already last 30 days, but `app/admin/layout.tsx` treats ANY failure of /auth/me (no internet for a moment, server busy) as logged out and goes to the login page; and a refresh whose answer never arrives (app closed at that moment) makes the next one look like a stolen token, which ends the login. Fix both and test them.
 
 Small things found on the way (not asked for by him):
 
