@@ -198,7 +198,7 @@ html:not([data-theme="dark"]):not(:has(.admin3, .seller3, .adlogin)) .official .
 /* 25 Dec 2026: nothing past the edge of a phone, the shop's and rider's apps, rings on and off */
 .zh-brand b { white-space: nowrap; } .remember { display: flex !important; gap: 12px; align-items: flex-start; background: var(--tint); border-radius: 16px; padding: 12px 14px; cursor: pointer; } .remember input { width: 24px; height: 24px; flex: none; accent-color: #0C7A4B; margin: 0; } .remember small { display: block; font-weight: 400; color: var(--soft); }
 .auth .remember, .adcard .remember { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
-@media (max-width: 760px) { .zh-notes { position: fixed; inset-inline: 10px; top: 66px; width: auto; max-height: calc(100dvh - 90px); } .zh-work .zh-brand small { display: none; } .zh-work .zh-brand b { font-size: 17px; } }
+@media (max-width: 760px) { .zh-notes { position: fixed; inset-inline: 10px; top: 104px; width: auto; max-height: calc(100dvh - 200px); } .zh-work .zh-brand small { display: none; } .zh-work .zh-brand b { font-size: 17px; } }
 @media (max-width: 359px) { .zh-work .zh-link { display: none; } }
 .ringlist .mrow { cursor: default; } .ringlist .mrow > span { flex: 1; min-width: 0; } .ringlist .mrow b { display: block; font-weight: 650; } .ringlist .mrow small { display: block; color: var(--soft); margin: 0; }
 .sw2 { flex: none; width: 82px; height: 40px; border: 0; border-radius: 999px; background: #8D89A0; color: #fff; position: relative; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; } .sw2 i { position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%; background: #fff; transition: transform .18s; } .sw2 em { font-style: normal; position: absolute; top: 0; bottom: 0; display: grid; place-items: center; right: 14px; } .sw2.on { background: #0C7A4B; } .sw2.on i { transform: translateX(42px); } .sw2.on em { right: auto; left: 16px; }
@@ -215,3 +215,4 @@ html:not([data-theme="dark"]):not(:has(.admin3, .seller3, .adlogin)) .official .
 html.inapp:has(.auth, .adlogin) .zh { display: none; }
 .subcat { padding-inline-start: 34px !important; } .ringlist i[lang] { font-style: normal; }
 .getapp { display: flex; gap: 16px; align-items: flex-start; } .getapp img { flex: none; object-fit: contain; } .getapp h2 { margin: 0; } .getapp p { margin: 2px 0 10px; }
+.door h1 { margin-bottom: 14px; } .door ul + * { margin-top: 18px; }

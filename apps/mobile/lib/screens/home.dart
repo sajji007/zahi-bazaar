@@ -7,6 +7,7 @@ import '../place.dart';
 import '../root.dart';
 import '../widgets.dart';
 import 'browse.dart';
+import 'more.dart';
 import 'orders.dart';
 import 'product.dart';
 import 'shop_server.dart';

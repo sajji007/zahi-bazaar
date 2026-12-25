@@ -31,7 +31,7 @@ export function NotificationBell() {
       <a href="#" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} onClick={(e) => { e.preventDefault(); toggle(); }} className="zh-bell">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 6.500H4C4 16 6 15 6 10M10 20h4" /></svg>{unread > 0 && <b>{unread}</b>}</a>
       {open && <div className="card zh-notes">
-        <b>Notifications</b>
+        <div className="row between"><b>Notifications</b><button type="button" className="btn ghost sm" onClick={() => setOpen(false)}>Close</button></div>
         {!items && <p className="muted">Loading…</p>}
         {items && !items.length && <p className="muted">Nothing yet.</p>}
         {items?.map((n) => { const h = href(n); const inner = <><b style={{ display: 'block' }}>{n.title}</b><span>{n.body}</span>

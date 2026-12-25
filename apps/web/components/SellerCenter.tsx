@@ -39,8 +39,8 @@ function etaText(m: number): string {
 }
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DASH_LABEL: Record<string, string> = {
-  new_orders: 'New orders', in_progress: 'In progress', delivered_30d: 'Delivered (30 days)', sales_30d: 'Sales (30 days)',
-  payable: 'Owed to you', commissionReceivable: 'Commission due', net: 'Balance',
+  new_orders: 'Naye orders', in_progress: 'Chal rahe orders', delivered_30d: 'Delivered (30 days)', sales_30d: 'Sales (30 days)',
+  payable: 'Aap ko milne hain', commissionReceivable: 'Commission dena hai', net: 'Balance',
 };
 type Mine = { id: string; business_name: string; status: string; city_id: string; new_orders_restricted: boolean; restriction_reason: string | null; rejection_reason: string | null;
   shop_address?: string; latitude?: number | null; longitude?: number | null };
@@ -82,7 +82,7 @@ function Register({ onDone }: { onDone: () => void }) {
 type DocState = { requirements: { doc_type: string; label_en: string; label_ur: string | null; is_required: boolean }[];
   documents: { id: string; doc_type: string; status: string; created_at: string }[] };
 const DOC_STATUS: Record<string, [string, string]> = {
-  submitted: ['Waiting for review', 'orange'], pending: ['Waiting for review', 'orange'], accepted: ['Accepted', 'green'], rejected: ['Rejected: upload again', 'red'],
+  submitted: ['Check ho raha hai', 'orange'], pending: ['Check ho raha hai', 'orange'], accepted: ['Accepted', 'green'], rejected: ['Rejected: upload again', 'red'],
 };
 
 /** Verification checklist: what is needed, what was uploaded, and the review result. Shown until the shop is approved. */
@@ -98,16 +98,16 @@ function Documents({ sellerId, compact }: { sellerId: string; compact?: boolean 
   const missing = st.data?.requirements.filter((r) => r.is_required && !['accepted', 'submitted', 'pending'].includes(latest(r.doc_type)?.status ?? '')) ?? [];
   return (
     <div className="card stack" style={{ maxWidth: 620 }}>
-      <h3 style={{ marginTop: 0 }}>{compact ? 'Step 2: verification documents' : 'Verification documents'}</h3>
+      <h3 style={{ marginTop: 0 }}>{compact ? 'Step 2: verification documents' : 'Shanakhti kaghaz'}</h3>
       {missing.length > 0
         ? <div className="alert info">Please upload: {missing.map((m) => m.label_en).join(', ')}. Your shop can be approved after these are checked.</div>
         : st.data && <div className="alert ok">All required documents are uploaded. Zahi Bazaar will review them.</div>}
-      {st.data?.requirements.map((r) => { const d = latest(r.doc_type); const [label, tone] = DOC_STATUS[d?.status ?? ''] ?? ['Not uploaded', 'gray'];
+      {st.data?.requirements.map((r) => { const d = latest(r.doc_type); const [label, tone] = DOC_STATUS[d?.status ?? ''] ?? ['Abhi nahi dala', 'gray'];
         return (
           <div key={r.doc_type} className="row between" style={{ flexWrap: 'wrap', gap: 8, borderBottom: '1px solid var(--zb-border)', paddingBottom: 8 }}>
             <div><b>{r.label_en}</b> {r.label_ur && <span dir="rtl" className="muted">{r.label_ur}</span>} {r.is_required ? '' : <span className="muted">(optional)</span>}
               <div><span className={`badge ${tone}`}>{label}</span></div></div>
-            {d?.status !== 'accepted' && <label className="btn secondary" style={{ cursor: 'pointer' }}>{d ? 'Upload again' : 'Upload'}
+            {d?.status !== 'accepted' && <label className="btn secondary" style={{ cursor: 'pointer' }}>{d ? 'Dobara dalein' : 'Upload'}
               <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={{ display: 'none' }} disabled={act.busy}
                 onChange={(e) => { upload(r.doc_type, e.target.files?.[0]); e.target.value = ''; }} /></label>}
           </div>
@@ -156,7 +156,7 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
   return (
     <div className="card stack" style={{ maxWidth: 680 }}>
-      <h3 style={{ marginTop: 0 }}>{pickupOn ? 'Delivery and pickup' : 'Delivery'}</h3>
+      <h3 style={{ marginTop: 0 }}>{pickupOn ? 'Delivery aur pickup' : 'Delivery'}</h3>
       <label><input type="checkbox" checked={f.self} onChange={(e) => set({ self: e.target.checked })} /> Meri dukaan khud ghar tak pohanchati hai</label>
       {f.self && <>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -213,12 +213,12 @@ function MyShop({ sellerId, isOwner, onSaved }: { sellerId: string; isOwner: boo
     await api(`/seller/${sellerId}/store`, { method: 'PATCH', body: { name: f.name, nameUr: f.nameUr, description: f.description, descriptionUr: f.descriptionUr } });
     if (isOwner) await api(`/seller/${sellerId}/profile`, { method: 'PATCH', body: { contactPhone: f.phone || undefined, shopAddress: f.address || undefined } });
     d.reload(); onSaved();
-  }, 'Shop details saved');
+  }, 'Dukaan ki maloomat mehfooz');
   const logo = (file?: File) => file && act.run(async () => {
     const u = await uploadFile(file, 'store_logo', sellerId);
     await api(`/seller/${sellerId}/store`, { method: 'PATCH', body: { logoKey: u.key } });
     d.reload();
-  }, 'Logo saved');
+  }, 'Logo mehfooz');
   return (<div className="stack" style={{ maxWidth: 760 }}>
     {look && <ShopLook sellerId={sellerId} shop={sh} onSaved={d.reload} />}
     <ShareShop shop={sh} />
@@ -226,20 +226,20 @@ function MyShop({ sellerId, isOwner, onSaved }: { sellerId: string; isOwner: boo
       <h3 style={{ marginTop: 0 }}>Naam, logo aur rabta</h3>
       <div className="row" style={{ gap: 12 }}>
         <img src={mediaUrl(sh.logo_key)} alt="Shop logo" width={72} height={72} style={{ objectFit: 'cover', borderRadius: 12, background: '#fff' }} />
-        <label className="btn secondary" style={{ cursor: 'pointer' }}>{sh.logo_key ? 'Change logo' : 'Add logo'}<input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
+        <label className="btn secondary" style={{ cursor: 'pointer' }}>{sh.logo_key ? 'Logo badlein' : 'Logo lagayein'}<input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }}
           onChange={(e) => { logo(e.target.files?.[0]); e.target.value = ''; }} /></label>
-        <Link href={`/store/${sh.slug}`} className="btn ghost">See my shop page</Link>
+        <Link href={`/store/${sh.slug}`} className="btn ghost">Meri dukaan ka page dekhein</Link>
       </div>
-      <label>Shop name shown to customers</label><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <label>Dukaan ka naam (English)</label><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
       <label>دکان کا نام (اردو)</label><input dir="rtl" value={f.nameUr} onChange={(e) => setF({ ...f, nameUr: e.target.value })} />
-      <label>About the shop</label><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="What you sell, since when, anything special" />
+      <label>Dukaan ke bare mein (English)</label><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="What you sell, since when, anything special" />
       <label>دکان کے بارے میں (اردو)</label><textarea dir="rtl" value={f.descriptionUr} onChange={(e) => setF({ ...f, descriptionUr: e.target.value })} />
       {isOwner && <>
-        <label>Shop mobile number</label><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" />
-        <label>Shop address</label><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
+        <label>Dukaan ka mobile number</label><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" />
+        <label>Dukaan ka pata</label><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
       </>}
       <p className="muted" style={{ margin: 0 }}>Map location is at the top of this page. Timings and delivery are on the Delivery tab.</p>
-      <p><button className="btn" disabled={act.busy || f.name.trim().length < 2} onClick={save}>{act.busy ? 'Saving…' : 'Save shop details'}</button></p>
+      <p><button className="btn" disabled={act.busy || f.name.trim().length < 2} onClick={save}>{act.busy ? 'Saving…' : 'Dukaan save karein'}</button></p>
       <Msg error={act.error} ok={act.ok} />
     </div></div>
   );
@@ -346,15 +346,15 @@ function ShopLocation({ seller, onSaved }: { seller: Mine; onSaved: () => void }
   const [edit, setEdit] = useState(false);
   const [loc, setLoc] = useState<Point | null>(null);
   const act = useAction();
-  const save = () => loc && act.run(() => api(`/seller/${seller.id}/location`, { method: 'PUT', body: loc }), 'Shop location saved').then((r) => { if (r) { setEdit(false); setLoc(null); onSaved(); } });
+  const save = () => loc && act.run(() => api(`/seller/${seller.id}/location`, { method: 'PUT', body: loc }), 'Dukaan ki jagah mehfooz').then((r) => { if (r) { setEdit(false); setLoc(null); onSaved(); } });
   return (
     <div className="card stack">
-      <div className="row between"><b>Shop location</b>
-        {!edit && <button type="button" className="btn ghost" onClick={() => setEdit(true)}>{seller.latitude != null ? 'Update location' : 'Set location'}</button>}</div>
+      <div className="row between"><b>Dukaan naqshe par</b>
+        {!edit && <button type="button" className="btn ghost" onClick={() => setEdit(true)}>{seller.latitude != null ? 'Jagah badlein' : 'Jagah lagayein'}</button>}</div>
       <MapLink p={seller} label="Shop on map" />
       {edit && <>
         <LocationPicker value={loc} onChange={setLoc} />
-        <div className="row"><button type="button" className="btn" disabled={!loc || act.busy} onClick={save}>Save location</button>
+        <div className="row"><button type="button" className="btn" disabled={!loc || act.busy} onClick={save}>Jagah save karein</button>
           <button type="button" className="btn ghost" onClick={() => { setEdit(false); setLoc(null); }}>Cancel</button></div>
       </>}
       <Msg error={act.error} ok={act.ok} />
@@ -410,7 +410,7 @@ export default function SellerCenter({ official = false }: { official?: boolean 
       {seller.new_orders_restricted && <div className="alert err">Naye orders ruke hue hain: {seller.restriction_reason}</div>}
       {alertMsg && <div className="alert ok row between" role="status"><span>{alertMsg}</span><span className="row" style={{ gap: 6 }}>
         <button className="btn" onClick={() => { setTab('orders'); setAlertMsg(null); }}>Orders kholein</button><button className="btn ghost" onClick={() => setAlertMsg(null)}>Band karein</button></span></div>}
-      {setup.data && !(seller as Mine & { official?: boolean }).official && <Setup steps={setup.data.steps} onGo={setTab} />}
+      {setup.data && tab === 'dashboard' && !(seller as Mine & { official?: boolean }).official && <Setup steps={setup.data.steps} onGo={setTab} />}
       {approved && tab === 'dashboard' && <PushCard ur={false} shop />}
       {approved && tab === 'dashboard' && dash.data && (
         <div className="tiles">
