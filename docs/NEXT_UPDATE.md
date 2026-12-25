@@ -1,6 +1,6 @@
 # Next update: the owner's list
 
-The owner goes through the admin panel part by part and collects points here. **Build and put live together, only when he says so** (25 Dec 2026).
+The owner goes through the admin panel part by part and collects points here. **Final and to be built (his word, 25 Dec 2026, 20:46). Built together, shown in pictures, live only with his yes.**
 
 1. **"Rider banein"** (approved 25 Dec 2026). In the customer's Account (website and app): apply as a rider with city, vehicle and a photo of the identity card (private, like a shop's documents).
    The owner gets a notification and approves or rejects, like a shop. Its own On/Off switch. "My deliveries" also in the app (today only on the website). Show him a picture before it goes live.
