@@ -26,7 +26,7 @@ The owner goes through the admin panel part by part and collects points here. **
 13. **Reminder when an order is not accepted** (his correction, 21:38: one time for all is wrong, 15 minutes is only for food). Each category has its own time to accept, editable by the owner, with Off. Example times shown to him, not confirmed: food 15 min, water and grocery 1 hour, mobiles, electronics and clothes 1 day.
     After that the shop's phone rings again, then the owner is told. Closed hours do not count. Mixed order: the shortest time. Separate from the delivery time, which each shop sets itself.
 14. **Daily summary at night** (offered 21:34, asked again 21:40, no clear yes yet): orders, sales, commission for the owner; the same for each shop.
-15. **Shops can add a category themselves** (his words, 25 Dec 2026, 22:00: "Category khud bh add kar sake"). The owner can already do it (Categories, "+ Nayi category"). Plan: the shop writes a name while adding an item, the owner gets a notification and approves, renames or joins it to an existing one; with an On/Off switch.
+15. **Only the admin adds categories** (his correction, 25 Dec 2026, 22:02: "Category sirf admin add kar sake only"). Already so: Categories, "+ Nayi category". Nothing to build; shops only choose from the list, no request form.
 
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
 Not wanted: photos in chat.
