@@ -34,6 +34,9 @@ The owner goes through the admin panel part by part and collects points here. **
     zahi.pk and www to `zahi-bazaar-web-front`; bazaar.zahi.pk keeps working for the old apps and API calls, its pages lead to zahi.pk; old Tech pages (/products, /pricing, /downloads, /industries, /services, /updates, /about, /contact) lead to tech.zahi.pk;
     new address in all apps, links, receipts, QR, policy texts, CORS, sitemap; Tech page's canonical link to tech.zahi.pk; mail records (MX, TXT) stay untouched. Way back: zahi.pk CNAME to `zahi-tech.pages.dev`.
 
+18. **Only zahi.pk, bazaar.zahi.pk must not run any more** (his words, 25 Dec 2026, 23:13). Browsers are already led to zahi.pk; all new apps (customer 1.6.0, admin 1.1.0, seller and rider 1.0.0, Windows 0.6.1) use zahi.pk only.
+    Still open: once he says the new apps are installed, close bazaar.zahi.pk completely (also the API for the old apps).
+
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
 Not wanted: photos in chat.
 
