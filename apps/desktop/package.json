@@ -1,9 +1,9 @@
 {
   "name": "zahi-bazaar-admin",
   "productName": "Zahi Bazaar Admin",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
-  "description": "Zahi Bazaar for Windows: the owner's window onto bazaar.zahi.pk. A Product of Zahi Tech.",
+  "description": "Zahi Bazaar for Windows: the owner's window onto zahi.pk. A Product of Zahi Tech.",
   "author": "Zahi Tech",
   "main": "main.js",
   "scripts": {

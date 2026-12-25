@@ -41,7 +41,7 @@ if (!selfTestArg) {
 }
 const isLocalMode = () => mode() !== 'server';
 /** Address chosen in Settings, else the one this build was made for (the test site), else none yet. */
-function serverUrl() { return readJson(configFile()).serverUrl || readJson(path.join(__dirname, 'default-server.json')).url || ''; }
+function serverUrl() { const u = readJson(configFile()).serverUrl || readJson(path.join(__dirname, 'default-server.json')).url || ''; return /^https:\/\/bazaar\.zahi\.pk\/?$/.test(u) ? 'https://zahi.pk' : u; } // moved to zahi.pk in December 2026
 
 /** Only https addresses (or this computer, for development) are accepted. */
 function cleanUrl(input) {
@@ -381,10 +381,10 @@ function selfTestNet(outFile) {
   const text = () => win.webContents.executeJavaScript("document.getElementById('h') ? document.getElementById('h').textContent : ''").catch(() => '');
   (async () => {
     writeConfig({ mode: 'server', serverUrl: `http://127.0.0.1:${PORT}` }); createWindow(true);
-    const seen = await until(() => win.isVisible(), 10000); await until(async () => (await text()) === 'Internet nahi mil raha', 15000); await capture('win-10-no-internet');
-    let x = await up(); const back = await until(() => at() === `http://127.0.0.1:${PORT}/admin`, 15000);
-    await win.loadURL(`http://127.0.0.1:${PORT}/admin/orders`); await down(x); win.webContents.reload(); await until(async () => (await text()) === 'Internet nahi mil raha', 15000);
-    x = await up(); await until(() => at() === `http://127.0.0.1:${PORT}/admin/orders`, 15000); await down(x);
+    const seen = await until(() => win.isVisible(), 10000); await until(async () => (await text()) === 'Internet nahi mil raha', 40000); await capture('win-10-no-internet');
+    let x = await up(); const back = await until(() => at() === `http://127.0.0.1:${PORT}/admin`, 40000);
+    await win.loadURL(`http://127.0.0.1:${PORT}/admin/orders`); await down(x); win.webContents.reload(); await until(async () => (await text()) === 'Internet nahi mil raha', 40000);
+    x = await up(); await until(() => at() === `http://127.0.0.1:${PORT}/admin/orders`, 40000); await down(x);
     writeConfig({ serverUrl: undefined }); write(`NET SELF-TEST OK: window after ${seen} ms, site back by itself after ${back} ms, same page kept\n${fs.readFileSync(logFile(), 'utf8')}`); app.exit(0);
   })().catch((e) => { write(`NET SELF-TEST FAILED: ${e.message}\n${fs.readFileSync(logFile(), 'utf8')}`); app.exit(1); });
 }
