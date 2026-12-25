@@ -43,6 +43,6 @@ with sync_playwright() as p:
         c = phone(); g = c.new_page(); g.set_default_timeout(15000); g.goto(W + '/login', wait_until='networkidle'); g.get_by_label('Email').fill(mail); g.locator('input[type=password]').fill('Rider-Test-2026')
         if not tick: g.locator('input[type=checkbox]').first.uncheck(force=True)
         g.locator('form').get_by_role('button', name='Log in').click(); g.wait_for_timeout(2500); g.close(); g = c.new_page(); g.goto(W + '/account', wait_until='networkidle'); g.wait_for_timeout(2500)
-        still = g.get_by_text('My orders').count() > 0; assert still == tick, f'tick {tick}: logged in {still}'; print(f'OK: tick {tick} -> logged in after closing: {still}'); c.close()
+        still = g.get_by_text('Create an account to order').count() == 0 and g.get_by_text('Change name').count() > 0; assert still == tick, f'tick {tick}: logged in {still}'; print(f'OK: tick {tick} -> logged in after closing: {still}'); c.close()
     b.close()
 print('JOINT FLOW PASSED')
