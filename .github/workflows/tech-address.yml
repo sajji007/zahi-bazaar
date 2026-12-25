@@ -1,0 +1,22 @@
+# Gives the Zahi Tech website (Pages project zahi-tech) the extra address tech.zahi.pk (owner's wish, 25 Dec 2026).
+# Only adds: zahi.pk, www, mail and every other record stay as they are; stops if tech.zahi.pk already has another record.
+name: Tech website address
+on: { push: { branches: [pilot-v1], paths: ['.github/workflows/tech-address.yml'] } }
+permissions: { contents: read }
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    env: { T: '${{ secrets.CLOUDFLARE_API_TOKEN }}', AID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}', H: tech.zahi.pk, P: zahi-tech }
+    steps:
+      - run: |
+          set -euo pipefail
+          b=https://api.cloudflare.com/client/v4; cf() { curl -sS -H "Authorization: Bearer $T" -H "Content-Type: application/json" "$@"; }
+          [ -n "$AID" ] || AID=$(cf "$b/accounts" | jq -r '.result[0].id'); echo "::add-mask::$AID"
+          z=$(cf "$b/zones?name=zahi.pk" | jq -r '.result[0].id'); echo "::add-mask::$z"
+          recs=$(cf "$b/zones/$z/dns_records?name=$H"); n=$(echo "$recs" | jq '.result|length')
+          if [ "$n" != 0 ]; then echo "$recs" | jq -e '.result|length==1 and .[0].content=="zahi-tech.pages.dev"' >/dev/null || { echo "::error::$H already has another record"; exit 1; }; fi
+          cf "$b/accounts/$AID/pages/projects/$P/domains" | jq -e --arg h "$H" '.result[]?|select(.name==$h)' >/dev/null || cf -X POST "$b/accounts/$AID/pages/projects/$P/domains" --data "{\"name\":\"$H\"}" | jq -c '{success,errors}'
+          [ "$n" != 0 ] || cf -X POST "$b/zones/$z/dns_records" --data "{\"type\":\"CNAME\",\"name\":\"$H\",\"content\":\"zahi-tech.pages.dev\",\"proxied\":false,\"ttl\":300,\"comment\":\"Zahi Tech website\"}" | jq -c '{success,errors}'
+          for i in $(seq 1 40); do c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://$H/ || true); [ "$c" = 200 ] && break; sleep 10; done
+          for u in https://$H/ https://$H/products/ https://$H/contact/ https://$H/admin/ https://zahi.pk/ https://bazaar.zahi.pk/; do echo "SEEN $u $(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 15 $u || true)"; done
+          echo "SEEN title: $(curl -s https://$H/ | grep -o '<title>[^<]*' | head -1)"; echo "SEEN absolute links to zahi.pk on the page: $(curl -s https://$H/ | grep -oE '(href|src|content)="https://zahi.pk[^"]*"' | sort | uniq -c | tr '\n' ';')"
