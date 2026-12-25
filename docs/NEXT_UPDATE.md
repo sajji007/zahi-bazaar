@@ -30,6 +30,10 @@ The owner goes through the admin panel part by part and collects points here. **
 
 16. **"Other Products" (دیگر سامان) as the last category** for things that fit nowhere else (his words, 25 Dec 2026, 22:04). DONE in the code: seed 0015, order 900. He adds or renames the rest himself.
 
+17. **Zahi Bazaar on the main address zahi.pk, the Tech website on tech.zahi.pk** (his words, 25 Dec 2026, 22:24 and 22:25). tech.zahi.pk works since 22:27 (Pages project `zahi-tech`, only added). Still to do, together with the go-live:
+    zahi.pk and www to `zahi-bazaar-web-front`; bazaar.zahi.pk keeps working for the old apps and API calls, its pages lead to zahi.pk; old Tech pages (/products, /pricing, /downloads, /industries, /services, /updates, /about, /contact) lead to tech.zahi.pk;
+    new address in all apps, links, receipts, QR, policy texts, CORS, sitemap; Tech page's canonical link to tech.zahi.pk; mail records (MX, TXT) stay untouched. Way back: zahi.pk CNAME to `zahi-tech.pages.dev`.
+
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
 Not wanted: photos in chat.
 
