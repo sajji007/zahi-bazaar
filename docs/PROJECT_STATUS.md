@@ -1,8 +1,8 @@
 # Zahi Bazaar — Project Status
 
-> 2026-12-25 night, joint update, built and tested, **NOT live** (waits for the owner's yes): the 12 points of NEXT_UPDATE.md. Three working apps from `apps/admin-android` (admin 1.1.0, seller 1.0.0 `pk.zahi.bazaar.seller`,
+> 2026-12-25 night, joint update, **LIVE** since 22:50 with the owner's yes (22:31), backup and rehearsal first: points 1 to 17 of NEXT_UPDATE.md. **The main address is zahi.pk** (Zahi Tech is at tech.zahi.pk; workflow `main-address.yml`, `to: tech` is the way back); deploy with `-f main_domain=zahi.pk`. bazaar.zahi.pk keeps serving the API and the older apps and leads browsers to zahi.pk. Three working apps from `apps/admin-android` (admin 1.1.0, seller 1.0.0 `pk.zahi.bazaar.seller`,
 > rider 1.0.0 `pk.zahi.bazaar.rider`), customer app 1.6.0; rider applications with identity card; notification switches per person and app; a switch per category; "Login yaad rakhein"; versions (`GET /v1/apps`, page `/get`);
-> the owner's app says when the website does not answer (only while that app is watching on his phone). Migrations 0021, 0022, seeds 0013, 0014.
+> the owner's app says when the website does not answer (only while that app is watching on his phone). Migrations 0021 to 0023, seeds 0013 to 0017.
 
 > 2026-12-24 night, LIVE on bazaar.zahi.pk since 24 Dec 23:36 with the owner's yes (backup first, site check 12 of 12): the shop's page colour is the logo's orange (his wish), white only on cards; every town has its own open/close button;
 > mohallas and towns can be placed on the map; "My location" chooses town and mohalla in the browser and in the app (the position is not sent to the server); "Order again" and a receipt (WhatsApp, print);

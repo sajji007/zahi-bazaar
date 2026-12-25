@@ -81,8 +81,9 @@ function Register({ onDone }: { onDone: () => void }) {
 
 type DocState = { requirements: { doc_type: string; label_en: string; label_ur: string | null; is_required: boolean }[];
   documents: { id: string; doc_type: string; status: string; created_at: string }[] };
+const DOC_NAME: Record<string, string> = { cnic_front: 'Shanakhti card, samne', cnic_back: 'Shanakhti card, peeche', shop_photo: 'Dukaan ki tasveer', ntn: 'NTN', other: 'Aur koi kaghaz' };
 const DOC_STATUS: Record<string, [string, string]> = {
-  submitted: ['Check ho raha hai', 'orange'], pending: ['Check ho raha hai', 'orange'], accepted: ['Accepted', 'green'], rejected: ['Rejected: upload again', 'red'],
+  submitted: ['Check ho raha hai', 'orange'], pending: ['Check ho raha hai', 'orange'], accepted: ['Manzoor', 'green'], rejected: ['Theek nahi, dobara dalein', 'red'],
 };
 
 /** Verification checklist: what is needed, what was uploaded, and the review result. Shown until the shop is approved. */
@@ -93,26 +94,26 @@ function Documents({ sellerId, compact }: { sellerId: string; compact?: boolean 
     const u = await uploadFile(file, 'seller_document', sellerId);
     await api(`/seller/${sellerId}/documents`, { method: 'POST', body: { docType, storageKey: u.key } });
     st.reload();
-  }, 'Uploaded. Zahi Bazaar will review it.');
+  }, 'Pohanch gaya. Zahi Bazaar check karega.');
   const latest = (t: string) => st.data?.documents.find((d) => d.doc_type === t);
   const missing = st.data?.requirements.filter((r) => r.is_required && !['accepted', 'submitted', 'pending'].includes(latest(r.doc_type)?.status ?? '')) ?? [];
   return (
     <div className="card stack" style={{ maxWidth: 620 }}>
-      <h3 style={{ marginTop: 0 }}>{compact ? 'Step 2: verification documents' : 'Shanakhti kaghaz'}</h3>
+      <h3 style={{ marginTop: 0 }}>{compact ? 'Qadam 2: shanakhti kaghaz' : 'Shanakhti kaghaz'}</h3>
       {missing.length > 0
-        ? <div className="alert info">Please upload: {missing.map((m) => m.label_en).join(', ')}. Your shop can be approved after these are checked.</div>
-        : st.data && <div className="alert ok">All required documents are uploaded. Zahi Bazaar will review them.</div>}
+        ? <div className="alert info">Yeh dalein: {missing.map((m) => DOC_NAME[m.doc_type] ?? m.label_en).join(', ')}. In ke check hone ke baad dukaan manzoor hogi.</div>
+        : st.data && <div className="alert ok">Sab kaghaz aa gaye. Zahi Bazaar check kar ke jawab dega.</div>}
       {st.data?.requirements.map((r) => { const d = latest(r.doc_type); const [label, tone] = DOC_STATUS[d?.status ?? ''] ?? ['Abhi nahi dala', 'gray'];
         return (
           <div key={r.doc_type} className="row between" style={{ flexWrap: 'wrap', gap: 8, borderBottom: '1px solid var(--zb-border)', paddingBottom: 8 }}>
-            <div><b>{r.label_en}</b> {r.label_ur && <span dir="rtl" className="muted">{r.label_ur}</span>} {r.is_required ? '' : <span className="muted">(optional)</span>}
+            <div><b>{DOC_NAME[r.doc_type] ?? r.label_en}</b> {r.label_ur && <span dir="rtl" className="muted">{r.label_ur}</span>} {r.is_required ? '' : <span className="muted">(zaroori nahi)</span>}
               <div><span className={`badge ${tone}`}>{label}</span></div></div>
-            {d?.status !== 'accepted' && <label className="btn secondary" style={{ cursor: 'pointer' }}>{d ? 'Dobara dalein' : 'Upload'}
+            {d?.status !== 'accepted' && <label className="btn secondary" style={{ cursor: 'pointer' }}>{d ? 'Dobara dalein' : 'Tasveer dalein'}
               <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={{ display: 'none' }} disabled={act.busy}
                 onChange={(e) => { upload(r.doc_type, e.target.files?.[0]); e.target.value = ''; }} /></label>}
           </div>
         ); })}
-      <p className="muted" style={{ margin: 0 }}>Photo or PDF, up to 8 MB. Documents are stored privately: only you and the Zahi Bazaar verification team can open them.</p>
+      <p className="muted" style={{ margin: 0 }}>Tasveer ya PDF, 8 MB tak. Yeh sirf aap aur Zahi Bazaar ka daftar dekh sakta hai.</p>
       <Msg error={act.error ?? st.error} ok={act.ok} />
     </div>
   );
@@ -186,7 +187,7 @@ function Delivery({ sellerId, onSaved }: { sellerId: string; onSaved?: () => voi
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>Chhutti: {DAYS.map((dname, i) => <label key={dname}><input type="checkbox" checked={f.holidays.includes(i)}
         onChange={(e) => set({ holidays: e.target.checked ? [...f.holidays, i] : f.holidays.filter((x) => x !== i) })} /> {dname}</label>)}</div>
       {pickupOn && <><label><input type="checkbox" checked={f.pickup} onChange={(e) => set({ pickup: e.target.checked })} /> Customers can also pick up from my shop</label>
-      {f.pickup && <input placeholder="Pickup address (leave empty to use the shop address)" value={f.pickupAddress} onChange={(e) => set({ pickupAddress: e.target.value })} />}</>}
+      {f.pickup && <input placeholder="Uthane ka pata (khali = dukaan ka pata)" value={f.pickupAddress} onChange={(e) => set({ pickupAddress: e.target.value })} />}</>}
       <label><input type="checkbox" checked={f.paused} onChange={(e) => set({ paused: e.target.checked })} /> Filhal delivery rok dein</label>
       <p><button className="btn" disabled={act.busy} onClick={save}>Delivery save karein</button></p>
       <Msg error={act.error} ok={act.ok} />
@@ -232,13 +233,13 @@ function MyShop({ sellerId, isOwner, onSaved }: { sellerId: string; isOwner: boo
       </div>
       <label>Dukaan ka naam (English)</label><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
       <label>دکان کا نام (اردو)</label><input dir="rtl" value={f.nameUr} onChange={(e) => setF({ ...f, nameUr: e.target.value })} />
-      <label>Dukaan ke bare mein (English)</label><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="What you sell, since when, anything special" />
+      <label>Dukaan ke bare mein (English)</label><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Kya bechte hain, kab se, koi khaas baat" />
       <label>دکان کے بارے میں (اردو)</label><textarea dir="rtl" value={f.descriptionUr} onChange={(e) => setF({ ...f, descriptionUr: e.target.value })} />
       {isOwner && <>
         <label>Dukaan ka mobile number</label><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" />
         <label>Dukaan ka pata</label><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
       </>}
-      <p className="muted" style={{ margin: 0 }}>Map location is at the top of this page. Timings and delivery are on the Delivery tab.</p>
+      <p className="muted" style={{ margin: 0 }}>Naqshe par jagah Home par hai. Waqt aur delivery, Delivery wale hisse mein.</p>
       <p><button className="btn" disabled={act.busy || f.name.trim().length < 2} onClick={save}>{act.busy ? 'Saving…' : 'Dukaan save karein'}</button></p>
       <Msg error={act.error} ok={act.ok} />
     </div></div>

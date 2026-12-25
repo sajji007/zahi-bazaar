@@ -1,6 +1,6 @@
 # Next update: the owner's list
 
-**Points 1 to 12 are built (25 Dec 2026, night) and wait for his yes to go live.**
+**Points 1 to 17 are live since 25 Dec 2026, 22:50.** Order times as shown to him: food 15 min, water and grocery 1 hour, the rest 1 day.
 
 The owner goes through the admin panel part by part and collects points here. **Final and to be built (his word, 25 Dec 2026, 20:46). Built together, shown in pictures, live only with his yes.**
 

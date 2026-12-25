@@ -99,7 +99,7 @@ await step('Add a shop with its map location (Seller Center)', async () => {
   if (r.status() !== 201) throw new Error(`seller register answered ${r.status()}: ${(await r.text()).slice(0, 200)}`);
   await page.getByText(/Shop on map/).first().waitFor({ timeout: 15000 });
   await page.getByText(/shanakhti kaghaz/i).first().waitFor({ timeout: 15000 });
-  for (const t of ['CNIC front', 'CNIC back']) await page.getByText(t, { exact: true }).first().waitFor({ timeout: 10000 });
+  for (const t of ['Shanakhti card, samne', 'Shanakhti card, peeche']) await page.getByText(t, { exact: true }).first().waitFor({ timeout: 10000 });
 });
 
 await step('Move the shop location and see it saved', async () => {
