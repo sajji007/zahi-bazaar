@@ -8,3 +8,4 @@ The owner goes through the admin panel part by part and collects points here. **
 Small things found on the way (not asked for by him):
 
 - Aasan settings says the support phone is also on the receipt; today it shows only at the bottom of the website.
+- FIXED in the code, not live yet: on the orange website the names and prices of the Official Store's items on the home page were white on white.
