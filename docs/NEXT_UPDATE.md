@@ -21,6 +21,13 @@ The owner goes through the admin panel part by part and collects points here. **
 11. **Notification switches in every app** (his words, 25 Dec 2026, 20:52): each person turns each kind of notification on or off, in the customer, seller, rider and admin app, so an unwanted ring can be stopped. The list inside the app keeps everything.
 12. **Every category has its own On/Off switch** (his words, 25 Dec 2026, 20:55).
 
+## Added on 25 Dec 2026 after points 1 to 12 were built (NOT built yet; same update, nothing goes live before)
+
+13. **Reminder when an order is not accepted** (his correction, 21:38: one time for all is wrong, 15 minutes is only for food). Each category has its own time to accept, editable by the owner, with Off. Example times shown to him, not confirmed: food 15 min, water and grocery 1 hour, mobiles, electronics and clothes 1 day.
+    After that the shop's phone rings again, then the owner is told. Closed hours do not count. Mixed order: the shortest time. Separate from the delivery time, which each shop sets itself.
+14. **Daily summary at night** (offered 21:34, asked again 21:40, no clear yes yet): orders, sales, commission for the owner; the same for each shop.
+15. **Shops can add a category themselves** (his words, 25 Dec 2026, 22:00: "Category khud bh add kar sake"). The owner can already do it (Categories, "+ Nayi category"). Plan: the shop writes a name while adding an item, the owner gets a notification and approves, renames or joins it to an existing one; with an On/Off switch.
+
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
 Not wanted: photos in chat.
 
