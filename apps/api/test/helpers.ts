@@ -76,6 +76,13 @@ export async function setup(name: string): Promise<Harness> {
     } };
 }
 
+/** The owner signs the shop's agreement. */
+export async function signFor(h: Harness, owner: TestUser, sellerId: string) {
+  const a = await h.call('GET', `/v1/seller/${sellerId}/agreement`, { token: owner.token });
+  const s = await h.call('POST', `/v1/seller/${sellerId}/agreement`, { token: owner.token, body: { version: a.json.text.version, name: 'Shop Owner', agree: true, adult: true, path: 'M10 10 L20 20 L30 12 L44 25' } });
+  if (s.status !== 201) throw new Error(`sign ${s.status} ${s.text}`);
+}
+
 /** Approved seller in KPT with one published product (stock 10, price Rs 500). */
 export async function sellerWithProduct(h: Harness, admin: TestUser, opts: { price?: number; stock?: number; category?: string } = {}) {
   const owner = await h.user({ name: 'Shop Owner' });
@@ -85,6 +92,7 @@ export async function sellerWithProduct(h: Harness, admin: TestUser, opts: { pri
   const sellerId = reg.json.sellerId as string;
   for (const doc of ['cnic_front', 'cnic_back'])
     await h.sql`INSERT INTO seller_documents (seller_id, doc_type, storage_key, status) VALUES (${sellerId}, ${doc}, ${`private/${sellerId}/${doc}.jpg`}, 'accepted')`;
+  await signFor(h, owner, sellerId);
   const ap = await h.call('POST', `/v1/admin/sellers/${sellerId}/decision`, { token: admin.token, body: { action: 'approve' } });
   if (ap.status !== 200) throw new Error(`approve ${ap.status} ${ap.text}`);
   // re-login so the new seller_owner role is in the token's grants (grants are loaded per request anyway)

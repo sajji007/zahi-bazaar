@@ -9,6 +9,8 @@ import { OFFICIAL } from './notice-kinds';
 import { applyCommissionLimit, createSettlement } from './finance';
 import { transition } from './orders';
 import { getSetting } from './settings';
+import { followNews, priceDrops, priceProtection, saleReminders } from './perks';
+import { purgeClosedShops } from './papers';
 
 type Handler = (db: Db, payload: Record<string, unknown>) => Promise<void>;
 
@@ -31,6 +33,7 @@ const handlers: Record<string, Handler> = {
                  VALUES ('repeated_failed_cod', 'user', ${o.customer_id as string}, 'high', ${db.json({ failedCod: f.n, orderId: o.id } as never)})`;
     }
   },
+  'follow.news': async (db) => { await followNews(db); },
   // The numbers of the last 24 hours: one message to the owner, one to every shop that had an order.
   'summary.daily': async (db) => {
     const rs = (n: unknown) => `Rs. ${Math.round(Number(n) / 100).toLocaleString('en')}`;
@@ -74,7 +77,7 @@ export async function runJobs(sql: Sql, limit = 20, env?: Env, only?: string): P
 }
 
 /** Periodic housekeeping (every few minutes). Each part stands alone: one failing part never stops the others. */
-export async function housekeeping(sql: Sql, slowParts = true) {
+export async function housekeeping(sql: Sql, slowParts = true, env?: Env) {
   const out: Record<string, number> = {};
   const part = async (name: string, fn: () => Promise<number>) => {
     try { out[name] = await fn(); } catch (e) { out[name] = -1; console.error(JSON.stringify({ level: 'error', job: name, message: String((e as Error).message).slice(0, 300) })); }
@@ -87,9 +90,14 @@ export async function housekeeping(sql: Sql, slowParts = true) {
   await part('lowStock', () => lowStockAlerts(sql));
   await part('lateOrders', () => lateOrders(sql));
   await part('summary', () => planSummary(sql));
+  await part('saleReminders', () => sql.begin((tx) => saleReminders(tx as unknown as Db)));
+  await part('followNews', () => planFollowNews(sql));
   if (!slowParts) return out;      // the parts below look at every shop; once an hour is enough
   await part('commissionLimit', () => commissionLimits(sql));
   await part('settlements', () => prepareSettlements(sql));
+  await part('priceDrops', () => sql.begin((tx) => priceDrops(tx as unknown as Db)));
+  await part('priceProtection', () => sql.begin((tx) => priceProtection(tx as unknown as Db)));
+  await part('papers', () => purgeClosedShops(sql, env));
   await part('cleaned', () => cleanUp(sql));
   return out;
 }
@@ -162,6 +170,14 @@ async function planSummary(sql: Sql): Promise<number> {
   const pk = new Date(Date.now() + 5 * 3600_000);
   if (pk.getUTCHours() < Number(await getSetting(sql as unknown as Db, 'marketplace.summary_hour', {}, 22))) return 0;
   await enqueueJob(sql as unknown as Db, 'summary.daily', {}, `summary:${pk.toISOString().slice(0, 10)}`);
+  return 1;
+}
+
+/** News of followed shops: once a day, at five in the afternoon. */
+async function planFollowNews(sql: Sql): Promise<number> {
+  const pk = new Date(Date.now() + 5 * 3600_000);
+  if (pk.getUTCHours() < 17) return 0;
+  await enqueueJob(sql as unknown as Db, 'follow.news', {}, `follow:${pk.toISOString().slice(0, 10)}`);
   return 1;
 }
 

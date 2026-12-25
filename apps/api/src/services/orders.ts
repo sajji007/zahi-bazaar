@@ -4,6 +4,7 @@ import { AppError, fail } from '../lib/errors';
 import { hmacSha256, timingSafeEqual } from '../lib/crypto';
 import { acct, post } from './ledger';
 import { audit, notify, shopPeople } from './core';
+import { afterDelivered, afterUndone } from './perks';
 import { isOfficialSeller, postOfficialSale, soldFromStock } from './official';
 
 export type SubStatus =
@@ -216,6 +217,8 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
   await addEvent(db, so.order_id as string, soId, from, inp.to, inp.adminOverride ? 'status_changed_by_staff' : 'status_changed', actor, inp.note ?? inp.failedReason);
   if (inp.adminOverride) await audit(db, actor, 'order.override_status', 'seller_order', soId, { after: { from, to: inp.to }, sellerId: so.seller_id as string, cityId: so.origin_city_id as string });
   await refreshParentStatus(db, so.order_id as string);
+  if (inp.to === 'delivered') await afterDelivered(db, so);
+  if (inp.to === 'cancelled' || (inp.to === 'returned' && from === 'delivery_failed')) await afterUndone(db, so);
 
   const [order] = await db`SELECT customer_id, order_number FROM orders WHERE id = ${so.order_id as string}`;
   if (inp.to === 'cancelled' && order.customer_id && actor?.userId === order.customer_id)
@@ -229,6 +232,9 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
     };
     if (msgs[inp.to]) await notify(db, order.customer_id as string, `order.${inp.to}`, `Order ${so.sub_number}`, msgs[inp.to]!, { sellerOrderId: soId });
   }
+  // a rider was chosen before the parcel was ready (one trip for several shops): now it is his
+  if (inp.to === 'preparing' && so.delivery_method === 'zahi_rider' && (await db`SELECT 1 FROM delivery_assignments a JOIN shipments x ON x.id = a.shipment_id WHERE x.seller_order_id = ${soId} AND a.assignee_type = 'rider' AND a.status = 'assigned'`).length)
+    await transition(db, secret, soId, null, { to: 'assigned_for_delivery', note: 'Rider assigned' });
   return { id: soId, from, to: inp.to };
 }
 
@@ -268,10 +274,11 @@ export async function cancelItemQty(db: Db, itemId: string, qty: number, actor: 
   await db`UPDATE order_items SET cancelled_qty = cancelled_qty + ${qty} WHERE id = ${itemId}`;
   // recompute the sub-order money from live (non-cancelled) quantities; snapshots stay as they were
   const unitCommission = Math.floor((it.commission_amount as number) / (it.qty as number));
-  const unitDiscount = Math.floor((it.discount_amount as number) / (it.qty as number));
+  const unitDiscount = Math.floor((it.discount_amount as number) / (it.qty as number)), unitShop = Math.min(unitDiscount, Math.floor((it.seller_discount as number) / (it.qty as number)));
   await db`UPDATE seller_orders SET items_total = items_total - ${qty * (it.unit_price as number)},
              commission_total = GREATEST(0, commission_total - ${qty * unitCommission}),
-             seller_discount = GREATEST(0, seller_discount - LEAST(seller_discount, ${qty * unitDiscount})),
+             seller_discount = GREATEST(0, seller_discount - ${qty * unitShop}),
+             platform_discount = GREATEST(0, platform_discount - ${qty * (unitDiscount - unitShop)}),
              cod_amount = GREATEST(0, cod_amount - ${qty * ((it.unit_price as number) - unitDiscount)})
            WHERE id = ${it.seller_order_id as string}`;
   // the person who collects the cash must see the new amount too

@@ -631,7 +631,7 @@ adminControlRoutes.post('/fees/:id/end', async (c) => {
 });
 
 // ---------------------------------------------------------------- CSV export (no secrets, phone numbers masked unless finance)
-adminControlRoutes.get('/export/:what{products|sellers|orders|settings|audit|categories}', async (c) => {
+adminControlRoutes.get('/export/:what{products|sellers|orders|settings|audit|categories|tax}', async (c) => {
   const p = requirePerm(c.get('principal'), 'data.export');
   const db = c.get('db'); const what = c.req.param('what');
   const cities = can(p, 'data.export') ? null : p.grants.filter((g) => g.cityId).map((g) => g.cityId as string);
@@ -650,6 +650,17 @@ adminControlRoutes.get('/export/:what{products|sellers|orders|settings|audit|cat
   if (what === 'audit') { requirePerm(p, 'audit.view');
     rows = await db`SELECT id, created_at, actor_id, action, entity_type, entity_id, reason FROM audit_logs
                      WHERE (${cities}::uuid[] IS NULL OR city_id = ANY(${cities}::uuid[])) ORDER BY id DESC LIMIT 50000`; }
+  if (what === 'tax') { requirePerm(p, 'finance.view', cities?.[0] ?? null);
+    // one month, one line per shop: what the owner's tax adviser needs for the monthly statement
+    const m = /^\d{4}-(0[1-9]|1[0-2])$/.test(c.req.query('month') ?? '') ? c.req.query('month')! : fail('bad_request', 'Choose a month');
+    rows = await db`SELECT s.business_name AS shop, s.owner_name AS owner, s.shop_address AS address, ci.name_en AS city, s.contact_phone AS phone, coalesce(s.ntn, '') AS ntn, coalesce(s.strn, '') AS strn, ${m}::text AS month,
+          count(*)::int AS orders, (sum(so.items_total - so.seller_discount) / 100.0)::numeric(14,2) AS sales_rs, (sum(so.tax_amount) / 100.0)::numeric(14,2) AS tax_added_rs, (sum(so.commission_total) / 100.0)::numeric(14,2) AS commission_rs,
+          (coalesce(sum(so.cod_amount) FILTER (WHERE so.cod_collector = 'seller'), 0) / 100.0)::numeric(14,2) AS cash_taken_by_shop_rs,
+          (coalesce(sum(so.cod_amount) FILTER (WHERE so.cod_collector IN ('rider','courier')), 0) / 100.0)::numeric(14,2) AS cash_taken_by_rider_or_courier_rs,
+          (coalesce(sum((SELECT coalesce(sum(r.amount), 0) FROM refunds r JOIN return_requests q ON q.id = r.return_id WHERE q.seller_order_id = so.id AND r.status = 'paid')), 0) / 100.0)::numeric(14,2) AS refunded_rs
+        FROM seller_orders so JOIN sellers s ON s.id = so.seller_id JOIN cities ci ON ci.id = s.city_id JOIN shipments sh ON sh.seller_order_id = so.id
+       WHERE sh.delivered_at >= (${m + '-01'}::timestamp AT TIME ZONE 'Asia/Karachi') AND sh.delivered_at < ((${m + '-01'}::timestamp + interval '1 month') AT TIME ZONE 'Asia/Karachi')
+         AND (${cities}::uuid[] IS NULL OR s.city_id = ANY(${cities}::uuid[])) GROUP BY s.id, ci.name_en ORDER BY s.business_name`; }
   if (what === 'categories') { requirePerm(p, 'categories.manage');
     rows = await db`SELECT id, parent_id, slug, name_en, name_ur, return_window_days, is_active FROM categories WHERE deleted_at IS NULL ORDER BY sort_order`; }
   await audit(db, p, 'data.exported', what, null, { after: { rows: rows.length } });

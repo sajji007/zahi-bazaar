@@ -51,7 +51,7 @@ it('a copied product is a draft without stock', async () => {
   expect(p).toMatchObject({ status: 'draft', title_en: 'Test Phone Charger (copy)', on_hand: 0, price: 100_000 });
 });
 it('a feature that is not built cannot be switched on', async () => {
-  for (const key of ['referral_system', 'loyalty_program', 'sponsored_products', 'online_payments']) expect((await h.call('PUT', `/v1/admin/features/${key}`, { token: admin.token, body: { enabled: true, reason: 'try it' } })).status, key).toBe(409);
+  for (const key of ['sponsored_products', 'product_videos', 'online_payments']) expect((await h.call('PUT', `/v1/admin/features/${key}`, { token: admin.token, body: { enabled: true, reason: 'try it' } })).status, key).toBe(409);
 });
 it('the owner runs the Official Store from the seller screens; other staff and shops cannot', async () => {
   const mine = await h.call('GET', '/v1/seller/mine', { token: admin.token }); expect(mine.json.sellers.find((s: any) => s.official)?.id).toBe(OFFICIAL_SELLER_ID);

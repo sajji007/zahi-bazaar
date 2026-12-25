@@ -152,6 +152,8 @@ export async function seedDemo(o: SeedDemoOptions) {
       const sellerId = reg.json.sellerId as string;
       for (const doc of ['cnic_front', 'cnic_back'])
         await sql`INSERT INTO seller_documents (seller_id, doc_type, storage_key, status) VALUES (${sellerId}, ${doc}, ${`private/sellers/${sellerId}/demo-${doc}.jpg`}, 'accepted')`;
+      const ag = must(await call('GET', `/v1/seller/${sellerId}/agreement`, { token }), 200, `agreement ${s.name}`);
+      if (ag.json.missing) must(await call('POST', `/v1/seller/${sellerId}/agreement`, { token, body: { version: ag.json.text.version, name: s.owner, agree: true, adult: true, path: 'M10 40 L30 12 L48 44 L70 20 L96 38' } }), 201, `sign ${s.name}`);
       must(await call('POST', `/v1/admin/sellers/${sellerId}/decision`, { token: adminToken, body: { action: 'approve' } }), 200, `approve ${s.name}`);
       must(await call('PATCH', `/v1/seller/${sellerId}/store`, { token, body: { nameUr: s.nameUr, description: s.desc, descriptionUr: 'آزمائشی (ڈیمو) دکان',
         pickupEnabled: true, pickupAddress: `Shop ${i + 1}, ${AREAS[i % AREAS.length][0]}, Khairpur Tamewali` } }), 200, `store ${s.name}`);

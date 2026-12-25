@@ -6,6 +6,7 @@ import { audit, notify, notifyStaff, requireFlag } from './core';
 import { addEvent, refreshParentStatus } from './orders';
 import { percentOf } from '../lib/money';
 import { getSetting } from './settings';
+import { afterRefund } from './perks';
 import { isOfficialSeller, payOfficialRefund, returnedToStock } from './official';
 
 export async function sellerBalances(db: Db, sellerId: string) {
@@ -274,6 +275,7 @@ export async function payRefund(db: Db, actor: Principal, refundId: string) {
   await db`UPDATE refunds SET status = 'paid', approved_by = ${actor.userId} WHERE id = ${refundId}`;
   await db`UPDATE return_requests SET status = 'refunded', updated_at = now() WHERE id = ${r.return_id as string}`;
   await db`UPDATE seller_orders SET status = 'refunded', status_changed_at = now() WHERE id = ${r.seller_order_id as string} AND status = 'refund_pending'`;
+  await afterRefund(db, r.seller_order_id as string, refundId, R);
   await addEvent(db, r.order_id as string, r.seller_order_id as string, 'refund_pending', 'refunded', 'refund_paid', actor, `Rs. ${R / 100}`);
   await refreshParentStatus(db, r.order_id as string);
   return { refunded: R, commissionReversed: CR };

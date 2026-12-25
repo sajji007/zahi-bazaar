@@ -4,6 +4,8 @@ import type { Db, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
 import { audit } from './core';
 import { bumpRevision } from './config';
+import { NEEDS } from './perks';
+import { getSetting } from './settings';
 
 export type FlagScope = 'global' | 'city' | 'seller' | 'category' | 'platform' | 'role';
 const PLATFORMS = ['web', 'android', 'seller_portal', 'admin', 'city_manager', 'rider'];
@@ -18,6 +20,7 @@ export async function listFeatures(db: Db) {
   return flags.map((f) => ({
     ...f,
     not_built: NOT_BUILT[f.key as string] ?? null,
+    needs: NEEDS[f.key as string] ?? null,
     dependents: flags.filter((x) => (x.depends_on as string[]).includes(f.key as string)).map((x) => x.key),
     overrides: all.filter((o) => o.flag_key === f.key),
   }));
@@ -43,8 +46,6 @@ async function impact(db: Db, key: string): Promise<Record<string, number>> {
 /** Switches of things that do not work yet. Turning them on would promise customers something that is not there. */
 export const NOT_BUILT: Record<string, string> = {
   online_payments: 'Online payment needs a payment company account (JazzCash, Easypaisa or a card gateway). None is connected yet.',
-  referral_system: 'The referral reward has not been decided yet, so this feature is not built.',
-  loyalty_program: 'The value of loyalty points has not been decided yet, so this feature is not built.',
   sponsored_products: 'The price of sponsored products has not been decided yet, so this feature is not built.',
   franchise_features: 'Franchise rules have not been decided yet, so this feature is not built.',
   product_videos: 'Videos need paid storage. This feature is not built yet.',
@@ -68,6 +69,15 @@ export async function setFeature(db: Db, p: Principal, key: string, inp: {
   if (scope === 'global' && inp.enabled === null) fail('validation_failed', 'A global switch must be on or off');
 
   if (inp.enabled === true && NOT_BUILT[key]) fail('conflict', NOT_BUILT[key]);
+  // a feature that costs the owner money waits for his amounts
+  if (inp.enabled === true && NEEDS[key]) {
+    const open: string[] = [];
+    for (const k of NEEDS[key]) { const v = await getSetting(db, k, {}, null); if (v === null || v === '') open.push(k); }
+    if (open.length) {
+      const names = await db`SELECT label_en FROM setting_definitions WHERE key = ANY(${open}::text[]) ORDER BY sort_order`;
+      throw new AppError('conflict', `Write these first: ${names.map((n) => n.label_en).join(', ')}`, { settings: open });
+    }
+  }
   // dependency checks
   if (inp.enabled === true && (f.depends_on as string[]).length) {
     const off = await db`SELECT key, name_en FROM feature_flags WHERE key = ANY(${f.depends_on as string[]}::text[]) AND NOT enabled`;

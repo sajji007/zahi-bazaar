@@ -16,7 +16,7 @@ const ua = (c: C) => c.req.header('user-agent');
 authRoutes.post('/register', rateLimit('register', 10, 3600), async (c) => {
   const b = await body(c, z.object({
     fullName: z.string().trim().min(2).max(80), phone: z.string().max(20).optional(), email: z.string().email().max(120).optional(),
-    password: z.string().min(8).max(128), locale: z.enum(['ur', 'en']).optional(), cityId: z.string().uuid().optional(),
+    password: z.string().min(8).max(128), locale: z.enum(['ur', 'en']).optional(), cityId: z.string().uuid().optional(), ref: z.string().max(20).optional(),
   }));
   const db = c.get('db');
   const userId = await db.begin((tx) => auth.registerUser(tx, b));

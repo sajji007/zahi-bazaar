@@ -63,7 +63,7 @@ riderRoutes.post('/availability', async (c) => {
 riderRoutes.get('/assignments', async (c) => {
   const { p } = await currentRider(c);
   // Customer phone and address are shown only while the delivery is active.
-  const rows = await c.get('db')`SELECT da.id, da.status, da.created_at, sh.id AS shipment_id, sh.cod_amount, so.id AS seller_order_id, so.sub_number,
+  const rows = await c.get('db')`SELECT da.id, da.status, da.created_at, sh.id AS shipment_id, sh.cod_amount, so.id AS seller_order_id, so.sub_number, so.order_id,
         so.status AS order_status, st.name AS store_name, st.pickup_address, s.contact_phone AS store_phone, s.latitude AS store_lat, s.longitude AS store_lng,
         (SELECT coalesce(json_agg(json_build_object('title', oi.title_snapshot, 'qty', oi.qty)), '[]') FROM order_items oi WHERE oi.seller_order_id = so.id) AS items, o.address_snapshot AS drop_address
       FROM delivery_assignments da JOIN shipments sh ON sh.id = da.shipment_id JOIN seller_orders so ON so.id = sh.seller_order_id

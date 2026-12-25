@@ -26,7 +26,7 @@ export function checkPasswordStrength(pw: string) {
   if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) fail('validation_failed', 'Password must contain letters and numbers');
 }
 
-export async function registerUser(db: Db, inp: { fullName: string; phone?: string; email?: string; password: string; locale?: 'ur' | 'en'; cityId?: string }) {
+export async function registerUser(db: Db, inp: { fullName: string; phone?: string; email?: string; password: string; locale?: 'ur' | 'en'; cityId?: string; ref?: string }) {
   if (!(await flagEnabled(db, 'customer_registration', inp.cityId))) fail('feature_disabled', 'Registration is currently closed');
   if (inp.cityId) {
     const [c] = await db`SELECT customer_registration FROM cities WHERE id = ${inp.cityId}`;
@@ -42,6 +42,8 @@ export async function registerUser(db: Db, inp: { fullName: string; phone?: stri
     VALUES (${phone}, ${email}, ${inp.fullName.trim()}, ${await hashPassword(inp.password)}, ${inp.locale ?? 'ur'}) RETURNING id`;
   await db`INSERT INTO user_roles (user_id, role_code) VALUES (${u.id as string}, 'customer')`;
   await db`INSERT INTO notification_preferences (user_id) VALUES (${u.id as string})`;
+  // brought by a friend: a wrong code never stops anyone from joining
+  if (inp.ref && await flagEnabled(db, 'referral_system')) await db`INSERT INTO referrals (referrer_id, referee_id) SELECT id, ${u.id as string} FROM users WHERE referral_code = ${inp.ref.trim().toUpperCase()} AND status = 'active' AND id <> ${u.id as string} ON CONFLICT DO NOTHING`;
   await notifyStaff(db, 'alert_customers', 'support.handle', 'Naya account', `${inp.fullName.trim()} ne account banaya`, '/admin/people');
   return u.id as string;
 }

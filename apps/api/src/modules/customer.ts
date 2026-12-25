@@ -74,7 +74,7 @@ customerRoutes.get('/cart', async (c) => {
 
 customerRoutes.put('/cart/items', async (c) => {
   const p = requireUser(c.get('principal'));
-  const b = await body(c, z.object({ variantId: z.string().uuid(), qty: z.number().int().min(0).max(100), method: method.optional() }));
+  const b = await body(c, z.object({ variantId: z.string().uuid(), qty: z.number().int().min(0).max(1000), method: method.optional() }));
   await inTx(c, async (tx) => {
     const [cart] = await tx`INSERT INTO carts (user_id) VALUES (${p.userId}) ON CONFLICT (user_id) DO UPDATE SET updated_at = now() RETURNING id`;
     if (b.qty === 0) { await tx`DELETE FROM cart_items WHERE cart_id = ${cart.id as string} AND variant_id = ${b.variantId}`; return; }
@@ -92,9 +92,9 @@ const checkoutSchema = z.object({
   addressId: z.string().uuid().optional(),
   guest: z.object({ name: z.string().trim().min(2).max(80), phone: z.string().max(20), cityId: z.string().uuid(),
     areaId: z.string().uuid().nullable().optional(), line1: z.string().trim().min(3).max(200), landmark: z.string().max(120).optional() }).optional(),
-  items: z.array(z.object({ variantId: z.string().uuid(), qty: z.number().int().min(1).max(100), method })).min(1).max(50),
+  items: z.array(z.object({ variantId: z.string().uuid(), qty: z.number().int().min(1).max(1000), method })).min(1).max(50),
   paymentMethod: z.enum(['cod', 'pay_at_pickup', 'bank_transfer']),
-  couponCode: z.string().max(40).nullable().optional(),
+  couponCode: z.string().max(40).nullable().optional(), autoCoupon: z.boolean().optional(), useCoins: z.boolean().optional(),
 });
 
 customerRoutes.post('/checkout/quote', async (c) => {
@@ -270,7 +270,7 @@ customerRoutes.get('/wishlist', async (c) => {
 });
 customerRoutes.put('/wishlist/:productId', async (c) => {
   const p = requireUser(c.get('principal'));
-  await c.get('db')`INSERT INTO wishlists (user_id, product_id) VALUES (${p.userId}, ${param(c, 'productId')}) ON CONFLICT DO NOTHING`;
+  await c.get('db')`INSERT INTO wishlists (user_id, product_id, price_seen) VALUES (${p.userId}, ${param(c, 'productId')}, (SELECT min(zb_unit_price(v.id, v.price, v.sale_price)) FROM product_variants v WHERE v.product_id = ${param(c, 'productId')} AND v.is_active)) ON CONFLICT DO NOTHING`;
   return c.json({ ok: true });
 });
 customerRoutes.delete('/wishlist/:productId', async (c) => {

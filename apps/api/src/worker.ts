@@ -26,6 +26,6 @@ export default {
   async scheduled(_event: unknown, env: Env, ctx: Ctx) {
     assertEnv(env);
     const sql = createSql(connectionStringFor(env), { max: 2 });
-    ctx.waitUntil(runJobs(sql, 50, env).then(() => housekeeping(sql, new Date().getUTCMinutes() < 5)).finally(() => sql.end({ timeout: 5 })));
+    ctx.waitUntil(runJobs(sql, 50, env).then(() => housekeeping(sql, new Date().getUTCMinutes() < 5, env)).finally(() => sql.end({ timeout: 5 })));
   },
 };

@@ -14,6 +14,7 @@ import { commissionAmount, resolveCommission } from './commission';
 import { addEvent } from './orders';
 import { normalizePhone } from './auth';
 import { openState, type Hours } from './hours';
+import { coinBalance, coinRules, couponOffer, dealDiscount, lineNet, moveCoins, myCoupons, runningDeals } from './perks';
 
 export interface CheckoutItem { variantId: string; qty: number; method: DeliveryMethod }
 export interface CheckoutInput {
@@ -23,6 +24,8 @@ export interface CheckoutInput {
   items: CheckoutItem[];
   paymentMethod: 'cod' | 'pay_at_pickup' | 'bank_transfer';
   couponCode?: string | null;
+  autoCoupon?: boolean;   // no code typed: use the best coupon the customer has collected or was given
+  useCoins?: boolean;
 }
 
 interface Line {
@@ -36,6 +39,9 @@ function orderNumber(prefix: string) {
   const ymd = `${d.getUTCFullYear() % 100}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
   return `${prefix}${ymd}-${randomDigits(6)}`;
 }
+
+/** When the customer was told the order would arrive. */
+const promised = (o: DeliveryOption) => o.etaMinutes ? new Date(Date.now() + o.etaMinutes * 60_000) : o.etaDays ? new Date(Date.now() + o.etaDays[1] * 86_400_000) : null;
 
 export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: CheckoutInput, place: boolean) {
   if (!inp.items.length) fail('validation_failed', 'Cart is empty');
@@ -98,7 +104,7 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
     if (items.reduce((n, it) => n + it.qty, 0) > most) fail('validation_failed', `One order can have at most ${most} pieces`);
     const lines: Line[] = [];
     for (const it of items) {
-      if (!Number.isInteger(it.qty) || it.qty < 1 || it.qty > 100) fail('validation_failed', 'Invalid quantity');
+      if (!Number.isInteger(it.qty) || it.qty < 1 || it.qty > 1000) fail('validation_failed', 'Invalid quantity');
       const [v] = await db`
         SELECT v.id, v.sku, v.options, zb_unit_price(v.id, v.price, v.sale_price) AS unit_price, p.id AS product_id, p.title_en, p.seller_id, p.store_id,
                p.category_id, s.city_id AS origin_city_id, i.on_hand, i.reserved
@@ -153,8 +159,23 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
         fail('validation_failed', `Minimum order for this store is Rs. ${opt.minimumOrder / 100}`);
       const ship = opt.freeAbove != null && itemsTotal >= opt.freeAbove ? 0 : opt.charge;
       return { lines: ls, sellerId: ls[0].sellerId, storeId: ls[0].storeId, originCityId: ls[0].originCityId, method: ls[0].method,
-        itemsTotal, shipping: ship, sellerDiscount: 0, platformDiscount: 0, lineDiscounts: ls.map(() => 0) };
+        itemsTotal, shipping: ship, sellerDiscount: 0, platformDiscount: 0, lineSeller: ls.map(() => 0), linePlatform: ls.map(() => 0), coinsUsed: 0 };
     });
+
+    // one rider collects from every shop of this order: the usual fee once, the owner's smaller fee for each further shop
+    const byRider = subs.filter((s) => s.method === 'zahi_rider').sort((a, b) => b.shipping - a.shipping);
+    if (byRider.length > 1 && flags.one_trip) {
+      const extra = await setting<number | null>(db, 'delivery.one_trip_extra_shop', null);
+      if (extra !== null) byRider.slice(1).forEach((s) => { s.shipping = Math.min(s.shipping, Number(extra)); });
+    }
+
+    // ---------------------------------------------------------------- deals of the shops ("any 3 for Rs. X")
+    const deals = await runningDeals(db, [...new Set(subs.map((s) => s.sellerId))]);
+    for (const s of subs) {
+      s.lineSeller = dealDiscount(s.lines, deals.filter((d) => d.seller_id === s.sellerId));
+      s.sellerDiscount = s.lineSeller.reduce((a, b) => a + b, 0);
+    }
+    const dealTotal = subs.reduce((a, s) => a + s.sellerDiscount, 0);
 
     // ---------------------------------------------------------------- marketplace limits from the Settings Center
     const basket = subs.reduce((a, s) => a + s.itemsTotal, 0);
@@ -175,9 +196,9 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
     let coupon: Record<string, unknown> | null = null;
     if (inp.couponCode) {
       if (!flags.coupons) fail('feature_disabled', 'Coupons are not available');
-      const [c] = await db`SELECT * FROM coupons WHERE code = ${inp.couponCode} AND is_active
+      const [c] = await db`SELECT *, (SELECT b.unit_price FROM bulk_requests b WHERE b.coupon_id = coupons.id) AS bulk_unit FROM coupons WHERE code = ${inp.couponCode} AND is_active AND deleted_at IS NULL
                             AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at > now()) FOR UPDATE`;
-      if (!c) fail('validation_failed', 'This coupon is not valid');
+      if (!c || (c.user_id && c.user_id !== actor?.userId)) fail('validation_failed', 'This coupon is not valid');
       if (c.city_id && c.city_id !== dest.cityId) fail('validation_failed', 'This coupon is not valid in your city');
       if (c.usage_limit != null && (c.used_count as number) >= (c.usage_limit as number)) fail('validation_failed', 'This coupon has been fully used');
       if (actor) {
@@ -188,24 +209,41 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
           if (prev.n > 0) fail('validation_failed', 'Welcome coupons are for the first order only');
         }
       } else fail('unauthenticated', 'Please log in to use a coupon');
-      const eligible = subs.filter((s) => !c.seller_id || s.sellerId === c.seller_id);
-      const eligibleTotal = eligible.reduce((a, s) => a + s.itemsTotal, 0);
-      if (eligibleTotal === 0) fail('validation_failed', 'No items in your cart qualify for this coupon');
-      if (eligibleTotal < Number(c.min_order)) fail('validation_failed', `Minimum order for this coupon is Rs. ${Number(c.min_order) / 100}`);
-      let discount = 0;
-      if (c.kind === 'free_delivery') {
-        for (const s of eligible) { const d = s.shipping - s.platformDiscount; if (c.funded_by === 'seller') s.sellerDiscount += d; else s.platformDiscount += d; discount += d; }
-      } else {
-        discount = c.kind === 'percentage' ? percentOf(eligibleTotal, c.value_bps as number) : Number(c.value_amount);
-        if (c.max_discount != null) discount = Math.min(discount, Number(c.max_discount));
-        discount = Math.min(discount, eligibleTotal);
-        const perSub = allocate(discount, eligible.map((s) => s.itemsTotal));
-        eligible.forEach((s, i) => {
-          if (c.funded_by === 'seller') s.sellerDiscount += perSub[i]; else s.platformDiscount += perSub[i];
-          s.lineDiscounts = allocate(perSub[i], s.lines.map((l) => l.unitPrice * l.qty));
+      const o = couponOffer(c, subs);
+      if ('why' in o) fail('validation_failed', o.why);
+      coupon = { ...c, ...(o as { discount: number; bases: number[][] }) };
+    } else if (inp.autoCoupon && actor && flags.coupons) {
+      for (const c of await myCoupons(db, actor.userId, dest.cityId, place)) {
+        const o = couponOffer(c, subs);
+        if (!('why' in o) && o.discount > Number(coupon?.discount ?? 0)) coupon = { ...c, ...o };
+      }
+    }
+    if (coupon) {
+      const bySeller = coupon.funded_by === 'seller', bases = coupon.bases as number[][];
+      if (coupon.kind === 'free_delivery') subs.forEach((s, i) => { if (!bases[i].some((x) => x > 0)) return; const d = Math.max(0, s.shipping - s.platformDiscount); if (bySeller) s.sellerDiscount += d; else s.platformDiscount += d; });
+      else {
+        const flat = allocate(coupon.discount as number, bases.flat());
+        let k = 0;
+        for (const s of subs) for (let i = 0; i < s.lines.length; i++) { const d = flat[k++]; if (bySeller) { s.lineSeller[i] += d; s.sellerDiscount += d; } else { s.linePlatform[i] += d; s.platformDiscount += d; } }
+      }
+    }
+
+    // ---------------------------------------------------------------- coins (the owner pays for them)
+    const rules = actor ? await coinRules(db) : null;
+    let coins: { balance: number; usable: number; value: number; used: number } | null = null;
+    if (rules && actor) {
+      if (place && inp.useCoins) await db`SELECT 1 FROM users WHERE id = ${actor.userId} FOR UPDATE`;   // two orders at once cannot spend the same coins
+      const balance = Math.max(0, await coinBalance(db, actor.userId)), nets = subs.map((s) => lineNet(s).reduce((a, b) => a + b, 0)), net = nets.reduce((a, b) => a + b, 0);
+      const usable = Math.min(balance, Math.floor(percentOf(net, rules.most) / rules.value));
+      coins = { balance, usable, value: usable * rules.value, used: inp.useCoins ? usable : 0 };
+      if (coins.used > 0) {
+        const per = allocate(coins.used, nets);
+        subs.forEach((s, i) => {
+          s.coinsUsed = per[i];
+          const part = allocate(Math.min(per[i] * rules.value, nets[i]), lineNet(s));
+          part.forEach((d, k) => { s.linePlatform[k] += d; s.platformDiscount += d; });
         });
       }
-      coupon = { ...c, discount };
     }
 
     // ---------------------------------------------------------------- commission, tax, COD
@@ -219,7 +257,7 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
         const l = s.lines[i];
         const rule = await resolveCommission(db, { sellerId: l.sellerId, categoryId: l.categoryId, cityId: l.originCityId });
         // seller-funded discounts reduce the commissionable value; platform-funded ones do not
-        const sellerShare = coupon && coupon.funded_by === 'seller' && coupon.kind !== 'free_delivery' ? s.lineDiscounts[i] : 0;
+        const sellerShare = s.lineSeller[i];
         // delivery fee counts only when the shop itself delivers (and earns it) and the rule says so
         const shipShare = rule.includeShipping && s.method === 'seller_delivery' ? allocate(s.shipping, s.lines.map((x) => x.unitPrice * x.qty))[i] : 0;
         const amount = commissionAmount(rule, l.unitPrice * l.qty - sellerShare, l.qty, shipShare);
@@ -244,10 +282,12 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
       })),
       itemsTotal, shippingTotal, discountTotal, taxTotal, grandTotal,
       includedTax: taxIncluded && taxBps > 0 ? Math.round((itemsTotal * taxBps) / (10_000 + taxBps)) : 0, couponApplied: coupon ? coupon.code : null,
+      couponDiscount: Number(coupon?.discount ?? 0), couponAuto: !!coupon && !inp.couponCode, dealDiscount: dealTotal, coins, oneTrip: byRider.length > 1 && !!flags.one_trip,
     };
     if (!place) return { quote };
 
     // ---------------------------------------------------------------- write order
+    const spent = subs.reduce((a, s) => a + s.coinsUsed, 0);
     const reserveMinutes = Number(await setting(db, 'reservation_minutes', 2880, { cityId: dest.cityId }));
     const [order] = await db`INSERT INTO orders (order_number, customer_id, guest_contact, idempotency_key, address_snapshot, dest_city_id,
         dest_area_id, payment_method, items_total, shipping_total, discount_total, tax_total, grand_total, coupon_code)
@@ -264,17 +304,17 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
       const collector = prepaid ? 'platform' : s.method === 'zahi_rider' ? 'rider' : s.method === 'courier' ? 'courier' : 'seller';
       const lc = (s as unknown as { lineComm: { ruleId: string | null; type: string; bps: number; amount: number }[] }).lineComm;
       const [so] = await db`INSERT INTO seller_orders (order_id, sub_number, seller_id, store_id, origin_city_id, delivery_method,
-          items_total, shipping_charge, seller_discount, platform_discount, commission_total, cod_amount, cod_collector, tax_amount)
+          items_total, shipping_charge, seller_discount, platform_discount, commission_total, cod_amount, cod_collector, tax_amount, coins_used, promised_at)
         VALUES (${order.id as string}, ${`${order.order_number}-${n}`}, ${s.sellerId}, ${s.storeId}, ${s.originCityId}, ${s.method},
                 ${s.itemsTotal}, ${s.shipping}, ${s.sellerDiscount}, ${s.platformDiscount},
-                ${(s as unknown as { commissionTotal: number }).commissionTotal}, ${prepaid ? 0 : payable}, ${collector}, ${tax})
+                ${(s as unknown as { commissionTotal: number }).commissionTotal}, ${prepaid ? 0 : payable}, ${collector}, ${tax}, ${s.coinsUsed}, ${promised(s.lines[0].option)})
         RETURNING id`;
       for (let i = 0; i < s.lines.length; i++) {
         const l = s.lines[i];
         const [oi] = await db`INSERT INTO order_items (seller_order_id, product_id, variant_id, title_snapshot, options_snapshot, sku_snapshot,
-            unit_price, qty, line_total, discount_amount, commission_rule_id, commission_type, commission_rate_bps, commission_amount)
+            unit_price, qty, line_total, discount_amount, seller_discount, commission_rule_id, commission_type, commission_rate_bps, commission_amount)
           VALUES (${so.id as string}, ${l.productId}, ${l.variantId}, ${l.title}, ${db.json(l.options as never)}, ${l.sku},
-                  ${l.unitPrice}, ${l.qty}, ${l.unitPrice * l.qty}, ${s.lineDiscounts[i] ?? 0}, ${lc[i].ruleId}, ${lc[i].type}, ${lc[i].bps}, ${lc[i].amount})
+                  ${l.unitPrice}, ${l.qty}, ${l.unitPrice * l.qty}, ${s.lineSeller[i] + s.linePlatform[i]}, ${s.lineSeller[i]}, ${lc[i].ruleId}, ${lc[i].type}, ${lc[i].bps}, ${lc[i].amount})
           RETURNING id`;
         await db`UPDATE inventory SET reserved = reserved + ${l.qty}, updated_at = now() WHERE variant_id = ${l.variantId}`;
         await db`INSERT INTO inventory_reservations (variant_id, order_item_id, qty, expires_at)
@@ -292,6 +332,7 @@ export async function quoteOrPlace(sql: Sql, actor: Principal | null, inp: Check
       // an order of the Official Store already reached the same people one line above
       if (!(await isOfficialSeller(db, s.sellerId))) await notifyStaff(db, 'alert_orders', 'orders.view_all', 'Naya order', `${order.order_number}-${n}: Rs. ${(s.itemsTotal / 100).toLocaleString('en')}`, '/admin/orders');
     }
+    if (spent && actor) await moveCoins(db, actor.userId, -spent, 'spent', order.id as string);
     if (coupon) {
       await db`INSERT INTO coupon_redemptions (coupon_id, user_id, order_id, amount) VALUES (${coupon.id as string}, ${actor!.userId}, ${order.id as string}, ${coupon.discount as number})`;
       await db`UPDATE coupons SET used_count = used_count + 1 WHERE id = ${coupon.id as string}`;

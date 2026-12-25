@@ -4,13 +4,16 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
-import { audit, can, citiesFor, enqueueJob, notify, notifyStaff, requirePerm, requireReauth, requireUser } from '../services/core';
+import { audit, can, citiesFor, enqueueJob, flagEnabled, notify, notifyStaff, requirePerm, requireReauth, requireUser } from '../services/core';
 import { transition, type SubStatus } from '../services/orders';
 import * as fin from '../services/finance';
 import { trialBalance } from '../services/ledger';
 import { bumpRevision } from '../services/config';
 import { normalizePhone, revokeAllSessions, staffResetCode } from '../services/auth';
 import { salesReport } from '../services/report';
+import { agreementMissing, lastSignature } from '../services/agreement';
+import { factsSchema } from '../services/facts';
+import { purgeOlder } from '../services/papers';
 import { getSetting } from '../services/settings';
 import { checkCouponLimit, liveStatus } from './seller';
 import { body, inTx, patchOf, page, param, paisa, slug, uuid, codeSecret, type C } from './util';
@@ -66,12 +69,12 @@ adminOpsRoutes.get('/report', async (c) => {
 const couponSchema = z.object({ code: z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_-]+$/, 'Use letters and numbers only, like KPT10'),
   kind: z.enum(['percentage', 'fixed', 'free_delivery']), valueBps: z.number().int().min(1).max(9000).optional(), valueAmount: paisa.optional(),
   maxDiscount: paisa.optional(), minOrder: paisa.default(0), usageLimit: z.number().int().positive().optional(), perUserLimit: z.number().int().min(1).max(10).default(1),
-  firstOrderOnly: z.boolean().default(false), cityId: uuid.optional(), endsAt: z.string().datetime().optional() });
+  firstOrderOnly: z.boolean().default(false), isPublic: z.boolean().default(false), cityId: uuid.optional(), endsAt: z.string().datetime().optional() });
 adminOpsRoutes.get('/coupons', async (c) => {
   requirePerm(c.get('principal'), 'coupons.manage');
   return c.json({ coupons: await c.get('db')`SELECT c.id, c.code, c.funded_by, c.kind, c.value_bps, c.value_amount, c.max_discount, c.min_order, c.usage_limit,
-      c.per_user_limit, c.used_count, c.is_welcome, c.ends_at, c.is_active, c.created_at, ci.name_en AS city_name, s.business_name
-    FROM coupons c LEFT JOIN cities ci ON ci.id = c.city_id LEFT JOIN sellers s ON s.id = c.seller_id ORDER BY c.is_active DESC, c.created_at DESC LIMIT 200` });
+      c.per_user_limit, c.used_count, c.is_welcome, c.is_public, c.ends_at, c.is_active, c.created_at, ci.name_en AS city_name, s.business_name
+    FROM coupons c LEFT JOIN cities ci ON ci.id = c.city_id LEFT JOIN sellers s ON s.id = c.seller_id WHERE c.source = 'manual' ORDER BY c.is_active DESC, c.created_at DESC LIMIT 200` });
 });
 adminOpsRoutes.post('/coupons', async (c) => {
   const p = requirePerm(c.get('principal'), 'coupons.manage');
@@ -82,9 +85,9 @@ adminOpsRoutes.post('/coupons', async (c) => {
   await checkCouponLimit(db, b.valueBps, b.cityId);
   const [dup] = await db`SELECT 1 FROM coupons WHERE code = ${b.code}`;
   if (dup) fail('conflict', 'This coupon code already exists');
-  const [r] = await db`INSERT INTO coupons (code, funded_by, city_id, kind, value_bps, value_amount, max_discount, min_order, usage_limit, per_user_limit, is_welcome, starts_at, ends_at)
+  const [r] = await db`INSERT INTO coupons (code, funded_by, city_id, kind, value_bps, value_amount, max_discount, min_order, usage_limit, per_user_limit, is_welcome, starts_at, ends_at, is_public)
     VALUES (${b.code.toUpperCase()}, 'platform', ${b.cityId ?? null}, ${b.kind}, ${b.kind === 'percentage' ? b.valueBps! : null}, ${b.kind === 'fixed' ? b.valueAmount! : null},
-            ${b.maxDiscount ?? null}, ${b.minOrder}, ${b.usageLimit ?? null}, ${b.perUserLimit}, ${b.firstOrderOnly}, now(), ${b.endsAt ?? null}) RETURNING id`;
+            ${b.maxDiscount ?? null}, ${b.minOrder}, ${b.usageLimit ?? null}, ${b.perUserLimit}, ${b.firstOrderOnly}, now(), ${b.endsAt ?? null}, ${b.isPublic && !b.firstOrderOnly}) RETURNING id`;
   await audit(db, p, 'coupon.create', 'coupon', r.id as string, { after: b });
   return c.json({ id: r.id }, 201);
 });
@@ -237,13 +240,15 @@ adminOpsRoutes.get('/sellers', async (c) => {
 });
 adminOpsRoutes.get('/sellers/:id', async (c) => {
   const id = param(c, 'id'); const db = c.get('db');
-  const [s] = await db`SELECT s.*, st.id AS store_id, st.slug AS store_slug, st.name AS store_name FROM sellers s LEFT JOIN stores st ON st.seller_id = s.id WHERE s.id = ${id}`;
+  const [s] = await db`SELECT s.*, st.id AS store_id, st.slug AS store_slug, st.name AS store_name, st.is_verified, st.is_official FROM sellers s LEFT JOIN stores st ON st.seller_id = s.id WHERE s.id = ${id}`;
   if (!s) fail('not_found', 'Seller not found');
   const p = requirePerm(c.get('principal'), 'sellers.view', s.city_id as string);
   const docs = can(p, 'documents.view', s.city_id as string)
-    ? await db`SELECT id, doc_type, status, storage_key, created_at, reviewed_at FROM seller_documents WHERE seller_id = ${id} ORDER BY created_at DESC` : [];
+    ? await db`SELECT id, doc_type, status, CASE WHEN purged_at IS NULL THEN storage_key END AS storage_key, purged_at, created_at, reviewed_at FROM seller_documents WHERE seller_id = ${id} ORDER BY created_at DESC` : [];
   const requirements = await db`SELECT doc_type, label_en, label_ur, is_required FROM verification_requirements ORDER BY is_required DESC, doc_type`;
-  return c.json({ seller: s, documents: docs, requirements, balances: can(p, 'finance.view') ? await fin.sellerBalances(db, id) : null,
+  const sig = await lastSignature(db, id);
+  return c.json({ agreement: { on: !s.is_official && await flagEnabled(db, 'seller_agreement'), missing: !s.is_official && await agreementMissing(db, id), signed: sig ? { version: sig.version, name: sig.signed_name, at: sig.signed_at } : null },
+    seller: s, documents: docs, requirements, balances: can(p, 'finance.view') ? await fin.sellerBalances(db, id) : null,
     commission: can(p, 'finance.view', s.city_id as string) ? await fin.commissionStatus(db, id) : null });
 });
 adminOpsRoutes.post('/sellers/:id/decision', async (c) => {
@@ -271,8 +276,10 @@ adminOpsRoutes.post('/sellers/:id/decision', async (c) => {
     if (b.action === 'approve') {
       const missing = await tx`SELECT vr.label_en FROM verification_requirements vr
          WHERE vr.is_required
-           AND NOT EXISTS (SELECT 1 FROM seller_documents d WHERE d.seller_id = ${id} AND d.doc_type = vr.doc_type AND d.status = 'accepted')`;
+           AND NOT EXISTS (SELECT 1 FROM seller_documents d WHERE d.seller_id = ${id} AND d.doc_type = vr.doc_type AND d.status = 'accepted' AND d.purged_at IS NULL)`;
       if (missing.length) fail('conflict', `Accept these documents first: ${missing.map((m) => m.label_en).join(', ')}`);
+      if (await agreementMissing(tx, id)) fail('conflict', 'The shop has not signed the agreement yet');
+      if (!s.ntn && await flagEnabled(tx, 'require_ntn')) fail('conflict', 'The tax number (NTN) of the shop is missing');
     }
     await tx`UPDATE sellers SET status = ${to}, rejection_reason = ${b.action === 'reject' ? b.reason! : null},
               approved_at = CASE WHEN ${to} = 'approved' AND approved_at IS NULL THEN now() ELSE approved_at END,
@@ -295,10 +302,25 @@ adminOpsRoutes.post('/sellers/:id/documents/:docId', async (c) => {
     if (!s) fail('not_found', 'Seller not found');
     const p = requirePerm(c.get('principal'), 'sellers.verify', s.city_id as string);
     const [d] = await tx`UPDATE seller_documents SET status = ${b.accept ? 'accepted' : 'rejected'}, reviewed_by = ${p.userId}, reviewed_at = now()
-                          WHERE id = ${docId} AND seller_id = ${id} RETURNING id, doc_type, status`;
+                          WHERE id = ${docId} AND seller_id = ${id} AND purged_at IS NULL RETURNING id, doc_type, status`;
     if (!d) fail('not_found', 'Document not found');
+    if (b.accept) await purgeOlder(tx, c.get('env'), docId);
     await audit(tx, p, 'seller.document_reviewed', 'seller_document', docId, { after: d, sellerId: id, cityId: s.city_id as string });
     return d;
+  }));
+});
+/** The "checked shop" badge: given only by a person who has really looked at the shop, and taken away again. */
+adminOpsRoutes.put('/sellers/:id/badge', async (c) => {
+  const id = param(c, 'id'), b = await body(c, z.object({ on: z.boolean() }));
+  return c.json(await inTx(c, async (tx) => {
+    const [s] = await tx`SELECT city_id, status, owner_user_id FROM sellers WHERE id = ${id}`;
+    if (!s) fail('not_found', 'Seller not found');
+    const p = requirePerm(c.get('principal'), 'sellers.verify', s.city_id as string);
+    if (b.on && s.status !== 'approved') fail('conflict', 'Approve the shop first');
+    await tx`UPDATE stores SET is_verified = ${b.on} WHERE seller_id = ${id}`;
+    await audit(tx, p, b.on ? 'seller.badge_given' : 'seller.badge_taken', 'seller', id, { sellerId: id, cityId: s.city_id as string });
+    if (b.on) await notify(tx, s.owner_user_id as string, 'seller.badge', 'Your shop has the "Checked shop" badge', 'Customers now see it on your shop and your items.', { sellerId: id });
+    return { on: b.on };
   }));
 });
 adminOpsRoutes.post('/sellers/:id/restriction', async (c) => {
@@ -382,7 +404,7 @@ adminOpsRoutes.delete('/commission-rules/:id', async (c) => {
 const categorySchema = z.object({ parentId: uuid.nullable().optional(), slug, nameEn: z.string().min(2).max(80), nameUr: z.string().max(80).optional(),
   iconKey: z.string().max(300).optional(), returnsAllowed: z.boolean().default(true), returnWindowDays: z.number().int().min(0).max(60).optional(),
   acceptMinutes: z.number().int().min(0).max(2880).nullable().optional(), isRestricted: z.boolean().default(false), localOnly: z.boolean().default(false), isProhibited: z.boolean().default(false), isActive: z.boolean().default(true),
-  sortOrder: z.number().int().min(0).max(10000).default(100), attributeSchema: z.array(z.record(z.string(), z.unknown())).max(50).default([]) }).strict();
+  sortOrder: z.number().int().min(0).max(10000).default(100), attributeSchema: factsSchema.default({}) }).strict();
 adminOpsRoutes.get('/categories', async (c) => {
   requirePerm(c.get('principal'), 'categories.manage');
   return c.json({ categories: await c.get('db')`SELECT ca.*, (SELECT count(*)::int FROM products p WHERE p.category_id = ca.id AND p.status = 'published' AND p.deleted_at IS NULL) AS live_items
@@ -671,9 +693,18 @@ adminOpsRoutes.post('/shipments/:id/assign-rider', async (c) => {
     await tx`UPDATE delivery_assignments SET status = 'reassigned', updated_at = now() WHERE shipment_id = ${id} AND status IN ('assigned','picked_up')`;
     await tx`INSERT INTO delivery_assignments (shipment_id, assignee_type, assignee_user_id, status, assigned_by) VALUES (${id}, 'rider', ${r.user_id as string}, 'assigned', ${p.userId})`;
     if (sh.so_status === 'preparing') await transition(tx, codeSecret(c), sh.seller_order_id as string, p, { to: 'assigned_for_delivery', note: 'Rider assigned' });
+    // one trip: the parcels of the other shops of the same order go to the same rider
+    let also = 0;
+    if (await flagEnabled(tx, 'one_trip')) for (const o of await tx`SELECT sh2.id, sh2.seller_order_id, so2.status FROM shipments sh2 JOIN seller_orders so2 ON so2.id = sh2.seller_order_id
+        WHERE so2.order_id = (SELECT order_id FROM seller_orders WHERE id = ${sh.seller_order_id as string}) AND sh2.id <> ${id} AND so2.delivery_method = 'zahi_rider' AND so2.origin_city_id = ${sh.origin_city_id as string}
+          AND so2.status IN ('pending','confirmed','preparing') AND NOT EXISTS (SELECT 1 FROM delivery_assignments a WHERE a.shipment_id = sh2.id AND a.status IN ('assigned','picked_up','out_for_delivery')) FOR UPDATE OF sh2`) {
+      await tx`INSERT INTO delivery_assignments (shipment_id, assignee_type, assignee_user_id, status, assigned_by) VALUES (${o.id as string}, 'rider', ${r.user_id as string}, 'assigned', ${p.userId})`;
+      if (o.status === 'preparing') await transition(tx, codeSecret(c), o.seller_order_id as string, p, { to: 'assigned_for_delivery', note: 'Rider assigned, one trip with the other shops' });
+      also++;
+    }
     await audit(tx, p, 'shipment.rider_assigned', 'shipment', id, { after: { riderId: b.riderId }, cityId: sh.origin_city_id as string });
-    await notify(tx, r.user_id as string, 'delivery.assigned', 'New delivery', 'A delivery has been assigned to you', { shipmentId: id });
-    return { ok: true };
+    await notify(tx, r.user_id as string, 'delivery.assigned', 'New delivery', also ? `One trip: collect from ${also + 1} shops` : 'A delivery has been assigned to you', { shipmentId: id });
+    return { ok: true, also };
   }));
 });
 adminOpsRoutes.post('/shipments/:id/courier-booking', async (c) => {

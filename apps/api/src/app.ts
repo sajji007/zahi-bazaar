@@ -19,6 +19,7 @@ import { officialRoutes } from './modules/official';
 import { chatRoutes } from './modules/chat';
 import { runJobs } from './services/jobs';
 import { deskRoutes } from './modules/desk';
+import { offerRoutes } from './modules/offers';
 
 /** `after`: keeps work alive after the answer was sent (notifications to phones). */
 export function createApp(deps: { env: Env; sql: () => Sql; after?: (work: () => Promise<unknown>) => void }) {
@@ -37,6 +38,7 @@ export function createApp(deps: { env: Env; sql: () => Sql; after?: (work: () =>
   app.route('/v1/auth', authRoutes);
   app.route('/v1', customerRoutes);
   app.route('/v1', sellerRoutes);
+  app.route('/v1', offerRoutes);
   app.route('/v1', chatRoutes);
   app.route('/v1', mediaRoutes);
   app.route('/v1/rider', riderRoutes);

@@ -24,6 +24,8 @@ const URDU: Record<string, [string, string]> = {
   'order.out_for_delivery': ['سامان راستے میں ہے', 'آرڈر {n}۔ ڈیلیوری کوڈ پاس رکھیں'], 'order.shipped': ['سامان روانہ ہو گیا', 'آرڈر {n}'],
   'order.ready_for_pickup': ['سامان تیار ہے', 'آرڈر {n} دکان سے لے لیں'], 'order.delivered': ['سامان پہنچ گیا', 'آرڈر {n}۔ اپنی رائے ضرور دیں'],
   'order.cancelled': ['آرڈر منسوخ ہو گیا', 'آرڈر {n}'], 'order.returned': ['آرڈر واپس ہو گیا', 'آرڈر {n}'], 'order.delivery_failed': ['ڈیلیوری نہیں ہو سکی', 'آرڈر {n}'],
+  'order.bulk': ['زیادہ سامان کا ریٹ', '{b}'], 'offer.coins': ['آپ کو کوائن ملے', 'اگلے آرڈر پر استعمال کریں'], 'offer.coupon': ['آپ کو کوپن ملا', 'اگلے آرڈر پر خود لگ جائے گا'],
+  'offer.price': ['قیمت کم ہو گئی', '{b}'], 'offer.sale': ['سیل شروع ہو گئی', '{b}'], 'offer.shop': ['آپ کی دکان سے نئی خبر', '{b}'], 'offer.bulk': ['دکان کا جواب آ گیا', '{b}'],
   'stock.low': ['اسٹاک کم ہے', '{b}'], 'settlement.paid': ['آپ کو رقم بھیج دی گئی', '{b}'], 'delivery.assigned': ['نئی ڈیلیوری', 'آپ کو ایک ڈیلیوری ملی ہے'],
 };
 export function pushText(n: { event: string; title: string; body: string }, ur: boolean): { title: string; body: string } {
@@ -37,6 +39,8 @@ export function pushLink(event: string, data: Record<string, unknown>): string {
   if (event.startsWith('staff.')) return String(data.link ?? '/admin');
   const desk = data.sellerId === 'a0000000-0000-4000-8000-000000000001' ? '/admin/store' : '/seller';   // the Official Store is run from the admin side
   if (event === 'chat.message') return data.shop ? `${desk}?tab=chat&chat=${data.chatId}` : `/chat?id=${data.chatId}`;
+  if (event === 'order.bulk') return `${desk}?tab=offers`;
+  if (event.startsWith('offer.')) return /^\/[a-z]/.test(String(data.page ?? '')) ? String(data.page) : '/account/offers';
   if (['order.new', 'order.reminder', 'order.cancel_shop'].includes(event)) return `${desk}?tab=orders`;
   if (event === 'delivery.assigned' || event.startsWith('rider.')) return '/rider';
   if (data.orderId) return `/orders/${data.orderId}`;

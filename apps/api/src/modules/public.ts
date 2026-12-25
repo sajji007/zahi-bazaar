@@ -12,6 +12,8 @@ import { deliverableSql, deliveryOptions } from '../services/shipping';
 import { body, page, uuid, type C } from './util';
 import { openState, type Hours } from '../services/hours';
 import { correctQuery } from '../lib/fuzzy';
+import { categoryFacts } from '../services/facts';
+import { shopOffers } from './offers';
 import { z } from 'zod';
 
 export const publicRoutes = new Hono<{ Variables: AppVars }>();
@@ -173,9 +175,9 @@ publicRoutes.get('/home', async (c) => {
   });
 });
 
-function productCard(db: Db) {
-  return db`p.id, p.slug, p.title_en, p.title_ur, p.rating_avg, p.rating_count, p.sold_count, s.city_id AS origin_city_id,
-            st.name AS store_name, st.slug AS store_slug,
+export function productCard(db: Db) {
+  return db`p.id, p.slug, p.title_en, p.title_ur, p.rating_avg, p.rating_count, p.sold_count, p.condition, s.city_id AS origin_city_id,
+            st.name AS store_name, st.slug AS store_slug, st.is_verified AS store_verified,
             (SELECT min(zb_unit_price(v.id, v.price, v.sale_price)) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS price,
             (SELECT min(v.price) FROM product_variants v WHERE v.product_id = p.id AND v.is_active) AS list_price,
             (SELECT ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id
@@ -197,6 +199,10 @@ publicRoutes.get('/search', async (c) => {
   const onSale = c.req.query('onSale') === '1';
   const flash = c.req.query('flash') === '1' ? db`AND ${flags.flash_sales}::boolean AND EXISTS (SELECT 1 FROM promotions fp JOIN product_variants fv ON fv.id = fp.variant_id WHERE fv.product_id = p.id
       AND fp.kind = 'flash_sale' AND fp.is_active AND fp.deleted_at IS NULL AND fp.starts_at <= now() AND fp.ends_at > now())` : db``;
+  const slugs = (v?: string) => (v ?? '').split(',').filter((x) => /^[a-z0-9-]{1,80}$/.test(x)).slice(0, 20);
+  const brands = flags.brand_price_filter ? slugs(c.req.query('brand')) : [], cond = flags.used_items ? c.req.query('condition') ?? '' : '', pta = flags.pta_badge && c.req.query('pta') === '1';
+  const facts = db`${brands.length ? db`AND p.brand_id IN (SELECT id FROM brands WHERE slug = ANY(${brands}::text[]))` : db``}
+    ${cond === 'new' ? db`AND p.condition = 'new'` : cond === 'used' ? db`AND p.condition <> 'new'` : db``} ${pta ? db`AND p.pta = 'approved'` : db``}`;
   const { limit, offset, page: pg } = page(c);
   const deliverable = deliverableSql(db, { cityId: city!.id as string, areaId }, flags, city!, mode);
   const textFor = (q: string) => q
@@ -215,7 +221,7 @@ publicRoutes.get('/search', async (c) => {
     SELECT * FROM (
       SELECT ${productCard(db)}, p.published_at, p.search_vector, (s.city_id = ${city!.id as string}) AS is_local
         FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id JOIN cities oc ON oc.id = s.city_id
-       WHERE ${deliverable} ${textFor(q)} ${cat} ${flash} AND p.deleted_at IS NULL AND st.is_active AND p.category_id NOT IN (SELECT zb_categories_off(${city!.id as string}::uuid))
+       WHERE ${deliverable} ${textFor(q)} ${cat} ${flash} ${facts} AND p.deleted_at IS NULL AND st.is_active AND p.category_id NOT IN (SELECT zb_categories_off(${city!.id as string}::uuid))
          AND EXISTS (SELECT 1 FROM product_variants v JOIN inventory i ON i.variant_id = v.id
                       WHERE v.product_id = p.id AND v.is_active AND i.on_hand - i.reserved > 0)
     ) p
@@ -232,7 +238,16 @@ publicRoutes.get('/search', async (c) => {
     if (better) { rows = await find(better); if (rows.length) correctedQuery = better; }
   }
   const items = rows.slice(0, limit).map(({ search_vector: _sv, ...r }) => r);
-  return c.json({ items, page: pg, hasMore: rows.length > limit, mode, city: city!.slug, correctedQuery });
+  // what can be chosen in this category: its brands, its price steps, new or used
+  let filters = null;
+  if (category && pg === 1) {
+    const [ca] = await db`SELECT id FROM categories WHERE slug = ${category}`;
+    const f = ca ? await categoryFacts(db, ca.id as string) : {};
+    const list = f.brand ? await db`SELECT b.slug, b.name, count(*)::int AS n FROM products p JOIN brands b ON b.id = p.brand_id JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id JOIN cities oc ON oc.id = s.city_id
+        WHERE ${deliverable} ${cat} AND p.deleted_at IS NULL AND st.is_active GROUP BY b.id ORDER BY n DESC, b.name LIMIT 30` : [];
+    filters = { brands: list, prices: f.prices ?? [], condition: !!f.condition, pta: !!f.pta };
+  }
+  return c.json({ filters, items, page: pg, hasMore: rows.length > limit, mode, city: city!.slug, correctedQuery });
 });
 
 publicRoutes.get('/products/:slug', async (c) => {
@@ -240,6 +255,7 @@ publicRoutes.get('/products/:slug', async (c) => {
   const city = await cityFrom(c);
   const [p] = await db`SELECT p.*, st.name AS store_name, st.slug AS store_slug, st.is_verified AS store_verified, s.city_id AS origin_city_id,
                               st.opens_at, st.closes_at, st.closed_days, st.is_closed_now,
+                              (SELECT b.name FROM brands b WHERE b.id = p.brand_id) AS brand_name, (SELECT b.slug FROM brands b WHERE b.id = p.brand_id) AS brand_slug,
                               ci.name_en AS origin_city_name, c.name_en AS category_name, c.slug AS category_slug, c.returns_allowed, c.return_window_days
                          FROM products p JOIN stores st ON st.id = p.store_id JOIN sellers s ON s.id = p.seller_id
                          JOIN cities ci ON ci.id = s.city_id JOIN categories c ON c.id = p.category_id
@@ -259,9 +275,21 @@ publicRoutes.get('/products/:slug', async (c) => {
     const areaId = c.req.query('area') && /^[0-9a-f-]{36}$/.test(c.req.query('area')!) ? c.req.query('area')! : null;
     delivery = await deliveryOptions(db, variants[0].id as string, { cityId: city.id as string, areaId });
   }
+  const flags = await allFlags(db, null, { platform: platformOf(c) });
+  const facts = await categoryFacts(db, p.category_id as string), attrs = (p.attributes ?? {}) as Record<string, string>;
+  const months = p.warranty_months as number | null;
+  const about = {
+    warranty: facts.warranty && p.warranty_kind ? { kind: p.warranty_kind, months } : null, pta: facts.pta ? p.pta ?? null : null, condition: facts.condition ? p.condition : null,
+    brand: facts.brand && p.brand_name ? { name: p.brand_name, slug: p.brand_slug } : null, specs: (facts.specs ?? []).filter(([k]) => attrs[k]).map(([k, en, ur]) => ({ en, ur, value: attrs[k] })),
+  };
+  const [next] = flags.upcoming_sales && flags.flash_sales ? await db`SELECT fp.starts_at, min(fp.promo_price) AS price, EXISTS (SELECT 1 FROM sale_reminders r WHERE r.product_id = ${p.id as string} AND r.user_id = ${c.get('principal')?.userId ?? null} AND r.starts_at = fp.starts_at) AS reminded
+      FROM promotions fp JOIN product_variants v ON v.id = fp.variant_id WHERE v.product_id = ${p.id as string} AND fp.kind = 'flash_sale' AND fp.is_active AND fp.deleted_at IS NULL AND fp.starts_at > now() AND fp.starts_at < now() + interval '7 days' GROUP BY fp.starts_at ORDER BY fp.starts_at LIMIT 1` : [];
+  const offers = await shopOffers(db, p.seller_id as string, c.get('principal')?.userId ?? null, p.id as string);
+  const returnable = !!(p.returnable && p.returns_allowed && Number(p.return_window_days) > 0);
   const [fl] = await db`SELECT max(fp.ends_at) AS ends_at FROM promotions fp JOIN product_variants v ON v.id = fp.variant_id WHERE v.product_id = ${p.id as string} AND fp.kind = 'flash_sale'
       AND fp.is_active AND fp.deleted_at IS NULL AND fp.starts_at <= now() AND fp.ends_at > now() AND (SELECT enabled FROM feature_flags WHERE key = 'flash_sales')`;
-  return c.json({ flashEndsAt: fl?.ends_at ?? null, product, variants, media, deliveryOptions: delivery, returnPolicy: {
+  return c.json({ flashEndsAt: fl?.ends_at ?? null, product, variants, media, deliveryOptions: delivery, about, comingSale: next ?? null, ...offers, returnPolicy: {
+    promise: returnable && flags.money_back_promise && flags.returns !== false,
     returnable: p.returnable && p.returns_allowed, windowDays: p.return_window_days } });
 });
 
@@ -310,5 +338,8 @@ publicRoutes.get('/stores/:slug', async (c) => {
   const products = await db`SELECT ${productCard(db)} FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
                              WHERE p.store_id = ${st.id as string} AND p.status = 'published' AND p.deleted_at IS NULL AND p.category_id NOT IN (SELECT zb_categories_off()) ORDER BY p.pinned_at IS NULL, p.pinned_at DESC, p.sold_count DESC LIMIT ${limit} OFFSET ${offset}`;
   const { status: _s, is_active: _a, ...store } = st;
-  return c.json({ store: { ...store, open: openState(st as Hours) }, products });
+  const me = c.get('principal')?.userId ?? null, [own] = await db`SELECT seller_id FROM stores WHERE id = ${st.id as string}`;
+  const [f] = flags.follow_shops ? await db`SELECT count(*)::int AS followers, coalesce(bool_or(user_id = ${me}), false) AS following FROM store_follows WHERE store_id = ${st.id as string}` : [];
+  const offers = await shopOffers(db, own.seller_id as string, me);
+  return c.json({ follow: f ?? null, coupons: offers.coupons.filter((x) => x.seller_id), deals: offers.deals, store: { ...store, open: openState(st as Hours) }, products });
 });
