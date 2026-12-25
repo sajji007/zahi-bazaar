@@ -135,7 +135,7 @@ function BottomNav() {
     ['/orders', 'box', ur ? 'آرڈر' : 'Orders', path.startsWith('/orders') || path === '/track'],
     ['/account', 'user', ur ? 'اکاؤنٹ' : 'Account', ['/account', '/login', '/register', '/forgot'].includes(path)],
   ];
-  return <nav className="bnav" aria-label={ur ? 'مینو' : 'Menu'}>{items.map(([h, i, l, a]) => (
+  return <nav className="bnav shopnav" aria-label={ur ? 'مینو' : 'Menu'}>{items.map(([h, i, l, a]) => (
     <Link key={h} href={h} className={a ? 'on' : ''} aria-current={a ? 'page' : undefined}><span><Icon name={i} />{i === 'cart' && count > 0 && <b>{count}</b>}</span>{l}</Link>))}</nav>;
 }
 
@@ -209,7 +209,7 @@ function Announcement() {
   const text = locale === 'ur' ? a.textUr || a.textEn : a.textEn || a.textUr;
   if (!text) return null;
   const st = { background: a.background, color: a.textColor, textAlign: 'center' as const, padding: '8px 14px', display: 'block', fontWeight: 600, fontSize: 14 };
-  return a.href ? <Link href={a.href} style={st}>{text}</Link> : <div style={st} role="status">{text}</div>;
+  return a.href ? <Link href={a.href} style={st} className="announce">{text}</Link> : <div style={st} className="announce" role="status">{text}</div>;
 }
 
 /** Light or dark, the service worker, and this phone's notifications. */

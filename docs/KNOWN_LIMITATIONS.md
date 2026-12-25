@@ -39,3 +39,6 @@ Date: 2026-12-23. The full list with every requirement is in FEATURE_GAP_ANALYSI
 - Nobody is alerted from outside when the site is down.
 - The free plan allows 10 ms of computing per request; new passwords use 10,000 rounds there instead of 100,000.
 - Policy texts were not read by a lawyer; tax starts at 0%.
+
+- The message "Website nahi khul rahi" comes from the owner's own admin app on his phone: it needs the app logged in with the ring on and the phone's internet working. There is no outside watcher.
+- The seller and rider apps ring through a quiet running notice, like the admin app; a phone that stops apps to save battery can delay the ring.

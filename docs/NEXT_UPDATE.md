@@ -1,5 +1,7 @@
 # Next update: the owner's list
 
+**Points 1 to 12 are built (25 Dec 2026, night) and wait for his yes to go live.**
+
 The owner goes through the admin panel part by part and collects points here. **Final and to be built (his word, 25 Dec 2026, 20:46). Built together, shown in pictures, live only with his yes.**
 
 1. **"Rider banein"** (approved 25 Dec 2026). In the customer's Account (website and app): apply as a rider with city, vehicle and a photo of the identity card (private, like a shop's documents).

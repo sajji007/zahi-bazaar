@@ -14,7 +14,7 @@ function RiderAsks({ onDone }: { onDone: () => void }) {
   const say = (a: Ask, approve: boolean) => { const reason = approve ? undefined : prompt('Wajah likhein, darkhwast dene wala parhega') ?? ''; if (!approve && !reason) return; if (approve && !confirm(`${a.full_name} ko ${a.city_name} ka rider bana dein?`)) return;
     act.run(() => api(`/admin/rider-applications/${a.id}`, { method: 'POST', body: { approve, reason } }), approve ? 'Rider ban gaya' : 'Na-manzoor').then(() => { q.reload(); onDone(); }); };
   const show = (a: Ask) => act.run(async () => { const token = await freshToken(), one = async (k: string) => { const r = await fetch(`${API_URL}/v1/media/private?key=${encodeURIComponent(k)}`, { headers: { authorization: `Bearer ${token}` } }); if (!r.ok) throw new Error('Tasveer nahi khul saki'); return URL.createObjectURL(await r.blob()); }; setCard({ ...card, [a.id]: [await one(a.id_front), await one(a.id_back)] }); });
-  if (!q.data?.applications.length) return null;
+  if (!q.data?.applications.length) return <Msg error={q.error} />;
   return <div className="card stack"><h2>Rider ki darkhwastein ({q.data.applications.length})</h2><Msg error={act.error} ok={act.ok} />
     {q.data.applications.map((a) => <div key={a.id} className="stack addr"><div className="row between"><span><b>{a.full_name}</b><small>{a.phone}, {a.city_name}, {a.vehicle}{a.note ? `. "${a.note}"` : ''}</small></span><a className="btn ghost sm" href={`tel:${a.phone}`}>Call</a></div>
       {card[a.id] ? <div className="idpics">{card[a.id].map((u) => /* eslint-disable-next-line @next/next/no-img-element */ <img key={u} src={u} alt="Shanakhti card" />)}</div> : <button type="button" className="btn ghost" disabled={act.busy} onClick={() => show(a)}>Shanakhti card dekhein</button>}
@@ -33,6 +33,7 @@ export default function People() {
     <div className="stack">
       <h1 style={{ margin: 0 }}>Log aur riders</h1>
       <ReauthBox />
+      <RiderAsks onDone={riders.reload} />
       <div className="card stack">
         <h2>Password bhool gaya?</h2>
         <p className="muted">Number likh kar account dhoondein, code banayein, aur code sirf usi number par bhejein jis par account hai.</p>
@@ -45,7 +46,6 @@ export default function People() {
         {code && who && <div className="codebox"><div><b>Code (24 ghante)</b><small>Yeh dobara nazar nahi aayega.</small></div><strong>{code.code}</strong>
           {who.phone && <a className="btn" target="_blank" rel="noopener noreferrer" href={waLink(who.phone, `Zahi Bazaar: aap ka password code ${code.code} hai. ${location.origin}/forgot par naya password lagayein. Yeh code kisi ko na batayein.`)}>WhatsApp par bhejein</a>}</div>}
       </div>
-      <RiderAsks onDone={riders.reload} />
       <div className="card stack">
         <h2>Riders</h2>
         <p className="muted">Rider pehle aam account banaye, phir us ka number yahan likhein. Rider apna kaam /rider par dekhta hai. Rider delivery sheher mein Cities &amp; areas se on hoti hai.</p>

@@ -216,3 +216,4 @@ html.inapp:has(.auth, .adlogin) .zh { display: none; }
 .subcat { padding-inline-start: 34px !important; } .ringlist i[lang] { font-style: normal; }
 .getapp { display: flex; gap: 16px; align-items: flex-start; } .getapp img { flex: none; object-fit: contain; } .getapp h2 { margin: 0; } .getapp p { margin: 2px 0 10px; }
 .door h1 { margin-bottom: 14px; } .door ul + * { margin-top: 18px; }
+/* the seller and rider apps are not the shop window */ .inapp :is(.shopnav, .announce) { display: none; }

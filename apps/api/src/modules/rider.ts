@@ -29,13 +29,14 @@ riderRoutes.post('/apply', async (c) => {
   const p = requireUser(c.get('principal')), db = c.get('db'), mine = `private/riders/${p.userId}/docs/`;
   await requireFlag(db, 'rider_registration');
   const b = await body(c, z.object({ cityId: z.string().uuid(), vehicle: z.enum(['Motorcycle', 'Rickshaw', 'Bicycle', 'Car', 'Walking']), idFront: z.string().max(200), idBack: z.string().max(200), note: z.string().trim().max(300).optional() }));
-  if (!b.idFront.startsWith(mine) || !b.idBack.startsWith(mine) || b.idFront === b.idBack) fail('validation_failed', 'Add a photo of both sides of the identity card');
-  if (p.grants.some((g) => !g.sellerId && !['customer', 'rider'].includes(g.role))) fail('forbidden', 'A staff account cannot be a rider');
+  if (!b.idFront.startsWith(mine) || !b.idBack.startsWith(mine)) fail('validation_failed', 'Shanakhti card ki dono taraf ki tasveer dalein');
+  if (b.idFront === b.idBack) fail('validation_failed', 'Dono jagah ek hi tasveer hai. Ek samne ki aur ek pichli taraf ki dalein.');
+  if (p.grants.some((g) => !g.sellerId && !['customer', 'rider'].includes(g.role))) fail('forbidden', 'Admin ya dukaan ka account rider nahi ban sakta');
   return c.json(await inTx(c, async (tx) => {
     const [city] = await tx`SELECT name_en FROM cities WHERE id = ${b.cityId} AND is_visible AND launch_state IN ('soft_launch','active')`;
-    if (!city) fail('validation_failed', 'Zahi Bazaar is not open in this city yet');
+    if (!city) fail('validation_failed', 'Zahi Bazaar abhi is sheher mein nahi khula');
     const [u] = await tx`SELECT full_name, phone FROM users WHERE id = ${p.userId} FOR UPDATE`;
-    if (!u.phone) fail('validation_failed', 'Add your mobile number to your account first');
+    if (!u.phone) fail('validation_failed', 'Pehle apne account mein mobile number likhein');
     if ((await tx`SELECT 1 FROM riders WHERE user_id = ${p.userId}`).length) fail('conflict', 'You are already a rider');
     if ((await tx`SELECT 1 FROM rider_applications WHERE user_id = ${p.userId} AND status = 'pending'`).length) fail('conflict', 'Your application is already being checked');
     const [a] = await tx`INSERT INTO rider_applications (user_id, city_id, vehicle, id_front, id_back, note) VALUES (${p.userId}, ${b.cityId}, ${b.vehicle}, ${b.idFront}, ${b.idBack}, ${b.note ?? null}) RETURNING id`;

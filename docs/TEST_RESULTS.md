@@ -1,5 +1,9 @@
 # Test Results
 
+> 2026-12-25 night: 173 server tests pass in 19 files. `scripts/e2e/fit-check.py`: 384 screens (website, shop, rider, admin; 320 to 412 px wide; English and Urdu) without anything cut off or wider than the screen; the check finds a page broken on purpose.
+> `scripts/e2e/joint-flow.py` in a real browser: rider applies with two photos, the owner sees them and approves, duty on; category off and on; ring switch remembered; login with and without the tick after closing.
+> On a test phone (run 51811389701): admin, seller and rider app each: ring, tap, save a file, print, no internet, logout; the admin app updated over 1.0.0 and said that the website is down. Not tried: a real phone, a real rider delivery with the new screens.
+
 > 2026-12-24 night: 168 server tests pass in 18 files (new: admin-app.test.ts, 4; order again in courier.test.ts). In a real browser with a pretended position: town and mohalla found, a far-away customer
 > gets a clear message, Hasilpur opened and closed again, a mohalla put on the map, an item added with a photo and live at once, an old order put into the cart again. Not tried: the ring on a real phone, a real printer.
 
