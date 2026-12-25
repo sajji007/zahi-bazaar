@@ -8,6 +8,7 @@ import '../root.dart';
 import '../widgets.dart';
 import 'browse.dart';
 import 'more.dart';
+import 'offers.dart';
 import 'orders.dart';
 import 'product.dart';
 import 'shop_server.dart';
@@ -248,7 +249,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ])),
                   const SizedBox(height: 6),
                   Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(pickText(context, s['name'], s['name_ur']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
-                  Text(s['is_verified'] == true ? (ur ? 'تصدیق شدہ' : 'Verified shop') : (ur ? 'مقامی دکان' : 'Local shop'), style: const TextStyle(fontSize: 12, color: zbSoft)),
+                  Text(s['is_verified'] == true && Flags.instance.surelyOn('verified_badge') ? (ur ? 'اصلی دکان' : 'Checked shop') : (ur ? 'مقامی دکان' : 'Local shop'), style: const TextStyle(fontSize: 12, color: zbSoft)),
                 ]),
               ),
             ),
@@ -392,6 +393,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     _front(cityName),
                   if (on('show_shortcuts')) _quick(),
                   if (flash.isNotEmpty) ...[SectionHead(ur ? 'فلیش سیل' : 'Flash Sale', end: CountdownText(DateTime.parse('${home!['flashEndsAt']}').toLocal())), _rail(flash)],
+                  if (!Demo.instance.on.value) const ComingSales(),
                   if (cats.isNotEmpty && on('show_category_menu')) ...[
                     SectionHead(ur ? 'کیٹیگریز' : 'Categories', onAll: () => RootScreen.tab.value = RootScreen.categories),
                     _cats(),

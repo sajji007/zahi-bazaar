@@ -14,14 +14,14 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  final email = TextEditingController(), phone = TextEditingController(), pw = TextEditingController(), fullName = TextEditingController();
+  final email = TextEditingController(), phone = TextEditingController(), pw = TextEditingController(), fullName = TextEditingController(), friend = TextEditingController();
   late bool registering = widget.register;
   bool busy = false, keep = true;
   String? error;
 
   @override
   void dispose() {
-    for (final c in [email, phone, pw, fullName]) {
+    for (final c in [email, phone, pw, fullName, friend]) {
       c.dispose();
     }
     super.dispose();
@@ -36,7 +36,7 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() { error = null; busy = true; });
     try {
       final r = registering
-          ? await Api.instance.call('POST', '/auth/register', body: {'fullName': fullName.text.trim(), 'email': mail, 'phone': phone.text.trim(), 'password': pw.text, 'locale': ur ? 'ur' : 'en'})
+          ? await Api.instance.call('POST', '/auth/register', body: {'fullName': fullName.text.trim(), 'email': mail, 'phone': phone.text.trim(), 'password': pw.text, 'locale': ur ? 'ur' : 'en', if (friend.text.trim().isNotEmpty) 'ref': friend.text.trim()})
           : await Api.instance.call('POST', '/auth/login', body: {'identifier': mail, 'password': pw.text, 'portal': 'shop', 'remember': keep});
       Api.instance.keep = registering || keep;
       if (r['mfaRequired'] == true) throw ApiException(403, 'forbidden', '');
@@ -84,6 +84,7 @@ class _AuthScreenState extends State<AuthScreen> {
           if (!registering) CheckboxListTile(value: keep, onChanged: (v) => setState(() => keep = v ?? true), contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
               title: Text(ur ? 'لاگ اِن یاد رکھیں' : 'Keep me logged in', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(ur ? 'صرف اپنے فون پر۔ ٹِک نہ ہو تو ایپ بند کرتے ہی لاگ اِن ختم۔' : 'Only on your own phone. Without it the login ends when the app closes.')),
+          if (registering && Flags.instance.surelyOn('referral_system')) Padding(padding: const EdgeInsets.only(bottom: 14), child: TextField(controller: friend, textDirection: TextDirection.ltr, textCapitalization: TextCapitalization.characters, maxLength: 10, decoration: InputDecoration(labelText: ur ? 'دوست کا کوڈ (اگر ہے)' : 'Friend\'s code (if you have one)'))),
           if (error != null) Note(error!, bad: true),
           FilledButton(onPressed: busy ? null : submit, child: Text(title)),
           TextButton(onPressed: () => setState(() { registering = !registering; error = null; }), child: Text(registering ? (ur ? 'پہلے سے اکاؤنٹ ہے؟ لاگ ان کریں' : 'Already have an account? Log in') : (ur ? 'نیا اکاؤنٹ بنائیں' : 'New here? Create an account'))),

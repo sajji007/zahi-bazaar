@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
+import 'flags.dart';
 import 'main.dart';
 import 'place.dart';
 import 'screens/product.dart';
@@ -203,6 +204,9 @@ class ProductTile extends StatelessWidget {
           Expanded(
               child: Stack(fit: StackFit.expand, children: [
             ClipRRect(borderRadius: BorderRadius.circular(22), child: ProductImage(p['image_key'] as String?)),
+            if (p['condition'] != null && p['condition'] != 'new' && Flags.instance.surelyOn('used_items'))
+              PositionedDirectional(bottom: 8, start: 8, child: Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2), decoration: BoxDecoration(color: zbSun, borderRadius: BorderRadius.circular(20)),
+                  child: Text(p['condition'] == 'used' ? (ur ? 'استعمال شدہ' : 'Used') : (ur ? 'مرمت شدہ' : 'Refurbished'), style: const TextStyle(color: zbInk, fontSize: 12, fontWeight: FontWeight.w700)))),
             if (off > 0)
               PositionedDirectional(
                   top: 8,
@@ -228,7 +232,7 @@ class ProductTile extends StatelessWidget {
                 if (rated > 0) ...[const Icon(Icons.star_rounded, size: 14, color: zbOrangeDeep), Text('${(num.tryParse('${p['rating_avg']}') ?? 0).toStringAsFixed(1)} ($rated)  ', style: small)],
                 if (sold > 0) Flexible(child: Text(ur ? '$sold فروخت' : '$sold sold', maxLines: 1, overflow: TextOverflow.ellipsis, style: small)),
               ]),
-              Text('${p['store_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+              Row(children: [Flexible(child: Text('${p['store_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small)), if (p['store_verified'] == true && Flags.instance.surelyOn('verified_badge')) const Padding(padding: EdgeInsetsDirectional.only(start: 4), child: Icon(Icons.check_circle, size: 14, color: zbGreen))]),
             ]),
           ),
         ]),
@@ -344,7 +348,7 @@ class WayTile extends StatelessWidget {
 }
 
 class QtyStepper extends StatelessWidget {
-  const QtyStepper({super.key, required this.qty, required this.onChanged, this.max = 100, this.removable = false});
+  const QtyStepper({super.key, required this.qty, required this.onChanged, this.max = 1000, this.removable = false});
   final int qty, max;
   final bool removable;
   final ValueChanged<int> onChanged;

@@ -40,7 +40,7 @@ class Cart extends ChangeNotifier {
 
   Future<void> add(CartLine l) async {
     final i = lines.indexWhere((x) => x.variantId == l.variantId);
-    if (i >= 0) { lines[i].qty = (lines[i].qty + l.qty).clamp(1, 100); lines[i].method = l.method; } else { lines.add(l); }
+    if (i >= 0) { lines[i].qty = (lines[i].qty + l.qty).clamp(1, 1000); lines[i].method = l.method; } else { lines.add(l); }
     await _save();
   }
 

@@ -64,14 +64,39 @@ class _BrowseScreenState extends State<BrowseScreen> {
   late String? cat = widget.category;
   late String sort = widget.newest ? 'newest' : q.isEmpty ? 'popular' : 'relevance';
   List<Map<String, dynamic>> cats = [];
+  String brand = '', cond = '', price = '';
+  bool pta = false;
+  Map<String, dynamic>? filters; // brands, price steps, new or used: only where the category has them
+  void _cat(String? c) => setState(() { cat = c; brand = cond = price = ''; pta = false; filters = null; });
 
   bool get listing => q.isNotEmpty || cat != null || widget.onSale || widget.newest;
 
   Future<Map<String, dynamic>> _load() async {
     cats = ((await Api.instance.call('GET', '/categories'))['categories'] as List).cast<Map<String, dynamic>>();
     if (!listing) return {'items': []};
-    final r = await Api.instance.call('GET', '/search?q=${Uri.encodeQueryComponent(q)}&limit=60&sort=$sort${widget.onSale && q.isEmpty ? '&onSale=1' : ''}${cat == null ? '' : '&category=${Uri.encodeQueryComponent(cat!)}'}');
+    final r = await Api.instance.call('GET', '/search?q=${Uri.encodeQueryComponent(q)}&limit=60&sort=$sort${widget.onSale && q.isEmpty ? '&onSale=1' : ''}${cat == null ? '' : '&category=${Uri.encodeQueryComponent(cat!)}'}${brand.isEmpty ? '' : '&brand=$brand'}${cond.isEmpty ? '' : '&condition=$cond'}${pta ? '&pta=1' : ''}$price');
+    if (r['filters'] is Map) filters = (r['filters'] as Map).cast<String, dynamic>();
     return r as Map<String, dynamic>;
+  }
+
+  /// New or used, PTA, brands and price steps in one row.
+  List<Widget> _facts(bool ur) {
+    final f = filters;
+    if (f == null) return const [];
+    Widget chip(String text, bool on, VoidCallback tap) => Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ChoiceChip(showCheckmark: false, label: Text(text), selected: on, onSelected: (_) => setState(tap)));
+    final steps = ((f['prices'] as List?) ?? []).cast<num>().map((n) => n.toInt()).toList();
+    String range(int i) => '${i == 0 ? '' : '&minPrice=${steps[i - 1] * 100}'}${i == steps.length ? '' : '&maxPrice=${steps[i] * 100}'}';
+    return [
+      if (f['condition'] == true) ...[
+        chip(ur ? 'نیا' : 'New', cond == 'new', () => cond = cond == 'new' ? '' : 'new'),
+        chip(ur ? 'استعمال شدہ' : 'Used', cond == 'used', () => cond = cond == 'used' ? '' : 'used'),
+      ],
+      if (f['pta'] == true) chip(ur ? 'پی ٹی اے منظور شدہ' : 'PTA approved', pta, () => pta = !pta),
+      for (final b in ((f['brands'] as List?) ?? []).cast<Map>()) chip('${b['name']}', brand == b['slug'], () => brand = brand == b['slug'] ? '' : '${b['slug']}'),
+      if (steps.isNotEmpty) for (var i = 0; i <= steps.length; i++)
+        chip(i == 0 ? (ur ? '${rs(steps[0] * 100)} تک' : 'Up to ${rs(steps[0] * 100)}') : i == steps.length ? (ur ? '${rs(steps[i - 1] * 100)} سے اوپر' : 'Above ${rs(steps[i - 1] * 100)}') : '${rs(steps[i - 1] * 100)} – ${rs(steps[i] * 100)}',
+            price == range(i), () => price = price == range(i) ? '' : range(i)),
+    ];
   }
 
   @override
@@ -105,7 +130,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
         ] : null,
       ),
       body: Loader(
-        key: ValueKey('$q|$cat|$sort'),
+        key: ValueKey('$q|$cat|$sort|$brand|$cond|$price|$pta'),
         load: _load,
         builder: (context, data, _) {
           if (!listing) {
@@ -127,13 +152,14 @@ class _BrowseScreenState extends State<BrowseScreen> {
               child: SizedBox(
                 height: 60,
                 child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), children: [
-                  if (q.isNotEmpty || widget.onSale || widget.newest) Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ChoiceChip(showCheckmark: false, label: Text(ur ? 'سب' : 'All'), selected: cat == null, onSelected: (_) => setState(() => cat = null))),
+                  if (q.isNotEmpty || widget.onSale || widget.newest) Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ChoiceChip(showCheckmark: false, label: Text(ur ? 'سب' : 'All'), selected: cat == null, onSelected: (_) => _cat(null))),
                   for (final c in chips)
                     Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ChoiceChip(showCheckmark: false, label: Text(pickText(context, c['name_en'], c['name_ur'])), selected: cat == c['slug'],
-                        onSelected: (_) => setState(() => cat = c['slug'] as String))),
+                        onSelected: (_) => _cat(c['slug'] as String))),
                 ]),
               ),
             ),
+            if (_facts(ur).isNotEmpty) SliverToBoxAdapter(child: SizedBox(height: 56, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), children: _facts(ur)))),
             if (data['correctedQuery'] != null)
               SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 16), sliver: SliverToBoxAdapter(child: Note(ur ? '”$q“ نہیں ملا۔ ${data['correctedQuery']} کے نتائج دکھائے جا رہے ہیں۔' : 'Nothing matched “$q”. Showing results for ${data['correctedQuery']}.'))),
             if (items.isEmpty)

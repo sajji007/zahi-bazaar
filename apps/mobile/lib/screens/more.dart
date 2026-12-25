@@ -6,6 +6,7 @@ import '../main.dart';
 import '../widgets.dart';
 import 'auth.dart';
 import 'chat.dart';
+import 'offers.dart';
 import 'orders.dart';
 import 'product.dart';
 
@@ -118,7 +119,7 @@ class MessagesScreen extends StatelessWidget {
               leading: Icon(n['read_at'] == null ? Icons.circle_notifications : Icons.notifications_none, color: n['read_at'] == null ? zbOrangeDeep : zbSoft),
               title: Text('${n['title']}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${n['body'] ?? ''}\n${dayText(n['created_at'] as String?, ur, time: true)}'),
-              onTap: n['event'] == 'chat.message' && (n['data'] as Map?)?['shop'] != true ? () => go(context, ChatScreen(id: '${n['data']['chatId']}')) : '${n['event']}'.startsWith('order.') && (n['data'] as Map?)?['orderId'] != null ? () => go(context, OrderDetailScreen(id: '${n['data']['orderId']}')) : null,
+              onTap: '${n['event']}'.startsWith('offer.') ? offerTap(context, (n['data'] as Map?)?['page']) : n['event'] == 'chat.message' && (n['data'] as Map?)?['shop'] != true ? () => go(context, ChatScreen(id: '${n['data']['chatId']}')) : '${n['event']}'.startsWith('order.') && (n['data'] as Map?)?['orderId'] != null ? () => go(context, OrderDetailScreen(id: '${n['data']['orderId']}')) : null,
             )),
           ]);
         },
@@ -353,6 +354,7 @@ class RingScreen extends StatelessWidget {
     final names = <String, (String, String)>{
       'orders': ur ? ('آرڈر کی خبر', 'قبول ہوا، نکلا، پہنچا') : ('Order news', 'Confirmed, on the way, delivered'),
       'chat': ur ? ('دکان کا جواب', 'چیٹ کا نیا پیغام') : ('Replies from shops', 'New chat messages'),
+      'offers': ur ? ('آفر اور کوپن', 'قیمت کم، سیل، پسند کی دکان') : ('Offers and coupons', 'Price drops, sales, shops you follow'),
       'other': ur ? ('باقی خبریں', 'مدد، اکاؤنٹ وغیرہ') : ('Everything else', 'Help, account and so on'),
     };
     return Scaffold(

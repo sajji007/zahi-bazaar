@@ -9,6 +9,7 @@ import '../widgets.dart';
 import 'auth.dart';
 import 'chat.dart';
 import 'more.dart';
+import 'offers.dart';
 import 'orders.dart';
 import 'shop_server.dart';
 
@@ -76,6 +77,9 @@ class AccountScreen extends StatelessWidget {
                 if (Flags.instance.surelyOn('chat')) row(Icons.chat_bubble_outline, ur ? 'دکانوں سے بات چیت' : 'Chats with shops', () => go(context, const ChatsScreen())),
                 row(Icons.notifications_none, ur ? 'پیغامات' : 'Messages', () => go(context, const MessagesScreen())),
                 row(Icons.notifications_active_outlined, ur ? 'اطلاعات آن / آف' : 'Notifications on / off', () => go(context, const RingScreen())),
+                if (Flags.instance.surelyOn('coupons') || Flags.instance.surelyOn('loyalty_program') || Flags.instance.surelyOn('referral_system')) row(Icons.local_offer_outlined, ur ? 'کوپن اور آفر' : 'Coupons and offers', () => go(context, const OffersScreen())),
+                if (Flags.instance.surelyOn('follow_shops')) row(Icons.storefront_outlined, ur ? 'میری پسند کی دکانیں' : 'Shops you follow', () => go(context, const FollowsScreen())),
+                if (Flags.instance.surelyOn('bulk_requests')) row(Icons.inventory_2_outlined, ur ? 'زیادہ سامان کے ریٹ' : 'Prices for many pieces', () => go(context, const RequestsScreen())),
                 if (Flags.instance.surelyOn('wishlist')) row(Icons.favorite_border, ur ? 'محفوظ چیزیں' : 'Saved items', () => go(context, const SavedScreen())),
                 if (Flags.instance.surelyOn('customer_support')) row(Icons.support_agent, ur ? 'مدد اور شکایت' : 'Help and complaints', () => go(context, const HelpScreen())),
               ],

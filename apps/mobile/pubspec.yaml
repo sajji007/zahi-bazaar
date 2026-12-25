@@ -1,7 +1,7 @@
 name: zahi_bazaar
 description: "Zahi Bazaar — Shop Local. Shop Pakistan. A Product of Zahi Tech."
 publish_to: 'none'
-version: 1.6.0+18
+version: 1.7.0+19
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

@@ -1,8 +1,12 @@
 # Builds the Android app from the work branch, uses it on an Android emulator like a person would, and puts the
-# installable app plus pictures of every screen on the "app-preview" release. Nothing here goes to Play Store.
+# installable app plus pictures of every screen on a release. Nothing here goes to Play Store.
+# A push makes a TRIAL (release "app-next"): people do not get it. The version people download (release "app-preview") changes
+# only when the owner has agreed and this is started by hand with publish = true.
 name: App preview
 on:
   workflow_dispatch:
+    inputs:
+      publish: { description: 'Give this version to people (only after the owner has agreed)', type: boolean, default: false }
   push:
     branches: [pilot-v1]
     paths: ['apps/mobile/**']
@@ -11,6 +15,7 @@ permissions:
   contents: write   # only for the app-preview release
 env:
   API_URL: https://zahi.pk
+  REL: ${{ inputs.publish && 'app-preview' || 'app-next' }}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -55,16 +60,16 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           rm -f prev.apk; gh release download app-preview -p zahi-bazaar-app.apk -O prev.apk || exit 0
-          if ! bash scripts/ci/app-key.sh check "$PWD/prev.apk"; then echo "::notice::The version before this one had another key: it has to be removed one last time."; gh release delete-asset app-preview zahi-bazaar-previous.apk -y || true; exit 0; fi
+          if ! bash scripts/ci/app-key.sh check "$PWD/prev.apk"; then echo "::notice::The version before this one had another key: it has to be removed one last time."; gh release delete-asset $REL zahi-bazaar-previous.apk -y || true; exit 0; fi
           code() { "$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)" dump badging "$1" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p"; }
           old=$(code prev.apk); new=$(code apps/mobile/out/zahi-bazaar-app.apk); echo "version code $old -> $new"
           [ "$new" -ge "$old" ] || { echo "::error::The version code went down; phones would refuse the update"; exit 1; }
           cp prev.apk apps/mobile/out/zahi-bazaar-previous.apk
-      - name: Put the app on the app-preview release
+      - name: Put the app on the release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view app-preview >/dev/null 2>&1 || gh release create app-preview --prerelease --target "$GITHUB_SHA" --title "Zahi Bazaar app preview" --notes "Test builds and pictures of the new app. Replaced on every change."
-          gh release upload app-preview apps/mobile/out/* --clobber
+          gh release view $REL >/dev/null 2>&1 || gh release create $REL --prerelease --target "$GITHUB_SHA" --title "Zahi Bazaar $REL" --notes "Builds and pictures of the app. Replaced on every change."
+          gh release upload $REL apps/mobile/out/* --clobber
   screens:
     needs: build
     runs-on: ubuntu-latest
@@ -81,7 +86,7 @@ jobs:
           cp -r "$RUNNER_TEMP/tpl/android/gradle" apps/mobile/android/
       - name: Release app to try
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release download app-preview -p zahi-bazaar-app.apk -p zahi-bazaar-previous.apk -D "$RUNNER_TEMP"
+        run: gh release download $REL -p zahi-bazaar-app.apk -p zahi-bazaar-previous.apk -D "$RUNNER_TEMP"
       - name: Allow the emulator to use the machine's speed
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -95,7 +100,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: bash scripts/ci/app-screens.sh "${{ runner.temp }}/zahi-bazaar-app.apk" "${{ runner.temp }}/zahi-bazaar-previous.apk"
-      - name: Put the pictures on the app-preview release
+      - name: Put the pictures on the release
         if: always()
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: cd apps/mobile/shots && zip -q ../app-screens.zip ./* && gh release upload app-preview ../app-screens.zip --clobber
+        run: cd apps/mobile/shots && zip -q ../app-screens.zip ./* && gh release upload $REL ../app-screens.zip --clobber

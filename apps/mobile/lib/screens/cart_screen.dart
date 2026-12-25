@@ -37,7 +37,7 @@ class _CartScreenState extends State<CartScreen> {
   final Map<String, String> want = {}; // what the customer pressed, per shop
   Map<String, dynamic>? quote;
   String? error;
-  bool busy = false, quoting = false, authed = false;
+  bool busy = false, quoting = false, authed = false, useCoins = false, noCoupon = false;
   Timer? _timer;
   int _ask = 0;
   String _optionsFor = '';
@@ -135,6 +135,7 @@ class _CartScreenState extends State<CartScreen> {
   Map<String, dynamic> _body(List<_Shop> s) => {
         'items': [for (final x in s) for (final l in x.lines) {'variantId': l.variantId, 'qty': l.qty, 'method': x.method}],
         'paymentMethod': s.every((x) => x.method == 'pickup') ? 'pay_at_pickup' : 'cod',
+        'autoCoupon': !noCoupon, 'useCoins': useCoins,
         if (saved != null) 'addressId': addressId
         else 'guest': {'name': name.text.trim(), 'phone': phone.text.trim(), 'line1': line1.text.trim(), if (landmark.text.trim().isNotEmpty) 'landmark': landmark.text.trim(),
           'cityId': Api.instance.cityId, 'areaId': Place.instance.areaId},
@@ -194,6 +195,37 @@ class _CartScreenState extends State<CartScreen> {
         ]),
       );
 
+  /// What was taken off, line by line, and the coins that can be used.
+  List<Widget> _less() {
+    final q = quote;
+    if (q == null) return const [];
+    num n(Object? x) => (x as num?) ?? 0;
+    final coins = q['coins'] as Map?, usable = n(coins?['usable']), deal = n(q['dealDiscount']), coupon = n(q['couponDiscount']);
+    final spent = n(coins?['used']) > 0 ? n(coins?['value']) : 0, rest = n(q['discountTotal']) - deal - coupon - spent;
+    return [
+      if (deal > 0) _sum(ur ? 'ڈیل کی رعایت' : 'Deal', '− ${rs(deal)}'),
+      if (coupon > 0) _sum(ur ? 'کوپن' : 'Coupon', '− ${rs(coupon)}'),
+      if (coupon > 0 && q['couponAuto'] == true) Align(alignment: AlignmentDirectional.centerStart, child: TextButton(onPressed: () { noCoupon = true; _changed(); }, child: Text(ur ? 'کوپن نہ لگائیں' : 'Do not use the coupon'))),
+      if (spent > 0) _sum(ur ? 'کوائن' : 'Coins', '− ${rs(spent)}'),
+      if (rest > 0) _sum(ur ? 'ڈیلیوری مفت' : 'Free delivery', '− ${rs(rest)}'),
+      if (usable > 0) CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: useCoins, onChanged: (v) { useCoins = v ?? false; _changed(); },
+          title: Text(ur ? '$usable کوائن لگائیں، ${rs(n(coins?['value']))} کم' : 'Use $usable coins, ${rs(n(coins?['value']))} less')),
+    ];
+  }
+
+  /// "Add Rs 500 more, delivery is free."
+  Widget _freeBar(_Shop s) {
+    final o = s.options.where((x) => x['method'] == s.method).firstOrNull, above = o?['freeAbove'] as num?;
+    if (!Flags.instance.surelyOn('free_delivery_bar') || above == null || above <= 0 || ((o?['charge'] as num?) ?? 0) == 0) return const SizedBox.shrink();
+    final left = above - s.sum, done = left <= 0;
+    return Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: done ? const Color(0xFFDDF7E8) : const Color(0xFFFFF3D1), borderRadius: BorderRadius.circular(16)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(done ? (ur ? 'اس دکان کی ڈیلیوری مفت' : 'Free delivery from this shop') : (ur ? 'اتنا اور لیں: ${rs(left)}، ڈیلیوری مفت' : 'Add ${rs(left)} more, delivery is free'), style: const TextStyle(color: zbNavy)),
+          const SizedBox(height: 7),
+          ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: (s.sum / above).clamp(0, 1).toDouble(), minHeight: 7, color: done ? zbGreen : zbOrangeDeep, backgroundColor: const Color(0x22000000))),
+        ]));
+  }
+
   Widget _areaField() => PickField(label: ur ? 'علاقہ / محلہ' : 'Area', hint: ur ? 'اپنا علاقہ چنیں' : 'Choose your area', value: Place.instance.areaId,
       items: [for (final a in Place.instance.areas) (a['id'] as String, pickText(context, a['name_en'], a['name_ur']))], onChanged: Place.instance.choose);
 
@@ -228,6 +260,7 @@ class _CartScreenState extends State<CartScreen> {
               price: (o['charge'] as num) == 0 || (o['freeAbove'] != null && s.sum >= (o['freeAbove'] as num)) ? (ur ? 'مفت' : 'Free') : rs(o['charge'] as num),
               onTap: () { setState(() => want[s.name] = o['method'] as String); _later(); },
             ),
+          _freeBar(s),
           if (options != null && !s.options.any((o) => o['method'] != 'pickup')) ...[
             const SizedBox(height: 12),
             if (destArea != null || Place.instance.areas.isEmpty)
@@ -294,7 +327,7 @@ class _CartScreenState extends State<CartScreen> {
         Panel(child: Column(children: [
           _sum(ur ? 'سامان' : 'Items', rs(quote == null ? cart.fold<num>(0, (n, l) => n + l.unitPrice * l.qty) : quote!['itemsTotal'] as num)),
           _sum(ur ? 'ڈیلیوری' : 'Delivery', quote == null ? (quoting ? '…' : '—') : (quote!['shippingTotal'] as num) == 0 ? (ur ? 'مفت' : 'Free') : rs(quote!['shippingTotal'] as num)),
-          if (((quote?['discountTotal'] as num?) ?? 0) > 0) _sum(ur ? 'رعایت' : 'Discount', '− ${rs(quote!['discountTotal'] as num)}'),
+          ..._less(),
           if (((quote?['taxTotal'] as num?) ?? 0) > 0) _sum(ur ? 'ٹیکس' : 'Tax', rs(quote!['taxTotal'] as num)),
           const Divider(color: zbLine),
           _sum(ur ? 'کل' : 'Total', quote == null ? (quoting ? '…' : '—') : rs(quote!['grandTotal'] as num), big: true),

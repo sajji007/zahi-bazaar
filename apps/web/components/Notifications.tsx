@@ -25,7 +25,7 @@ export function NotificationBell() {
     }).catch(() => setItems([]));
   };
   const mine = (n: N) => n.data?.sellerId === 'a0000000-0000-4000-8000-000000000001' ? '/admin/store' : '/seller';   // the Official Store is run from the admin side
-  const href = (n: N) => n.event.startsWith('staff.') ? n.data?.link : n.event === 'chat.message' ? (n.data?.shop ? `${mine(n)}?tab=chat&chat=${n.data.chatId}` : `/chat?id=${n.data.chatId}`) : n.data?.orderId ? `/orders/${n.data.orderId}` : n.data?.sellerOrderId && n.event === 'order.new' ? `${mine(n)}?tab=orders` : n.data?.sellerId ? mine(n) : n.data?.sellerOrderId ? '/orders' : null;
+  const href = (n: N) => n.event.startsWith('staff.') ? n.data?.link : n.event.startsWith('offer.') ? n.data?.page ?? '/account/offers' : n.event === 'order.bulk' ? `${mine(n)}?tab=offers` : n.event === 'chat.message' ? (n.data?.shop ? `${mine(n)}?tab=chat&chat=${n.data.chatId}` : `/chat?id=${n.data.chatId}`) : n.data?.orderId ? `/orders/${n.data.orderId}` : n.data?.sellerOrderId && n.event === 'order.new' ? `${mine(n)}?tab=orders` : n.data?.sellerId ? mine(n) : n.data?.sellerOrderId ? '/orders' : null;
   return (
     <span style={{ position: 'relative' }}>
       <a href="#" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} onClick={(e) => { e.preventDefault(); toggle(); }} className="zh-bell">

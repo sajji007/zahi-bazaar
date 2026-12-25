@@ -9,11 +9,13 @@ import '../root.dart';
 import '../widgets.dart';
 import 'chat.dart';
 import 'more.dart';
+import 'offers.dart';
 import 'store.dart';
 
 class ProductScreen extends StatefulWidget {
-  const ProductScreen({super.key, required this.slug});
+  const ProductScreen({super.key, required this.slug, this.qty = 1});
   final String slug;
+  final int qty; // from an agreed price for many pieces
   @override
   State<ProductScreen> createState() => _ProductScreenState();
 }
@@ -22,7 +24,9 @@ class _ProductScreenState extends State<ProductScreen> {
   Map<String, dynamic>? data;
   Object? error;
   String? method;
-  int qty = 1, variant = 0, pic = 0;
+  int variant = 0, pic = 0;
+  late int qty = widget.qty;
+  Map<String, dynamic>? mine; // what is this person's own here: coupons, reminder
 
   @override
   void initState() {
@@ -43,6 +47,12 @@ class _ProductScreenState extends State<ProductScreen> {
     try {
       final d = await Api.instance.call('GET', '/products/${widget.slug}${area == null ? '' : '?area=$area'}');
       if (mounted) setState(() { data = d as Map<String, dynamic>; error = null; });
+      if (mine == null && await Api.instance.loggedIn) {
+        try {
+          final m = await Api.instance.call('GET', '/offers/state?product=${d['product']['id']}');
+          if (mounted) setState(() => mine = m as Map<String, dynamic>);
+        } catch (_) {}
+      }
     } catch (e) {
       if (mounted) setState(() => error = e);
     }
@@ -70,7 +80,7 @@ class _ProductScreenState extends State<ProductScreen> {
     final about = pickText(context, p['description_en'], p['description_ur']);
     String option(Map<String, dynamic> x) => ((x['options'] as Map?) ?? {}).values.join(' / ');
     final canAdd = v != null && stock > 0 && !closed && (chosen != null || (area == null && areas.isNotEmpty));
-    CartLine line() => CartLine(variantId: v!['id'] as String, qty: qty, method: chosen ?? 'seller_delivery', title: '${p['title_en']}', titleUr: p['title_ur'] as String?,
+    CartLine line() => CartLine(variantId: v!['id'] as String, qty: qty.clamp(1, stock < 1 ? 1 : stock), method: chosen ?? 'seller_delivery', title: '${p['title_en']}', titleUr: p['title_ur'] as String?,
         slug: p['slug'] as String?, image: media.firstOrNull?['storage_key'] as String?, storeSlug: p['store_slug'] as String?, option: option(v), unitPrice: price, storeName: '${p['store_name']}');
     final list = ((v?['price'] as num?) ?? 0).toInt(), rated = (p['rating_count'] as num?) ?? 0, sold = (p['sold_count'] as num?) ?? 0;
     return Scaffold(
@@ -142,10 +152,19 @@ class _ProductScreenState extends State<ProductScreen> {
           else Text(ur ? 'ابھی کوئی رائے نہیں' : 'No reviews yet', style: const TextStyle(color: zbSoft)),
           if (sold > 0) Flexible(child: Text(ur ? '  ·  $sold فروخت' : '  ·  $sold sold', overflow: TextOverflow.ellipsis, style: const TextStyle(color: zbSoft))),
         ])),
+        Marks(data!['about'] as Map?, promise: (data!['returnPolicy'] as Map?)?['promise'] == true, days: (data!['returnPolicy'] as Map?)?['windowDays']),
+        for (final c in ((data!['coupons'] as List?) ?? []).cast<Map<String, dynamic>>()) CouponTicket(c, key: ValueKey(c['id']), collected: ((mine?['coupons'] as List?) ?? []).contains(c['id'])),
+        if (p['store_verified'] == true && Flags.instance.surelyOn('verified_badge')) const Padding(padding: EdgeInsets.only(bottom: 6), child: CheckedShop()),
         Panel(padding: EdgeInsets.zero, child: ListTile(leading: ShopLogo('${p['store_name']}', size: 42), title: Text('${p['store_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(p['store_verified'] == true ? (ur ? 'تصدیق شدہ دکان' : 'Verified shop') : '${p['origin_city_name'] ?? ''}'), trailing: const Icon(Icons.chevron_right), onTap: () => go(context, StoreScreen(slug: p['store_slug'] as String)))),
+            subtitle: Text('${p['origin_city_name'] ?? ''}'), trailing: const Icon(Icons.chevron_right), onTap: () => go(context, StoreScreen(slug: p['store_slug'] as String)))),
         if (Flags.instance.surelyOn('chat')) Padding(padding: const EdgeInsets.only(bottom: 12), child: SizedBox(width: double.infinity, child: OutlinedButton.icon(
             onPressed: () => askShop(context, '${p['store_slug']}', productSlug: '${p['slug']}', about: title), icon: const Icon(Icons.chat_bubble_outline, size: 20), label: Text(ur ? 'دکان سے پوچھیں' : 'Ask the shop')))),
+        if (data!['comingSale'] is Map) Panel(child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${ur ? 'سیل شروع ہوگی' : 'Sale starts'} ${whenText(data!['comingSale']['starts_at'])}', style: const TextStyle(color: zbSoft)), Text(rs(data!['comingSale']['price'] as num?), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))]),
+          if (DateTime.tryParse('${data!['comingSale']['starts_at']}') != null) CountdownText(DateTime.parse('${data!['comingSale']['starts_at']}')),
+          RemindButton(productId: '${p['id']}', on: mine?['reminded'] == true),
+        ])),
+        for (final d in ((data!['deals'] as List?) ?? []).cast<Map<String, dynamic>>()) DealBox(d, here: widget.slug),
         if (closed) Note('${p['store_name']} ${ur ? 'ابھی بند ہے' : 'is closed right now'}${(p['storeOpen'] as Map)['opensText'] != null ? ' · ${(p['storeOpen'] as Map)['opensText']}' : ''}', bad: true),
         if (variants.length > 1) Padding(padding: const EdgeInsets.only(bottom: 12), child: Wrap(spacing: 8, children: [
           for (var i = 0; i < variants.length; i++)
@@ -153,7 +172,7 @@ class _ProductScreenState extends State<ProductScreen> {
         ])),
         Padding(padding: const EdgeInsets.only(bottom: 12), child: Row(children: [
           Expanded(child: Text(ur ? 'تعداد' : 'Quantity', style: const TextStyle(fontWeight: FontWeight.w700))),
-          QtyStepper(qty: qty, max: stock.clamp(1, 100), onChanged: (n) => setState(() => qty = n)),
+          QtyStepper(qty: qty, max: stock.clamp(1, 1000), onChanged: (n) => setState(() => qty = n)),
         ])),
         Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(ur ? 'سامان کیسے ملے گا؟' : 'How you get it', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
@@ -171,28 +190,30 @@ class _ProductScreenState extends State<ProductScreen> {
             onTap: () => setState(() => method = o['method'] as String),
           ),
         ])),
+        if (Flags.instance.surelyOn('bulk_requests')) Padding(padding: const EdgeInsets.only(bottom: 12), child: SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () => askForMany(context, '${p['id']}'), icon: const Icon(Icons.inventory_2_outlined, size: 20), label: Text(ur ? 'زیادہ چاہییں؟ ریٹ پوچھیں' : 'Need many? Ask for a price')))),
+        SpecTable(data!['about'] as Map?),
         if (about.isNotEmpty) Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(ur ? 'تفصیل' : 'About this item', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)), const SizedBox(height: 6), Text(about)])),
         Text((data!['returnPolicy'] as Map?)?['returnable'] == true
             ? (ur ? 'ڈیلیوری کے ${data!['returnPolicy']['windowDays']} دن کے اندر واپسی ہو سکتی ہے۔' : 'Can be returned within ${data!['returnPolicy']['windowDays']} days of delivery.')
             : (ur ? 'یہ چیز واپس نہیں ہوتی۔' : 'This item cannot be returned.'), style: const TextStyle(color: zbSoft)),
         ])),
-        if (p['category_slug'] != null) _Alike(slug: widget.slug, category: '${p['category_slug']}'),
+        _Alike(slug: widget.slug),
       ]),
     );
   }
 }
 
-/// Other items of the same category. Nothing shows when there are none or the internet is gone.
+/// Items like this one, the nearest first. Nothing shows when there are none or the internet is gone.
 class _Alike extends StatefulWidget {
-  const _Alike({required this.slug, required this.category});
-  final String slug, category;
+  const _Alike({required this.slug});
+  final String slug;
   @override
   State<_Alike> createState() => _AlikeState();
 }
 
 class _AlikeState extends State<_Alike> {
-  late final Future<dynamic> load = Api.instance.call('GET', '/search?category=${Uri.encodeQueryComponent(widget.category)}&limit=13');
+  late final Future<dynamic> load = Api.instance.call('GET', '/products/${widget.slug}/similar');
   @override
   Widget build(BuildContext context) => FutureBuilder<dynamic>(
         future: load,

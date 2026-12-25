@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'demo.dart';
 
-/// Show/hide switches from Super Admin → Feature Manager. Read from the server at start, every minute and whenever
+/// Show/hide switches from Super Admin → Feature Manager. Read from the server at start, every three minutes while it is in front, and whenever
 /// the app comes back to the screen, so a switch takes effect without a new app version.
 class Flags with WidgetsBindingObserver {
   Flags._();
@@ -13,7 +13,7 @@ class Flags with WidgetsBindingObserver {
   final ValueNotifier<Map<String, bool>> values = ValueNotifier<Map<String, bool>>({});
   /// Set when Settings Center → "Minimum Android app version" is newer than this app: the message to show.
   final ValueNotifier<String?> mustUpdate = ValueNotifier<String?>(null);
-  static const appVersion = '1.6.0', appBuild = 18;
+  static const appVersion = '1.7.0', appBuild = 19;
   /// Whether the server can send codes by email (forgotten password, confirming an address).
   final ValueNotifier<bool> emailCodes = ValueNotifier<bool>(false);
   static bool older(String a, String b) {
@@ -41,7 +41,7 @@ class Flags with WidgetsBindingObserver {
       if (saved != null) values.value = (jsonDecode(saved) as Map).map((k, v) => MapEntry('$k', v == true));
     } catch (_) {}
     WidgetsBinding.instance.addObserver(this);
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
+    _timer = Timer.periodic(const Duration(minutes: 3), (_) { if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) refresh(); });
     unawaited(refresh());
   }
 
