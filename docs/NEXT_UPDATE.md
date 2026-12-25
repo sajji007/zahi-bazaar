@@ -37,6 +37,13 @@ The owner goes through the admin panel part by part and collects points here. **
 18. **Only zahi.pk, bazaar.zahi.pk must not run any more** (his words, 25 Dec 2026, 23:13). Browsers are already led to zahi.pk; all new apps (customer 1.6.0, admin 1.1.0, seller and rider 1.0.0, Windows 0.6.1) use zahi.pk only.
     Still open: once he says the new apps are installed, close bazaar.zahi.pk completely (also the API for the old apps).
 
+## Next joint update (list opened 26 Dec 2026; nothing built yet, nothing goes live without his yes)
+
+From Daraz, his yes on 26 Dec 2026, 01:21 ("Han g likh lo"):
+- A. **Follow a shop**: the customer hears of its new items and offers; the shop sees its number of followers. With an On/Off switch.
+- B. **"Is jaisi aur cheezein"**: similar items on the item page (same category and city first).
+- C. **Price drop**: a message when the price of a wishlist item falls.
+
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
 Not wanted: photos in chat.
 
