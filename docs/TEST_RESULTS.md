@@ -1,5 +1,10 @@
 # Test Results
 
+> 2026-12-26: 206 server tests pass in 22 files (new: offers.test.ts 20, security.test.ts 9). Real browser: `scripts/e2e/offers-flow.py` (sign with a finger, approve, badge, amounts then switch, deal, follow, collect, coupon taken off in the
+> cart, order) and joint-flow.py pass; fit-check: 427 screens, 0 problems. App 1.7.0 on an emulator (run 51848920322): analyze, tests, build, installs over 1.6.0, opens the live site. Rehearsal on a copy of the live data passed.
+> Load on the 2-core test machine: 200 people at once, 426 answers a second, 95% within 1.1 s, no error; with 20,000 items every page's data within 60 ms. **Not tried:** the live site under load, a real phone, the new app screens against the new
+> server (they are tested as single parts and appear only when the server has the update), a rider's one trip on the road.
+
 > 2026-12-25 night: 177 server tests pass in 20 files (new: reminders.test.ts, 4). `scripts/e2e/fit-check.py`: 384 screens (website, shop, rider, admin; 320 to 412 px wide; English and Urdu) without anything cut off or wider than the screen; the check finds a page broken on purpose.
 > `scripts/e2e/joint-flow.py` in a real browser: rider applies with two photos, the owner sees them and approves, duty on; category off and on; ring switch remembered; login with and without the tick after closing.
 > On a test phone (run 51811389701): admin, seller and rider app each: ring, tap, save a file, print, no internet, logout; the admin app updated over 1.0.0 and said that the website is down. Not tried: a real phone, a real rider delivery with the new screens.

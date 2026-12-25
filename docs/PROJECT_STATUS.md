@@ -1,5 +1,10 @@
 # Zahi Bazaar — Project Status
 
+> 2026-12-26, **built, NOT live, waits for the owner's yes**: list A to T of NEXT_UPDATE.md on the server, website, shop, admin and customer app 1.7.0+19; the shop's agreement with a signature; NTN/STRN and the monthly tax list;
+> deleting old identity papers; security tests on every address; content security policy; about a sixth of the server requests per visit. Migrations 0024 and 0025, seeds 0018 to 0020 (rehearsed on a copy of the live data, run 51849863091).
+> The five features that cost the owner money (coins, friend, late, price fell, one trip) are Off and refuse to turn on until he writes the amounts in Admin > Offer aur inaam.
+> Trial builds of the customer app go to the release `app-next`; people get a version only through `app-preview.yml` with publish = true.
+
 > 2026-12-25 night, joint update, **LIVE** since 22:50 with the owner's yes (22:31), backup and rehearsal first: points 1 to 17 of NEXT_UPDATE.md. **The main address is zahi.pk** (Zahi Tech is at tech.zahi.pk; workflow `main-address.yml`, `to: tech` is the way back); deploy with `-f main_domain=zahi.pk`. bazaar.zahi.pk keeps serving the API and the older apps and leads browsers to zahi.pk. Three working apps from `apps/admin-android` (admin 1.1.0, seller 1.0.0 `pk.zahi.bazaar.seller`,
 > rider 1.0.0 `pk.zahi.bazaar.rider`), customer app 1.6.0; rider applications with identity card; notification switches per person and app; a switch per category; "Login yaad rakhein"; versions (`GET /v1/apps`, page `/get`);
 > the owner's app says when the website does not answer (only while that app is watching on his phone). Migrations 0021 to 0023, seeds 0013 to 0017.

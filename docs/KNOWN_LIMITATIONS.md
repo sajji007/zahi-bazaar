@@ -1,5 +1,9 @@
 # Known Limitations
 
+> 2026-12-26: the agreement and policy texts were written for this marketplace, not by a lawyer; a signature on the phone proves the login, name, time and exact words, not the identity itself (that is the identity card). The system keeps the tax
+> numbers and makes the monthly list; it does not withhold or pay tax. "Price fell" watches the shop's own price of the same item. Specifications and brands are typed by the shops and only as right as they write them.
+> Free plans: 100,000 server requests a day (about 2,500 visits by our count of 40 requests each), 500 MB database, 5 GB of data a month from it. When the daily requests are used up the site stops until the next day.
+
 > 2026-12-24: the admin app asks for news about once a minute; when the phone sleeps deeply this can take up to about 10 minutes, longer on phones that stop apps to save battery (allow the app in the battery settings).
 > A mohalla is chosen by location only after the owner has placed it on the map. The nearest open town counts within 40 km, a mohalla within 3 km, as a straight line.
 
@@ -23,7 +27,7 @@ Date: 2026-12-23. The full list with every requirement is in FEATURE_GAP_ANALYSI
 - Chat is text only, no photos. Zahi Bazaar staff cannot read conversations; a complaint goes through Help.
 - A return gives the money back; swapping for another item is not built. The app cannot attach photos to a return (the website can).
 - Courier steps and the parcel coming back are written by hand; courier cash is checked per company, not per parcel.
-- Referral, loyalty, sponsored products, product videos and franchise are not built; their switches refuse to turn on.
+- Sponsored products, product videos and franchise are not built; their switches refuse to turn on.
 - Settings for one shop or one category work at checkout and in admin, not in every product list.
 - Search forgives small mistakes and common Roman Urdu words; it does not know every spelling.
 - A monthly shop fee is charged by a click, not by itself.

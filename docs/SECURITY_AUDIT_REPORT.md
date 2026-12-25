@@ -40,3 +40,23 @@ email needs the password; a new password ends all sessions. The staff page answe
 | Secrets | only in server secrets; settings refuse anything that looks like one |
 
 Weekly payouts are prepared by the system, so with one owner the same person can approve and pay. With a second finance person this can be split.
+
+## 26 December 2026, before a larger launch
+
+Method: automatic attacks on all addresses of the API (`apps/api/test/security.test.ts`, runs with every change), reading the code, a real browser. Not an outside penetration test; the live site was not attacked.
+
+| # | Finding | Severity | State |
+|---|---|---|---|
+| T1 | New personal facts (following, collected coupons) had been put into pages that are kept near all visitors for 30 seconds, so one customer's could have reached another. Found before going live | High | Fixed: asked separately; a test compares every kept page with and without a login |
+| T2 | The staff's note on an item (`moderation_note`) and deletion facts were part of the public item page. **This is so on the live site until this update** | Low | Fixed |
+| T3 | No content security policy: a script slipped into a page could have sent a login elsewhere | Medium | Fixed: pages may talk only to our own server; eases S10 |
+| T4 | Limits per internet address (10 new accounts an hour, 20 logins in 15 minutes) would have locked out customers of a mobile company who share one address | Medium (launch) | Fixed: wider per address; guessing is stopped per account |
+| T5 | Changing an item without sending its title ended in a server error | Low | Fixed |
+| T6 | A page asked the server up to 80 times, so the free daily allowance would have ended after about 1,200 first visits, and one person with a script could use it up | High (launch) | Eased: about 14 requests; files are given out without the server. A paid plan is still needed for a big launch |
+| T7 | Passwords are hashed with 10,000 rounds because the free plan allows 10 ms of computing | Medium | **Open**: 100,000 rounds as soon as the paid Workers plan is on (one line; old passwords are renewed at the next login if that is added) |
+| T8 | The repository is public (S12) | Medium | **Owner**. The apps are downloaded from its releases, so another place for the files comes first |
+| T9 | Someone who knows an account's number or email can lock it for 15 minutes with five wrong passwords | Low | **Open**, usual trade-off |
+
+Checked and in order: every non-public address refuses visitors; another shop's items, orders, coupons, deals, requests, papers and staff cannot be reached through one's own shop; another customer's orders, chats, addresses neither; prices from the
+client are ignored; forged, changed and unsigned logins; logout and stopped accounts end at once; signing up with a higher role; the same coupon or coins in several orders at the same moment; rubbish on every address as visitor, customer, shop and
+admin (no crash); no known problems in outside packages; no secret in the git history; restore of an encrypted backup (rehearsal).
