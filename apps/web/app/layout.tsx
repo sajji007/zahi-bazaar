@@ -7,7 +7,7 @@ import { THEME_SCRIPT } from '@/lib/theme-script';
 import { Shell } from '@/components/Shell';
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://bazaar.zahi.pk'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://zahi.pk'),
   title: { default: 'Zahi Bazaar — Shop Local. Shop Pakistan.', template: '%s | Zahi Bazaar' },
   description: 'Zahi Bazaar (زاہی بازار) — local and nationwide shopping with cash on delivery. A product of Zahi Tech.',
   applicationName: 'Zahi Bazaar',

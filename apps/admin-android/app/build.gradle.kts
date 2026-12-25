@@ -18,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 34
         // the test build talks to a small pretend server on the machine that runs the emulator
-        val site = (project.findProperty("site") as String?) ?: "https://bazaar.zahi.pk"
+        val site = (project.findProperty("site") as String?) ?: "https://zahi.pk"
         buildConfigField("String", "SITE", "\"$site\"")
         buildConfigField("int", "EVERY_SECONDS", (project.findProperty("every") as String?) ?: "60")
         manifestPlaceholders["cleartext"] = site.startsWith("http://").toString()

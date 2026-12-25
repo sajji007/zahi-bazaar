@@ -3,7 +3,9 @@
 import type { Env, Sql, Db } from '../env';
 import { deliverPush } from './push';
 import { AppError } from '../lib/errors';
-import { notify } from './core';
+import { enqueueJob, notify, notifyStaff, shopPeople } from './core';
+import { openState, type Hours } from './hours';
+import { OFFICIAL } from './notice-kinds';
 import { applyCommissionLimit, createSettlement } from './finance';
 import { transition } from './orders';
 import { getSetting } from './settings';
@@ -28,6 +30,22 @@ const handlers: Record<string, Handler> = {
         await db`INSERT INTO fraud_flags (rule, subject_type, subject_id, severity, detail)
                  VALUES ('repeated_failed_cod', 'user', ${o.customer_id as string}, 'high', ${db.json({ failedCod: f.n, orderId: o.id } as never)})`;
     }
+  },
+  // The numbers of the last 24 hours: one message to the owner, one to every shop that had an order.
+  'summary.daily': async (db) => {
+    const rs = (n: unknown) => `Rs. ${Math.round(Number(n) / 100).toLocaleString('en')}`;
+    const rows = await db`SELECT so.seller_id, count(*) FILTER (WHERE so.created_at > now() - interval '1 day')::int AS fresh,
+          count(*) FILTER (WHERE d.at IS NOT NULL)::int AS done, coalesce(sum(so.items_total - so.seller_discount) FILTER (WHERE d.at IS NOT NULL), 0) AS sale,
+          coalesce(sum(so.commission_total) FILTER (WHERE d.at IS NOT NULL), 0) AS commission,
+          count(*) FILTER (WHERE so.status = 'pending')::int AS waiting
+        FROM seller_orders so LEFT JOIN LATERAL (SELECT e.created_at AS at FROM order_events e WHERE e.order_id = so.order_id AND e.seller_order_id = so.id AND e.to_status = 'delivered' AND e.created_at > now() - interval '1 day' LIMIT 1) d ON true
+       WHERE so.created_at > now() - interval '60 days' GROUP BY so.seller_id`;
+    const sum = (k: string) => rows.reduce((a, r) => a + Number(r[k]), 0);
+    const own = rows.find((r) => r.seller_id === OFFICIAL);
+    await notifyStaff(db, 'alert_summary', 'finance.view', `Aaj: ${sum('fresh')} naye order`, `${sum('done')} pohanche, sale ${rs(sum('sale'))}, commission ${rs(sum('commission'))}${sum('waiting') ? `, ${sum('waiting')} jawab ke intezar mein` : ''}${own && (own.fresh || own.done) ? `. Aap ka Official Store: ${own.fresh} naye, ${rs(own.sale)}` : ''}`, '/admin');
+    if ((await db`SELECT 1 FROM feature_flags WHERE key = 'shop_summary' AND NOT enabled`).length) return;
+    for (const r of rows) if (r.seller_id !== OFFICIAL && (r.fresh || r.done))
+      for (const u of await shopPeople(db, r.seller_id as string)) await notify(db, u, 'seller.summary', `Aaj aap ki dukaan: ${r.fresh} naye order`, `${r.done} pohanche, sale ${rs(r.sale)}${r.waiting ? `, ${r.waiting} jawab ke intezar mein` : ''}`, { sellerId: r.seller_id });
   },
 };
 
@@ -67,6 +85,8 @@ export async function housekeeping(sql: Sql, slowParts = true) {
   await part('pickupsExpired', () => expirePickups(sql));
   await part('scheduled', () => runProductSchedule(sql));
   await part('lowStock', () => lowStockAlerts(sql));
+  await part('lateOrders', () => lateOrders(sql));
+  await part('summary', () => planSummary(sql));
   if (!slowParts) return out;      // the parts below look at every shop; once an hour is enough
   await part('commissionLimit', () => commissionLimits(sql));
   await part('settlements', () => prepareSettlements(sql));
@@ -105,6 +125,44 @@ async function runProductSchedule(sql: Sql): Promise<number> {
   const off = await sql`UPDATE products SET status = 'archived', unpublish_at = NULL, updated_at = now()
      WHERE status = 'published' AND deleted_at IS NULL AND unpublish_at <= now() RETURNING id`;
   return on.length + off.length;
+}
+
+/** An order the shop has not accepted: the shop's phone rings again after the time of its category, the owner is told after twice that time.
+ *  Only minutes while the shop is open count. The order with things from several categories follows the shortest time. */
+export async function lateOrders(sql: Sql): Promise<number> {
+  if ((await sql`SELECT 1 FROM feature_flags WHERE key = 'order_reminder' AND NOT enabled`).length) return 0;
+  const general = Number(await getSetting(sql as unknown as Db, 'seller.accept_minutes', {}, 1440));
+  const rows = await sql`SELECT so.id, so.sub_number, so.seller_id, st.name AS shop, st.opens_at, st.closes_at, st.closed_days, st.is_closed_now,
+        coalesce(w.waited_seconds, 0) AS waited, coalesce(w.step, 0) AS step, extract(epoch FROM now() - coalesce(w.checked_at, so.created_at))::int AS since,
+        (SELECT min(t.m) FROM (SELECT coalesce(ca.accept_minutes, up.accept_minutes, ${general}::int) AS m FROM order_items oi JOIN product_variants v ON v.id = oi.variant_id JOIN products p ON p.id = v.product_id
+            JOIN categories ca ON ca.id = p.category_id LEFT JOIN categories up ON up.id = ca.parent_id WHERE oi.seller_order_id = so.id) t WHERE t.m > 0) AS allowed
+      FROM seller_orders so JOIN stores st ON st.id = so.store_id LEFT JOIN order_waits w ON w.seller_order_id = so.id
+     WHERE so.status = 'pending' AND coalesce(w.step, 0) < 2 AND so.created_at > now() - interval '7 days' ORDER BY so.created_at LIMIT 200`;
+  let n = 0;
+  for (const r of rows) {
+    if (!r.allowed) continue;
+    // the timer comes every five minutes; after a gap no more than ten count, so a closed night is never added at once
+    const waited = Number(r.waited) + (openState(r as Hours).open ? Math.min(Math.max(0, Number(r.since)), 600) : 0), late = waited / 60 / Number(r.allowed);
+    const step = Number(r.step) === 0 && late >= 1 ? 1 : Number(r.step) === 1 && late >= 2 ? 2 : Number(r.step);
+    await sql.begin(async (t) => {
+      const tx = t as unknown as Db;
+      const [w] = await tx`INSERT INTO order_waits (seller_order_id, waited_seconds, step) VALUES (${r.id as string}, ${waited}, ${step})
+          ON CONFLICT (seller_order_id) DO UPDATE SET waited_seconds = excluded.waited_seconds, step = excluded.step, checked_at = now() WHERE order_waits.step = ${Number(r.step)} RETURNING step`;
+      if (!w || step === Number(r.step)) return;
+      n++;
+      if (step === 1) for (const u of await shopPeople(tx, r.seller_id as string)) await notify(tx, u, 'order.reminder', 'Order jawab ke intezar mein hai', `Order ${r.sub_number} abhi tak qabool nahi hua. Gahak intezar kar raha hai.`, { sellerOrderId: r.id, sellerId: r.seller_id });
+      else await notifyStaff(tx, 'alert_late_orders', 'orders.view_all', 'Dukaan ne order ka jawab nahi diya', `${r.shop}: order ${r.sub_number}. Dukaandar ko call karein.`, r.seller_id === OFFICIAL ? '/admin/store?tab=orders' : '/admin/orders');
+    });
+  }
+  return n;
+}
+
+/** Once a day, from the hour in the settings (Pakistan time). */
+async function planSummary(sql: Sql): Promise<number> {
+  const pk = new Date(Date.now() + 5 * 3600_000);
+  if (pk.getUTCHours() < Number(await getSetting(sql as unknown as Db, 'marketplace.summary_hour', {}, 22))) return 0;
+  await enqueueJob(sql as unknown as Db, 'summary.daily', {}, `summary:${pk.toISOString().slice(0, 10)}`);
+  return 1;
 }
 
 /** One message when stock falls to the alert level; the next one only after it has been refilled and falls again. */

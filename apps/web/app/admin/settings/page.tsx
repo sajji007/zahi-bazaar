@@ -14,7 +14,7 @@ const EASY: { title: string; icon: string; color: string; link?: [string, string
   { title: 'Zaban', icon: 'globe', color: '#C6E6FF', items: [['general.default_locale', 'Pehli zaban', 'Naya aadmi website isi zaban mein dekhega. Woh khud badal sakta hai']] },
   { title: 'Order', icon: 'cart', color: '#FF7A1F', items: [
     ['marketplace.min_order_value', 'Kam se kam order', 'Is se chhota order nahi hoga. Khali = koi had nahi'], ['payment.cod_max_order_value', 'Nakad par bara order', 'Is se bara order cash par nahi hoga. Khali = koi had nahi'],
-    ['marketplace.max_items_per_order', 'Aik order mein kitne adad', 'Is se zyada adad aik sath nahi'], ['marketplace.customer_cancel_until', 'Gahak kab tak cancel kare', '']] },
+    ['marketplace.max_items_per_order', 'Aik order mein kitne adad', 'Is se zyada adad aik sath nahi'], ['seller.accept_minutes', 'Order qabool karne ka aam waqt (minute)', 'Jis category ka apna waqt na ho. 1440 = 1 din, 0 = yaad-dehani nahi'], ['marketplace.summary_hour', 'Raat ka khulasa kitne baje', '0 se 23 tak. 22 = raat 10 baje'], ['marketplace.customer_cancel_until', 'Gahak kab tak cancel kare', '']] },
   { title: 'Delivery', icon: 'truck', color: '#FFD12E', items: [
     ['delivery.default_seller_charge', 'Nayi dukaan ka delivery charge', 'Dukaandar ise apne liye badal sakta hai'], ['delivery.free_delivery_above', 'Itne se upar delivery muft', 'Yeh kharcha aap uthate hain. Khali = band'], ['rider_delivery_charge', 'Zahi rider ka charge', 'Jab Zahi ka rider le kar jaye']] },
   { title: 'Dukaandar', icon: 'shop', color: '#FFC3DC', link: ['/admin/commission', 'Commission yahan rakhein'], items: [

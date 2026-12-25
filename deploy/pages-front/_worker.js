@@ -43,8 +43,24 @@ async function cached(request, target, ctx, ttl = TTL) {
   return out;
 }
 
+// zahi.pk is the bazaar's main address since December 2026. MAIN is set once it is in use.
+// - Pages of the Zahi Tech website that used to be there lead to tech.zahi.pk.
+// - bazaar.zahi.pk leads people's browsers to the main address; our apps (also the Windows one) and every API call are served there as before.
+const TECH = /^\/(products|pricing|downloads|industries|services|updates|about|contact|assets)(\/|$)/;
+export function elsewhere(request, main) {
+  const u = new URL(request.url), to = (host, code) => new Response(null, { status: code, headers: { location: `https://${host}${u.pathname}${u.search}` } });
+  if (u.hostname === 'www.zahi.pk') return to('zahi.pk', 301);
+  if (u.hostname === 'zahi.pk') return TECH.test(u.pathname) ? to('tech.zahi.pk', 302) : null;
+  if (!main || u.hostname !== 'bazaar.zahi.pk' || request.method !== 'GET') return null;
+  if (/^\/(v1|media|_next|api-health)(\/|$)/.test(u.pathname) || /\.[a-z0-9]+$/i.test(u.pathname)) return null;
+  if (!(request.headers.get('accept') || '').includes('text/html') || /ZahiBazaar|Electron/.test(request.headers.get('user-agent') || '')) return null;
+  return to(main, 302);
+}
+
 export default {
   fetch(request, env, ctx) {
+    const away = env.API && elsewhere(request, env.MAIN);
+    if (away) return away;
     const p = new URL(request.url).pathname;
     const api = env.API ?? env.TARGET;
     const isApi = !env.API || p === '/v1' || p.startsWith('/v1/') || p.startsWith('/media/') || p === '/api-health';

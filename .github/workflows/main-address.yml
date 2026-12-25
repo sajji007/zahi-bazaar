@@ -1,0 +1,36 @@
+# Moves zahi.pk and www.zahi.pk between two Pages projects. Runs only by hand. Mail and every other record are never touched.
+#   to = bazaar : Zahi Bazaar (zahi-bazaar-web-front). The Zahi Tech website stays at tech.zahi.pk.
+#   to = tech   : back to the Zahi Tech website, as before 25 Dec 2026.
+# If zahi.pk does not answer in time, it goes back by itself.
+name: Main address (zahi.pk)
+on:
+  workflow_dispatch:
+    inputs: { to: { description: Who gets zahi.pk, type: choice, options: [bazaar, tech], default: bazaar } }
+concurrency: staging
+permissions: { contents: read }
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    env: { T: '${{ secrets.CLOUDFLARE_API_TOKEN }}', AID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}', TO: '${{ inputs.to }}' }
+    steps:
+      - run: |
+          set -euo pipefail
+          b=https://api.cloudflare.com/client/v4; cf() { curl -sS -H "Authorization: Bearer $T" -H "Content-Type: application/json" "$@"; }
+          [ -n "$AID" ] || AID=$(cf "$b/accounts" | jq -r '.result[0].id'); echo "::add-mask::$AID"
+          z=$(cf "$b/zones?name=zahi.pk" | jq -r '.result[0].id'); echo "::add-mask::$z"
+          move() { from=$1; into=$2
+            for h in zahi.pk www.zahi.pk; do
+              rec=$(cf "$b/zones/$z/dns_records?type=CNAME&name=$h"); [ "$(echo "$rec" | jq '.result|length')" = 1 ] || { echo "::error::$h: expected exactly one CNAME"; exit 1; }
+              cf -X DELETE "$b/accounts/$AID/pages/projects/$from/domains/$h" | jq -c --arg h "$h" '{h:$h,removed:.success,errors}'
+              for k in 1 2 3 4 5 6; do r=$(cf -X POST "$b/accounts/$AID/pages/projects/$into/domains" --data "{\"name\":\"$h\"}"); echo "$r" | jq -c --arg h "$h" '{h:$h,added:.success,errors}'; [ "$(echo "$r" | jq -r .success)" = true ] && break; sleep 5; done
+              cf -X PATCH "$b/zones/$z/dns_records/$(echo "$rec" | jq -r '.result[0].id')" --data "{\"content\":\"$into.pages.dev\",\"proxied\":false}" | jq -c --arg h "$h" '{h:$h,dns:.success,errors}'
+            done; }
+          good() { if [ "$1" = bazaar ]; then curl -sf --max-time 10 https://zahi.pk/v1/cities | jq -e '.cities|length>0' >/dev/null 2>&1; else curl -sf --max-time 10 https://zahi.pk/ | grep -q "ZAHI TECH"; fi; }
+          wait_for() { for i in $(seq 1 60); do good "$1" && { echo "zahi.pk answers as $1 (try $i)"; return 0; }; [ $((i % 6)) = 0 ] && cf -X PATCH "$b/accounts/$AID/pages/projects/$2/domains/zahi.pk" | jq -c '.result|{name,status}' ; sleep 10; done; return 1; }
+          curl -sf https://tech.zahi.pk/ | grep -q "ZAHI TECH" || { echo "::error::tech.zahi.pk does not answer; nothing was changed"; exit 1; }
+          if [ "$TO" = bazaar ]; then
+            curl -sf https://zahi-bazaar-web-front.pages.dev/v1/cities | jq -e '.cities|length>0' >/dev/null || { echo "::error::The bazaar front does not answer; nothing was changed"; exit 1; }
+            move zahi-tech zahi-bazaar-web-front
+            wait_for bazaar zahi-bazaar-web-front || { echo "::error::No answer in ten minutes: going back"; move zahi-bazaar-web-front zahi-tech; wait_for tech zahi-tech || true; exit 1; }
+          else move zahi-bazaar-web-front zahi-tech; wait_for tech zahi-tech; fi
+          for u in https://zahi.pk/ https://zahi.pk/login https://zahi.pk/products/ https://www.zahi.pk/ https://tech.zahi.pk/ https://bazaar.zahi.pk/ https://bazaar.zahi.pk/v1/cities; do echo "SEEN $u $(curl -s -H 'Accept: text/html' -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 15 $u || true)"; done

@@ -2,7 +2,7 @@
 
 **App name:** Zahi Bazaar
 **Short description (80 max):** Order from your city's shops. Home delivery, pay cash when it arrives.
-**Category:** Shopping · **Contact email and phone:** the owner's · **Privacy policy:** https://bazaar.zahi.pk/legal/privacy
+**Category:** Shopping · **Contact email and phone:** the owner's · **Privacy policy:** https://zahi.pk/legal/privacy
 
 **Full description (English)**
 
@@ -26,7 +26,7 @@ We are starting in Khairpur Tamewali. Zahi Bazaar is a product of Zahi Tech.
 | Question | Answer |
 |---|---|
 | Collects data? | Yes. Encrypted while sent: yes. Can ask for deletion: yes |
-| Account deletion link | https://bazaar.zahi.pk/delete-account (also inside the app: Account → Delete my account) |
+| Account deletion link | https://zahi.pk/delete-account (also inside the app: Account → Delete my account) |
 | Collected | Name, phone number, email (optional), address, user IDs, purchase history |
 | Purpose | App functionality, account management, fraud prevention |
 | Shared with others | Name, phone, address and order go to the chosen shop and its delivery person, at the customer's request |

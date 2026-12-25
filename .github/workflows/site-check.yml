@@ -1,4 +1,4 @@
-# Real-browser check of the live test site (bazaar.zahi.pk): pages, cities, wrong password message,
+# Real-browser check of the live test site (zahi.pk): pages, cities, wrong password message,
 # create account, log in. One throwaway customer is made for the run and removed afterwards.
 name: Site check (real browser)
 on:
@@ -6,7 +6,7 @@ on:
     inputs:
       site_url:
         description: Website address to check
-        default: https://bazaar.zahi.pk
+        default: https://zahi.pk
 permissions:
   contents: read
 jobs:

@@ -1,7 +1,9 @@
 'use client';
 // Thin API client. Access token is kept in memory + sessionStorage; refresh token in localStorage.
 // No secret of any kind is bundled into the web app.
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
+const BUILT = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
+/** On our own addresses the website and the API live together (deploy/pages-front), so the page always asks the address it stands on. */
+export const API_URL = typeof window !== 'undefined' && /^(bazaar\.)?zahi\.pk$/.test(window.location.hostname) ? window.location.origin : BUILT;
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) { super(message); }
@@ -114,7 +116,7 @@ export function rs(paisa: number | string | null | undefined): string {
   const n = Number(paisa ?? 0) / 100;
   return 'Rs ' + n.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
-export const mediaUrl = (key?: string | null) => (key && !key.startsWith('/') ? `${API_URL}/media/${key}` : '/brand/zahi-bazaar-logo-256.png');
+export const mediaUrl = (key?: string | null) => (key && !key.startsWith('/') ? `${BUILT}/media/${key}` : '/brand/zahi-bazaar-logo-256.png');
 export const newIdempotencyKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 
 /** A working access token (refreshed when it has expired), or null when nobody is signed in.

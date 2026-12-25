@@ -22,7 +22,7 @@ export function LocationPicker({ value, onChange }: { value: Point | null; onCha
     setBusy(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => { setBusy(false); onChange({ latitude: Math.round(pos.coords.latitude * 1e6) / 1e6, longitude: Math.round(pos.coords.longitude * 1e6) / 1e6 }); },
-      (e) => { setBusy(false); setErr(e.code === 1 ? 'Location permission was not given. Allow location for bazaar.zahi.pk in the browser and try again.'
+      (e) => { setBusy(false); setErr(e.code === 1 ? 'Location permission was not given. Allow location for zahi.pk in the browser and try again.'
         : 'Could not find the location. Turn on GPS / location and try again (standing at the shop helps).'); },
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   };

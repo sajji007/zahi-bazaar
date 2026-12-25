@@ -3,7 +3,7 @@ name: Speed check
 on:
   workflow_dispatch:
     inputs:
-      site: { description: Website address, default: 'https://bazaar.zahi.pk' }
+      site: { description: Website address, default: 'https://zahi.pk' }
 permissions:
   contents: read
 jobs:

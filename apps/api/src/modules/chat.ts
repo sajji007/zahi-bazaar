@@ -138,6 +138,6 @@ chatRoutes.get('/device-watch/news', async (c) => {
   if (news.length) await db`UPDATE device_watch SET seen_until = ${news[news.length - 1].at as string}::text::timestamptz WHERE id = ${rows[0].watch as string}`;
   // the shop's app and the rider's app ring for their own work only; what the same person buys for himself stays in the customer app
   const app = `${rows[0].app}:`, muted = rows[0].muted as string[];
-  return c.json({ news: news.filter((n) => { const k = kindOf(n.event as string, (n.data ?? {}) as Record<string, unknown>); return k.startsWith(app) && !muted.includes(k); }).map((n) => ({ id: n.id, title: n.title, body: n.body, link: pushLink(n.event as string, (n.data ?? {}) as Record<string, unknown>), order: ['order.new', 'staff.orders', 'delivery.assigned'].includes(n.event as string) })) });
+  return c.json({ news: news.filter((n) => { const k = kindOf(n.event as string, (n.data ?? {}) as Record<string, unknown>); return k.startsWith(app) && !muted.includes(k); }).map((n) => ({ id: n.id, title: n.title, body: n.body, link: pushLink(n.event as string, (n.data ?? {}) as Record<string, unknown>), order: ['order.new', 'order.reminder', 'staff.orders', 'staff.late_orders', 'delivery.assigned'].includes(n.event as string) })) });
 });
 chatRoutes.post('/device-watch/stop', async (c) => { await c.get('db')`DELETE FROM device_watch WHERE key_hash = ${await watchKey(c)}`; return c.json({ ok: true }); });

@@ -19,6 +19,7 @@ export async function vapidKeys(db: Db, env: Env): Promise<VapidKeys> {
 /** Urdu words for the phone; the stored notification stays as it was written. {n} is the order number. */
 const URDU: Record<string, [string, string]> = {
   'order.new': ['نیا آرڈر آیا ہے', 'آرڈر {n} قبول کریں'], 'order.placed': ['آرڈر ہو گیا', 'آرڈر {n} دکان کو بھیج دیا گیا'],
+  'order.reminder': ['آرڈر جواب کے انتظار میں ہے', 'آرڈر {n} قبول کریں، گاہک انتظار کر رہا ہے'],
   'order.confirmed': ['دکان نے آرڈر قبول کر لیا', 'آرڈر {n}'], 'order.preparing': ['آپ کا سامان تیار ہو رہا ہے', 'آرڈر {n}'],
   'order.out_for_delivery': ['سامان راستے میں ہے', 'آرڈر {n}۔ ڈیلیوری کوڈ پاس رکھیں'], 'order.shipped': ['سامان روانہ ہو گیا', 'آرڈر {n}'],
   'order.ready_for_pickup': ['سامان تیار ہے', 'آرڈر {n} دکان سے لے لیں'], 'order.delivered': ['سامان پہنچ گیا', 'آرڈر {n}۔ اپنی رائے ضرور دیں'],
@@ -36,7 +37,7 @@ export function pushLink(event: string, data: Record<string, unknown>): string {
   if (event.startsWith('staff.')) return String(data.link ?? '/admin');
   const desk = data.sellerId === 'a0000000-0000-4000-8000-000000000001' ? '/admin/store' : '/seller';   // the Official Store is run from the admin side
   if (event === 'chat.message') return data.shop ? `${desk}?tab=chat&chat=${data.chatId}` : `/chat?id=${data.chatId}`;
-  if (event === 'order.new' || event === 'order.cancel_shop') return `${desk}?tab=orders`;
+  if (['order.new', 'order.reminder', 'order.cancel_shop'].includes(event)) return `${desk}?tab=orders`;
   if (event === 'delivery.assigned' || event.startsWith('rider.')) return '/rider';
   if (data.orderId) return `/orders/${data.orderId}`;
   if (event.startsWith('order.') || event.startsWith('payment.')) return '/orders';
@@ -51,11 +52,11 @@ export async function deliverPush(sql: Sql, env: Env, notificationId: string): P
       LEFT JOIN notification_preferences np ON np.user_id = n.user_id
      WHERE n.id = ${notificationId} AND coalesce(np.push, true) AND n.created_at > now() - interval '1 day' LIMIT 10`;
   if (!subs.length || ((subs[0].muted as string[] | null) ?? []).includes(kindOf(subs[0].event as string, subs[0].data as Record<string, unknown>))) return 0;
-  const keys = await vapidKeys(sql, env), contact = (env.CORS_ORIGINS ?? '').split(',').find((x) => x.startsWith('https://'))?.trim() ?? 'https://bazaar.zahi.pk';
+  const keys = await vapidKeys(sql, env), contact = (env.CORS_ORIGINS ?? '').split(',').find((x) => x.startsWith('https://'))?.trim() ?? 'https://zahi.pk';
   let sent = 0;
   await Promise.all(subs.map(async (s) => {
     const t = pushText(s as never, s.preferred_locale === 'ur'), data = s.data as Record<string, unknown>;
-    const r = await sendPush(keys, s as never, { ...t, url: pushLink(s.event as string, data), tag: String(data.chatId ?? data.sellerOrderId ?? data.orderId ?? s.event), urgent: s.event === 'order.new' }, contact);
+    const r = await sendPush(keys, s as never, { ...t, url: pushLink(s.event as string, data), tag: String(data.chatId ?? data.sellerOrderId ?? data.orderId ?? s.event), urgent: ['order.new', 'order.reminder'].includes(s.event as string) }, contact);
     if (r === 'ok') { sent++; if (s.fails) await sql`UPDATE push_subscriptions SET fails = 0 WHERE id = ${s.id as string}`; }
     else if (r === 'gone') await sql`DELETE FROM push_subscriptions WHERE id = ${s.id as string}`;
     else await sql`WITH f AS (UPDATE push_subscriptions SET fails = fails + 1 WHERE id = ${s.id as string} RETURNING id, fails) DELETE FROM push_subscriptions WHERE id IN (SELECT id FROM f WHERE fails >= 20)`;

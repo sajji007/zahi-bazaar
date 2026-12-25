@@ -10,7 +10,7 @@ import 'flags.dart';
 import 'place.dart';
 
 /// Online server, chosen at build time: flutter build apk --dart-define=API_URL=https://bazaar-api.zahi.pk
-const buildApiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://bazaar.zahi.pk');
+const buildApiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://zahi.pk');
 
 /// The server the app talks to: a shop server on the WiFi (set in Account → Shop server), else the online server.
 String get apiUrl => Api.instance.shopServer.value ?? buildApiUrl;

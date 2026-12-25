@@ -13,7 +13,7 @@ region = "aws:ap-south-1"
 
 [vars]
 APP_ENV = "production"
-CORS_ORIGINS = "https://bazaar.zahi.pk"
+CORS_ORIGINS = "https://zahi.pk,https://bazaar.zahi.pk"
 OTP_PROVIDER = "none"
 
 [[hyperdrive]]

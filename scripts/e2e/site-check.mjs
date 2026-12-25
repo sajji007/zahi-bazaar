@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import postgres from 'postgres';
 
-const BASE = (process.env.SITE_URL ?? 'https://bazaar.zahi.pk').replace(/\/$/, '');
+const BASE = (process.env.SITE_URL ?? 'https://zahi.pk').replace(/\/$/, '');
 const PHONE = process.env.E2E_PHONE;
 const PASSWORD = process.env.E2E_PASSWORD;
 if (!PHONE || !PASSWORD) throw new Error('E2E_PHONE and E2E_PASSWORD are needed');

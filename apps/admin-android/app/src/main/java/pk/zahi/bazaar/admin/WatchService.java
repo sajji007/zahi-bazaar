@@ -75,12 +75,12 @@ public class WatchService extends Service {
     private int misses; private boolean told;
     private void site(boolean up) {
         if (!BuildConfig.WHO.equals("Admin")) return;
-        if (up) { misses = 0; if (told) { told = false; show("site", SITE, "Website wapas chal rahi hai", "bazaar.zahi.pk theek hai.", "/admin"); } return; }
+        if (up) { misses = 0; if (told) { told = false; show("site", SITE, "Website wapas chal rahi hai", "zahi.pk theek hai.", "/admin"); } return; }
         if (told || ++misses < 3) return;
         try {
             java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("https://www.gstatic.com/generate_204").openConnection(); h.setConnectTimeout(8000); h.setReadTimeout(8000);
             try { if (h.getResponseCode() != 204) return; } finally { h.disconnect(); }
-            told = true; show("site", SITE, "Website nahi khul rahi", "Aap ka internet chal raha hai magar bazaar.zahi.pk jawab nahi de rahi. Theek hote hi yahan khabar aayegi.", "/admin");
+            told = true; show("site", SITE, "Website nahi khul rahi", "Aap ka internet chal raha hai magar zahi.pk jawab nahi de rahi. Theek hote hi yahan khabar aayegi.", "/admin");
         } catch (java.io.IOException e) { misses = 0; /* this phone itself has no internet */ }
     }
     private void show(String id, String channel, String title, String text, String link) {
