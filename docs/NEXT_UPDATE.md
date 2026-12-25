@@ -44,6 +44,16 @@ From Daraz, his yes on 26 Dec 2026, 01:21 ("Han g likh lo"):
 - B. **"Is jaisi aur cheezein"**: similar items on the item page (same category and city first).
 - C. **Price drop**: a message when the price of a wishlist item falls.
 
+His choice from the second list, 26 Dec 2026, 01:27 ("1.2.3.5.6 7.8."). Each with its own On/Off switch:
+- D. **Collect coupons**: a "Le lein" button; the best collected coupon is used in the cart by itself.
+- E. **"Koi bhi 3 lein" deal**: made by the shop (or the owner for the Official Store); whoever makes it pays the discount.
+- F. **Coming sales**: a flash sale is shown before it starts, with a countdown and "Yaad dila dein".
+- G. **Large orders**: the customer asks for a rate for many pieces (wedding, school, office); the shop answers with a price.
+- H. **"Asli" badge**: only for shops the owner has checked himself; he gives and takes it.
+- I. **Coins**: collected and used as a discount. OPEN, his decision, never invent: what earns coins, what one coin is worth, limit per order, expiry, who pays (owner or shop). Stays off until set.
+- J. **Bring a friend**: OPEN, his decision: the reward for each side, and after which event. Suggested: only after the friend's first delivered order. Stays off until set.
+Not chosen: QR scanner in the app (4), online payment and instalments (9), live video (10).
+
 Later, not in this update (his choice, 25 Dec 2026): customer app notifications while it is closed (needs his free Firebase project).
 Not wanted: photos in chat.
 
