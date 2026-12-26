@@ -68,4 +68,18 @@ describe('staff', () => {
     expect((await h.call('POST', `/v1/admin/staff/${admin.id}/password`, { token: hr.token, body: { password: 'Naya-6789' } })).status).toBe(403); const cust = await h.user({ name: 'C' }); expect((await h.call('POST', `/v1/admin/staff/${cust.id}/password`, { token: admin.token, body: { password: 'Naya-6789' } })).status).toBe(404);
     expect((await h.sql`SELECT count(*)::int AS n FROM audit_logs WHERE audit_logs::text LIKE '%Qahva-2345%' OR audit_logs::text LIKE '%Naya-6789%'`)[0]!.n).toBe(0);
   });
+  it('ticks for one person: added and taken away one by one, for that person only', async () => {
+    const mk = await h.call('POST', '/v1/admin/staff', { token: admin.token, body: { fullName: 'Ticks', login: '03017778899', password: 'Qahva-2345', permissions: ['orders.view_all'] } }); expect(mk.json).toMatchObject({ needsAuthenticator: false }); const id = mk.json.id as string;
+    const u = { phone: '03017778899', password: 'Qahva-2345' } as TestUser, can = async () => { const t = (await login(u, 'admin')).json.accessToken as string; return { t, can: ((await h.call('GET', '/v1/auth/me', { token: t })).json.can as string[]).sort() }; };
+    const set = (permissions: string[], who = admin, to = id) => h.call('PUT', `/v1/admin/staff/${to}/permissions`, { token: who.token, body: { permissions } });
+    const one = await can(); expect(one.can).toEqual(['orders.view_all']); expect((await set(['orders.view_all', 'support.handle'])).json).toMatchObject({ needsAuthenticator: false });
+    expect((await h.call('GET', '/v1/admin/orders', { token: one.t })).status).toBe(401); expect((await can()).can).toEqual(['orders.view_all', 'support.handle']);
+    await set(['support.handle']); const two = await can(); expect(two.can).toEqual(['support.handle']); expect((await h.call('GET', '/v1/admin/commission-rules', { token: two.t })).status).toBe(403);
+    expect((await set(['support.handle', 'finance.view'])).json.needsAuthenticator).toBe(true); expect((await login(u, 'admin')).json.mfaRequired).toBe(true);
+    expect((await set([])).status).toBe(422); expect((await set(['made.up'])).status).toBe(422); expect((await set(['support.handle'], admin, admin.id)).status).toBe(403);
+    const other = await h.user({ name: 'Ready job', roles: [{ role: 'support_agent' }] }); await set(['orders.view_all'], admin, other.id); const third = await h.user({ name: 'Same job', roles: [{ role: 'support_agent' }] });
+    expect((await h.call('GET', '/v1/auth/me', { token: third.token })).json.can).toHaveLength(3);   // the ready job itself is unchanged
+    const hr = await h.user({ name: 'HR3', roles: [{ role: 'job_hr' }] }); expect((await set(['finance.view'], hr, other.id)).status).toBe(403); expect((await set(['orders.view_all'], hr, id)).status).toBe(403);
+    const boss = await h.user({ name: 'Second', roles: [{ role: 'super_admin' }] }); expect((await set(['orders.view_all'], admin, boss.id)).status).toBe(409); expect((await set(['orders.view_all'], hr, boss.id)).status).toBe(403);
+  });
 });

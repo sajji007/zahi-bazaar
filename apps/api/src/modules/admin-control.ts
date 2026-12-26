@@ -479,7 +479,7 @@ function assertCanGrant(p: Principal, perms: string[]) {
   const extra = perms.filter((x) => !held.has(x));
   if (extra.length) throw new AppError('forbidden', `You cannot give permissions you do not have: ${extra.join(', ')}`);
 }
-const MFA_PERMS = /^(finance\.|settlements\.|refunds\.|roles\.|trash\.purge|backups\.|settings\.manage|features\.manage|staff\.manage)/;
+const MFA_PERMS = /^(documents\.|sellers\.verify|official_store\.finance|finance\.|settlements\.|refunds\.|roles\.|trash\.purge|backups\.|settings\.manage|features\.manage|staff\.manage)/;
 
 adminControlRoutes.post('/roles', async (c) => {
   const p = requirePerm(c.get('principal'), 'roles.manage'); requireReauth(p);
@@ -530,7 +530,7 @@ const NOT_STAFF = ['customer', 'rider', 'seller_owner', 'seller_manager', 'selle
 adminControlRoutes.get('/staff', async (c) => {
   const p = requirePerm(c.get('principal'), 'staff.manage');
   const db = c.get('db');
-  return c.json({ me: p.userId, staff: await db`SELECT u.id, u.full_name, u.phone, u.email, u.mfa_enabled, u.last_login_at, u.status,
+  return c.json({ me: p.userId, staff: await db`SELECT u.id, (SELECT coalesce(array_agg(DISTINCT rp.permission_code), '{}') FROM user_roles x JOIN role_permissions rp ON rp.role_code = x.role_code WHERE x.user_id = u.id AND x.seller_id IS NULL) AS permissions, u.full_name, u.phone, u.email, u.mfa_enabled, u.last_login_at, u.status,
       jsonb_agg(jsonb_build_object('code', r.code, 'name', r.name_en, 'mfa', r.requires_mfa, 'cityId', ur.city_id, 'city', ci.name_en) ORDER BY r.code) AS roles
     FROM user_roles ur JOIN users u ON u.id = ur.user_id JOIN roles r ON r.code = ur.role_code LEFT JOIN cities ci ON ci.id = ur.city_id
     WHERE ur.seller_id IS NULL AND ur.role_code <> ALL(${NOT_STAFF}) GROUP BY u.id ORDER BY bool_or(r.code = 'super_admin') DESC, u.full_name` });
@@ -580,21 +580,52 @@ async function grantable(tx: Db, p: Principal, b: { roleCode: string; cityId?: s
   assertCanGrant(p, r!.perms as string[]);
   return r!;
 }
+/** Ticks for one person: kept as a role that belongs to that person alone and takes the place of the jobs given before. */
+const ticks = z.array(z.string().max(60)).min(1).max(200);
+async function setTicks(tx: Db, p: Principal, userId: string, name: string, perms: string[], cityId: string | null) {
+  const known = new Set((await tx`SELECT code FROM permissions`).map((r) => r.code as string)), want = [...new Set(perms)], bad = want.filter((x) => !known.has(x));
+  if (bad.length) fail('validation_failed', `Unknown permissions: ${bad.join(', ')}`);
+  assertCanGrant(p, want);
+  const code = `person_${userId.replace(/-/g, '')}`, mfa = want.some((x) => MFA_PERMS.test(x));
+  await tx`INSERT INTO roles (code, name_en, requires_mfa, is_system, created_by) VALUES (${code}, ${name}, ${mfa}, false, ${p.userId}) ON CONFLICT (code) DO UPDATE SET name_en = excluded.name_en, requires_mfa = excluded.requires_mfa, archived_at = NULL`;
+  await tx`DELETE FROM role_permissions WHERE role_code = ${code}`;
+  await tx`INSERT INTO role_permissions (role_code, permission_code) SELECT ${code}, x FROM unnest(${want}::text[]) x`;
+  await tx`DELETE FROM user_roles WHERE user_id = ${userId} AND seller_id IS NULL AND role_code <> 'customer'`;
+  await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${userId}, ${code}, ${cityId}, ${p.userId})`;
+  return mfa;
+}
+adminControlRoutes.put('/staff/:userId/permissions', async (c) => {
+  const p = requirePerm(c.get('principal'), 'staff.manage'); requireReauth(p);
+  const userId = param(c, 'userId'), b = await body(c, z.object({ permissions: ticks, cityId: uuid.nullable().optional() }));
+  if (userId === p.userId) fail('forbidden', 'You cannot change your own roles');
+  return c.json(await inTx(c, async (tx) => {
+    await mayTouch(tx, p, userId);
+    const now = await tx`SELECT ur.role_code, ur.city_id, u.full_name FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE ur.user_id = ${userId} AND ur.role_code <> ALL(${NOT_STAFF})`;
+    if (now.some((r) => r.role_code === 'super_admin')) fail('conflict', 'A Super Admin has every permission. Take that role back first.');
+    const before = await tx`SELECT DISTINCT rp.permission_code FROM user_roles ur JOIN role_permissions rp ON rp.role_code = ur.role_code WHERE ur.user_id = ${userId}`;
+    const mfa = await setTicks(tx, p, userId, now[0]!.full_name as string, b.permissions, b.cityId === undefined ? (now[0]!.city_id as string | null) : b.cityId);
+    await revokeAllSessions(tx, userId);   // the new ticks apply at the next login
+    await audit(tx, p, 'staff.permissions_set', 'user', userId, { before: { permissions: before.map((r) => r.permission_code) }, after: b });
+    return { ok: true, needsAuthenticator: mfa };
+  }));
+});
 const staffPassword = z.string().min(8).max(128);
 /** The owner makes the account of a new helper himself and hands over number and password. The authenticator is each person's own: its QR code is shown at that person's first login. */
 adminControlRoutes.post('/staff', rateLimit('staff-new', 30, 3600), async (c) => {
   const p = requirePerm(c.get('principal'), 'staff.manage'); requireReauth(p);
-  const b = await body(c, z.object({ fullName: z.string().trim().min(2).max(80), login: z.string().trim().min(5).max(120), password: staffPassword, roleCode, cityId: uuid.nullable().optional() }));
+  const b = await body(c, z.object({ fullName: z.string().trim().min(2).max(80), login: z.string().trim().min(5).max(120), password: staffPassword, roleCode: roleCode.optional(), permissions: ticks.optional(), cityId: uuid.nullable().optional() }).refine((x) => !!x.roleCode !== !!x.permissions, 'Choose a job or tick the permissions'));
   const email = b.login.includes('@') ? z.email().safeParse(b.login.toLowerCase()).data ?? fail('validation_failed', 'Enter a valid email address') : null, phone = email ? null : normalizePhone(b.login);
   checkPasswordStrength(b.password);
   return c.json(await inTx(c, async (tx) => {
-    const r = await grantable(tx, p, b);
+    const r = b.roleCode ? await grantable(tx, p, { roleCode: b.roleCode, cityId: b.cityId }) : null;
     const [has] = await tx`SELECT 1 FROM users WHERE phone = ${phone} OR email = ${email}`; if (has) fail('conflict', 'An account with this number or email exists already. Look it up and give it the job.');
     const [u] = await tx`INSERT INTO users (phone, email, full_name, password_hash, preferred_locale) VALUES (${phone}, ${email}, ${b.fullName}, ${await hashPassword(b.password)}, 'en') RETURNING id`, id = u!.id as string;
-    await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${id}, 'customer', NULL, ${p.userId}), (${id}, ${b.roleCode}, ${b.cityId ?? null}, ${p.userId})`;
+    await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${id}, 'customer', NULL, ${p.userId})`;
+    if (b.roleCode) await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${id}, ${b.roleCode}, ${b.cityId ?? null}, ${p.userId})`;
+    const mfa = b.permissions ? await setTicks(tx, p, id, b.fullName, b.permissions, b.cityId ?? null) : r!.requires_mfa as boolean;
     await tx`INSERT INTO notification_preferences (user_id) VALUES (${id})`;
-    await audit(tx, p, 'staff.created', 'user', id, { after: { roleCode: b.roleCode, cityId: b.cityId ?? null }, cityId: b.cityId ?? null });   // never the password
-    return { id, needsAuthenticator: r.requires_mfa as boolean };
+    await audit(tx, p, 'staff.created', 'user', id, { after: { roleCode: b.roleCode, permissions: b.permissions, cityId: b.cityId ?? null }, cityId: b.cityId ?? null });   // never the password
+    return { id, needsAuthenticator: mfa };
   }), 201);
 });
 /** A staff member forgot the password: the owner sets a new one. The authenticator stays, so the password alone still opens nothing where it is needed. */

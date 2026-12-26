@@ -66,7 +66,7 @@ async function tryRefresh(): Promise<boolean> {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: rt }),
   }).then(async (r) => {
     // only a clear no from the server ends a login; a busy server or a bad line does not
-    if (r.status === 401 || r.status === 403) { setSession(null); return false; }
+    if (r.status === 401 || r.status === 403) { await r.text().catch(() => ''); setSession(null); return false; }
     if (!r.ok) throw new ApiError(0, 'network', 'The Zahi Bazaar server is busy. Please try again.');
     setSession(await r.json()); return true;
   }).catch((e) => { throw e instanceof ApiError ? e : new ApiError(0, 'network', 'Could not reach the Zahi Bazaar server. Check your internet connection and try again.'); }).finally(() => { refreshing = null; });
