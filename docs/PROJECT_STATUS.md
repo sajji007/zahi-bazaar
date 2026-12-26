@@ -153,5 +153,6 @@ See TEST_REPORT.md for exact numbers and KNOWN_LIMITATIONS.md for gaps.
 ## Play Console, 26 Dec 2026 (customer app, nothing sent to Google yet)
 Saved: privacy link, ads, government, financial, health, category, store texts, icon, banner, data safety answers, closed test for Pakistan with the owner's existing list of 21 testers.
 Also saved: reviewer login (entered by the owner), target age 18 and over, content rating, trader status (yes). All declarations are complete.
-Waiting for the owner: public contact email, 2-8 phone screenshots, signing key choice, the .aab upload, final yes. The privacy page still says "draft" and has no contact.
+Public contact saved: zahitech.official@gmail.com, zahi.pk. New privacy text ready in docs/play-store/privacy-en.txt and privacy-ur.txt, waits for the owner's yes.
+Waiting for the owner: 2-8 phone screenshots, signing key choice, the .aab upload, final yes. The privacy page still says "draft" and has no contact.
 Open question: a customer cannot block a shop in the chat (only the shop can); answered honestly in the rating form. Offered to build it before the first upload.

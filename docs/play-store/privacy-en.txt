@@ -1,0 +1,53 @@
+This policy explains what Zahi Bazaar (website zahi.pk and the Zahi Bazaar Android app, by Zahi Tech, Khairpur Tamewali, Punjab, Pakistan) keeps about you and why.
+
+What we keep
+- Your name, mobile number and email. Your password is stored only in a scrambled form that nobody can read back.
+- Your delivery addresses and your chosen city and area.
+- Your orders, what you paid or have to pay, and messages about them.
+- Reviews and photos that you add.
+- From shop owners also: shop address and location, identity documents (CNIC) for checking the shop, and payment details for settlements.
+- Technical records that keep accounts safe, such as login times and the type of device or browser.
+
+Why we keep it
+To take your order to the right shop and the right door, to let you follow it, to settle accounts with shops, to help you when something goes wrong, and to prevent misuse.
+
+Who sees it
+- The shop you order from, and the person who delivers, see your name, mobile number, address and what you ordered.
+- Zahi Bazaar staff see what they need to help you.
+- The companies that run our servers (Cloudflare and Supabase) store the data for us.
+We do not sell your information and the app shows no advertising from other companies.
+
+What the app uses on your phone
+The app needs the internet. It does not read your contacts, messages or photos. If you tap "My location", your position is used once on your own phone to pick the nearest city and area; it is not sent to us or kept. What you write to a shop in the chat is kept with us so that you and the shop can read it. Your cart, language and city are kept on the phone itself.
+
+How long we keep it
+Account details stay while your account is open. Records of orders and payments stay after that, because shops need them for their accounts.
+
+Your choices
+You can remove saved addresses under Account. You can delete your account in the app (Account, Delete my account) or at zahi.pk/delete-account. Your name, mobile number, email, password, addresses and wishlist are then removed; records of past orders stay, including the address written on them.
+
+Children
+Zahi Bazaar is meant for people of 18 and over, or for younger people ordering with a parent.
+
+Changes
+When this policy changes, the new text appears on this page.
+
+If you open a shop or apply to become a rider, we also ask for photos of your identity card. Only the owner of Zahi Bazaar and the staff who check applications can see them. They are used to confirm who you are and are not shown to customers or shops. A rider's photos are removed when the account is deleted.
+
+Offers, follows and messages
+When you follow a shop, save an item or ask to be reminded of a sale, we keep that to send you the message you asked for. You can switch these messages off under Account. A shop sees how many follow it, not who.
+
+Bring a friend
+If this is switched on, we note who invited whom, only to give the reward.
+
+Papers of shops
+A shop that applies sends photos of the owner's identity card and signs an agreement. Only the owner of the shop and the people of Zahi Bazaar who check shops can open them. Old and rejected photos are deleted, see Data Retention. Where the tax law asks for it, we give the tax department the shop's name, address, tax number and sales.
+
+Log in with Google
+If you choose this, Google tells us your name, your email address and a number that stands for your Google account. We do not see your Google password and cannot read your mail. We use this only to log you in.
+
+How we protect it
+Everything between your phone or browser and us travels encrypted (https). Only people who need your information for their work can open it.
+
+Contact us
+Questions about this policy or your information, or a request to delete it: write to Zahi Tech at zahitech.official@gmail.com
