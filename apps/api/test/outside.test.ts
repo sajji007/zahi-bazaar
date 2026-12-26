@@ -34,6 +34,17 @@ it('each company is asked the way it wants, and only the last one switched on se
   answer = [200, { Messages: [{ Status: 'error', Errors: [{ ErrorMessage: 'sender not allowed' }] }] }]; expect((await flip('mailjet', true)).status).toBe(422); expect((await h.sql`SELECT code FROM outside_services WHERE enabled`)[0]!.code).toBe('cloudflare');   // a failed change leaves the working one on
   expect((await flip('cloudflare', false)).status).toBe(200); expect((await config()).emailCodes).toBe(false);
 });
+it('counts what went out and what is left, warns once at four fifths and once at the end, and the owner writes his own plan', async () => {
+  const page = async () => (await h.call('GET', '/v1/admin/outside', { token: admin.token })).json, of = async (c: string) => (await page()).usage.find((u: { code: string }) => u.code === c);
+  expect(await of('resend')).toMatchObject({ today: 2, month: 2, failed_today: 1 }); expect(await of('mailjet')).toMatchObject({ today: 2, failed_today: 1 }); expect((await page()).limits).toMatchObject({ resend: { day: 100, month: 3000 }, cloudflare: { day: null, month: 3000 } });
+  const plan = (day: number, month: number, t = admin) => h.call('PUT', '/v1/admin/outside/resend/plan', { token: t.token, body: { day, month } }); expect((await plan(5, 0)).status).toBe(200); expect((await page()).limits.resend).toEqual({ day: 5, month: null });
+  answer = [200, { id: 'x' }]; await flip('resend', true); await h.sql`DELETE FROM notifications`; const warned = async () => (await h.sql`SELECT title FROM notifications WHERE event = 'staff.mail' ORDER BY created_at`).map((r) => r.title);
+  for (const n of [4, 5, 6]) { await h.sql`DELETE FROM otp_challenges`; await forgot(); expect((await of('resend')).today).toBe(n); if (n === 4) expect(await warned()).toEqual(['Email ki had qareeb hai']); }
+  expect(await warned()).toEqual(['Email ki had qareeb hai', 'Email ki had poori ho gayi']);
+  await h.sql`INSERT INTO outside_usage VALUES ('resend', (now() AT TIME ZONE 'Asia/Karachi')::date - 40, 500, 0)`; expect(await of('resend')).toMatchObject({ month: 6, total: 506 });
+  expect((await plan(-1, 5)).status).toBe(422); expect((await h.call('PUT', '/v1/admin/outside/google/plan', { token: admin.token, body: { day: 1, month: 1 } })).status).toBe(404); expect(JSON.stringify(await h.sql`SELECT * FROM outside_usage`)).not.toContain('@');
+  await flip('resend', false);
+});
 it('Google: wrong keys are refused, right ones show the button', async () => {
   expect((await save('google', { publicId: 'not-a-client', secret: 'GOCSPX-12345' })).status).toBe(422); expect((await save('google', { publicId: '12-ab.apps.googleusercontent.com', secret: 'GOCSPX-12345' })).status).toBe(200);
   answer = [401, { error: 'invalid_client' }]; expect((await flip('google', true)).status).toBe(422); expect((await config()).google).toBeNull();

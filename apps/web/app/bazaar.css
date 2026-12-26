@@ -253,3 +253,5 @@ html.inapp:has(.auth, .adlogin) .zh { display: none; }
 .staffpage fieldset { border: 0; padding: 0; margin: 0; } .staffpage legend { font-weight: 700; margin-bottom: 6px; padding: 0; } .staffone .badge { margin-inline-start: 6px; } .staffone .row .badge { margin: 0; }
 .keysteps { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px; line-height: 1.45; } .keysteps li { overflow-wrap: anywhere; }
 .swgroup .swlist .btn.ghost { background: var(--paper); }
+.mailcount { display: grid; gap: 12px; padding: 4px 0 14px; justify-items: stretch; } .mailcount small { color: var(--soft); display: block; line-height: 1.45; } .mailcount .linkbtn { justify-self: start; } .mailcount .warn { color: #B3261E; font-weight: 700; }
+.mbar { height: 9px; border-radius: 9px; background: var(--line2); overflow: hidden; margin-top: 6px; } .mbar i { display: block; height: 100%; border-radius: 9px; background: #0E7A46; } .mbar i.full { background: #C24E00; }

@@ -616,12 +616,16 @@ const owner = (c: C) => { const p = requirePerm(c.get('principal'), 'settings.ma
 const service = (c: C) => { const s = c.req.param('service') as outside.ServiceCode; if (s !== 'google' && !outside.MAIL.includes(s)) fail('not_found', 'Unknown service'); return s; };
 const myEmail = async (c: C, id: string) => (await c.get('db')`SELECT email FROM users WHERE id = ${id}`)[0]?.email as string | null;
 adminControlRoutes.get('/outside', async (c) => {
-  const p = owner(c), db = c.get('db');
-  return c.json({ from: await outside.mailFrom(db), to: await myEmail(c, p.userId), services: (await outside.rows(db)).map((r) => ({ code: r.code, enabled: r.enabled, publicId: r.public_id, testedAt: r.tested_at })) });   // never the secret
+  const p = owner(c), db = c.get('db'), saved = await outside.rows(db);
+  return c.json({ usage: await outside.usage(db), limits: Object.fromEntries(outside.MAIL.map((m) => [m, outside.limits(m, saved.find((r) => r.code === m))])), from: await outside.mailFrom(db), to: await myEmail(c, p.userId), services: saved.map((r) => ({ code: r.code, enabled: r.enabled, publicId: r.public_id, testedAt: r.tested_at })) });   // never the secret
 });
 adminControlRoutes.put('/outside/from', async (c) => {
   const p = owner(c); requireReauth(p); const b = await body(c, z.object({ email: z.string().trim().toLowerCase().max(120).pipe(z.email()) }));
   return c.json(await inTx(c, async (tx) => { const was = await outside.mailFrom(tx); await tx`INSERT INTO platform_settings (key, value) VALUES ('mail.from', to_jsonb(${b.email}::text)) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`; await audit(tx, p, 'outside.from', 'setting', 'mail.from', { before: { from: was }, after: { from: b.email } }); return { ok: true }; }));
+});
+adminControlRoutes.put('/outside/:service/plan', async (c) => {
+  const p = owner(c), code = service(c), n = z.number().int().min(0).max(100_000_000), b = await body(c, z.object({ day: n, month: n })); if (code === 'google') fail('not_found', 'Unknown service');
+  return c.json(await inTx(c, async (tx) => { const [r] = await tx`UPDATE outside_services SET day_limit = ${b.day}, month_limit = ${b.month} WHERE code = ${code} RETURNING code`; if (!r) fail('bad_request', 'Save the key first'); await audit(tx, p, 'outside.plan', 'service', code, { after: b }); return { ok: true }; }));
 });
 adminControlRoutes.put('/outside/:service', async (c) => {
   const p = owner(c); requireReauth(p); const code = service(c), part = z.string().trim().min(8).max(500).regex(/^\S+$/, 'A key has no spaces');

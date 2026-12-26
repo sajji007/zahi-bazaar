@@ -61,6 +61,7 @@ export const SWITCH: Record<string, [string, string, string]> = {
   alert_new_sellers: ['alerts', 'Nayi dukaan ki darkhwast', 'Khabar nahi aayegi'],
   alert_riders: ['alerts', 'Rider ki darkhwast', 'Khabar nahi aayegi'],
   alert_seller_changes: ['alerts', 'Dukaan manzoor, band ya dobara khuli', 'Khabar nahi aayegi'],
+  alert_mail: ['alerts', 'Email ki had qareeb ya poori', 'Khabar nahi aayegi, ginti Email aur Google ke page par nazar aati rahegi'],
   alert_deletes: ['alerts', 'Kuch hataya gaya (dukaan, saman, account)', 'Khabar nahi aayegi'],
   alert_products: ['alerts', 'Saman check ke intezar mein', 'Khabar nahi aayegi'],
   alert_returns: ['alerts', 'Wapsi ki darkhwast', 'Khabar nahi aayegi'],

@@ -1,6 +1,6 @@
 # Zahi Bazaar — Project Status
 
-> 2026-12-26 noon, **built, NOT live**: Admin > Settings > "Email aur Google": the owner writes the keys himself (Resend, Cloudflare, Brevo, Mailjet; one sends at a time; Google login), each is tried before it goes On. Migration 0027, seed 0024.
+> 2026-12-26 noon, **built, NOT live**: Admin > Settings > "Email aur Google": the owner writes the keys himself (Resend, Cloudflare, Brevo, Mailjet; one sends at a time; Google login), each is tried before it goes On. The page counts what was sent today and this month, shows what is left of the plan and warns at four fifths and at the end. Migrations 0027 and 0028, seeds 0024 and 0025.
 
 > 2026-12-26 midday, **built, NOT live**: the owner makes staff accounts himself (name, number, password, job), can set a new password and tick every permission for one person; each person has an authenticator of his own.
 
