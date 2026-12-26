@@ -196,7 +196,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         if (r['shop'] != true) PopupMenuButton<bool>(tooltip: ur ? 'مزید' : 'More', onSelected: _block, itemBuilder: (_) => [
           PopupMenuItem(value: r['blockedByMe'] != true, child: Row(children: [
             Icon(r['blockedByMe'] == true ? Icons.lock_open_rounded : Icons.block_rounded, size: 20, color: r['blockedByMe'] == true ? zbInk : zbRed), const SizedBox(width: 10),
-            Text(r['blockedByMe'] == true ? (ur ? 'بلاک ختم کریں' : 'Unblock this shop') : (ur ? 'دکان کو بلاک کریں' : 'Block this shop')),
+            Flexible(child: Text(r['blockedByMe'] == true ? (ur ? 'بلاک ختم کریں' : 'Unblock this shop') : (ur ? 'دکان کو بلاک کریں' : 'Block this shop'))),
           ])),
         ]),
       ]),
