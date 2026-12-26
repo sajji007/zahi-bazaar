@@ -10,7 +10,9 @@ import { AppError, fail } from '../lib/errors';
 import { audit, can, requirePerm, requireReauth, requireUser } from '../services/core';
 import * as cfg from '../services/config';
 import * as settings from '../services/settings';
-import { normalizePhone } from '../services/auth';
+import { hashPassword } from '../lib/crypto';
+import { rateLimit } from '../middleware';
+import { checkPasswordStrength, normalizePhone, revokeAllSessions } from '../services/auth';
 import { listFeatures, setFeature, type FlagScope } from '../services/features';
 import * as trash from '../services/trash';
 import { body, inTx, patchOf, page, param, slug, uuid, type C } from './util';
@@ -544,20 +546,66 @@ adminControlRoutes.get('/staff/find', async (c) => {
   if (!u) fail('not_found', 'No account with this number or email');
   return c.json({ person: u });
 });
+/** Only staff, and nobody with more rights than one's own. */
+async function mayTouch(tx: Db, p: Principal, userId: string) {
+  const roles = await tx`SELECT ur.role_code, coalesce(array_agg(rp.permission_code) FILTER (WHERE rp.permission_code IS NOT NULL), '{}') AS perms
+                           FROM user_roles ur LEFT JOIN role_permissions rp ON rp.role_code = ur.role_code WHERE ur.user_id = ${userId} AND ur.role_code <> ALL(${NOT_STAFF}) GROUP BY ur.role_code`;
+  if (!roles.length) fail('not_found', 'This person is not staff');
+  if (roles.some((r) => r.role_code === 'super_admin') && !p.grants.some((g) => g.role === 'super_admin')) fail('forbidden', 'Only a Super Admin can do this for a Super Admin');
+  assertCanGrant(p, roles.flatMap((r) => r.perms as string[]));
+}
 /** A staff member lost the phone with the authenticator: at the next login a new QR code is shown. */
 adminControlRoutes.post('/staff/:userId/new-authenticator', async (c) => {
   const p = requirePerm(c.get('principal'), 'staff.manage'); requireReauth(p);
   const userId = param(c, 'userId');
   if (userId === p.userId) fail('forbidden', 'You cannot do this for your own account');
   return c.json(await inTx(c, async (tx) => {
-    const roles = await tx`SELECT ur.role_code, coalesce(array_agg(rp.permission_code) FILTER (WHERE rp.permission_code IS NOT NULL), '{}') AS perms
-                             FROM user_roles ur LEFT JOIN role_permissions rp ON rp.role_code = ur.role_code WHERE ur.user_id = ${userId} AND ur.role_code <> ALL(${NOT_STAFF}) GROUP BY ur.role_code`;
-    if (!roles.length) fail('not_found', 'This person is not staff');
-    if (roles.some((r) => r.role_code === 'super_admin') && !p.grants.some((g) => g.role === 'super_admin')) fail('forbidden', 'Only a Super Admin can do this for a Super Admin');
-    assertCanGrant(p, roles.flatMap((r) => r.perms as string[]));
+    await mayTouch(tx, p, userId);
     await tx`UPDATE users SET mfa_enabled = false, mfa_secret_enc = NULL, mfa_last_step = NULL WHERE id = ${userId}`;
     await tx`UPDATE sessions SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`; await tx`DELETE FROM device_watch WHERE user_id = ${userId}`;
     await audit(tx, p, 'staff.authenticator_reset', 'user', userId);
+    return { ok: true };
+  }));
+});
+
+/** The job, when `p` may give it to somebody. */
+async function grantable(tx: Db, p: Principal, b: { roleCode: string; cityId?: string | null }) {
+  const [r] = await tx`SELECT r.*, coalesce(array_agg(rp.permission_code) FILTER (WHERE rp.permission_code IS NOT NULL), '{}') AS perms
+                         FROM roles r LEFT JOIN role_permissions rp ON rp.role_code = r.code WHERE r.code = ${b.roleCode} GROUP BY r.code`;
+  if (!r || r.archived_at) fail('not_found', 'Role not found');
+  if (NOT_STAFF.includes(b.roleCode))
+    fail('validation_failed', 'This role is managed from its own screen');
+  if (b.roleCode === 'super_admin' && !p.grants.some((g) => g.role === 'super_admin')) fail('forbidden', 'Only a Super Admin can add another Super Admin');
+  if (b.roleCode === 'city_manager' && !b.cityId) fail('validation_failed', 'Choose the city this manager is responsible for');
+  assertCanGrant(p, r!.perms as string[]);
+  return r!;
+}
+const staffPassword = z.string().min(8).max(128);
+/** The owner makes the account of a new helper himself and hands over number and password. The authenticator is each person's own: its QR code is shown at that person's first login. */
+adminControlRoutes.post('/staff', rateLimit('staff-new', 30, 3600), async (c) => {
+  const p = requirePerm(c.get('principal'), 'staff.manage'); requireReauth(p);
+  const b = await body(c, z.object({ fullName: z.string().trim().min(2).max(80), login: z.string().trim().min(5).max(120), password: staffPassword, roleCode, cityId: uuid.nullable().optional() }));
+  const email = b.login.includes('@') ? z.email().safeParse(b.login.toLowerCase()).data ?? fail('validation_failed', 'Enter a valid email address') : null, phone = email ? null : normalizePhone(b.login);
+  checkPasswordStrength(b.password);
+  return c.json(await inTx(c, async (tx) => {
+    const r = await grantable(tx, p, b);
+    const [has] = await tx`SELECT 1 FROM users WHERE phone = ${phone} OR email = ${email}`; if (has) fail('conflict', 'An account with this number or email exists already. Look it up and give it the job.');
+    const [u] = await tx`INSERT INTO users (phone, email, full_name, password_hash, preferred_locale) VALUES (${phone}, ${email}, ${b.fullName}, ${await hashPassword(b.password)}, 'en') RETURNING id`, id = u!.id as string;
+    await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${id}, 'customer', NULL, ${p.userId}), (${id}, ${b.roleCode}, ${b.cityId ?? null}, ${p.userId})`;
+    await tx`INSERT INTO notification_preferences (user_id) VALUES (${id})`;
+    await audit(tx, p, 'staff.created', 'user', id, { after: { roleCode: b.roleCode, cityId: b.cityId ?? null }, cityId: b.cityId ?? null });   // never the password
+    return { id, needsAuthenticator: r.requires_mfa as boolean };
+  }), 201);
+});
+/** A staff member forgot the password: the owner sets a new one. The authenticator stays, so the password alone still opens nothing where it is needed. */
+adminControlRoutes.post('/staff/:userId/password', async (c) => {
+  const p = requirePerm(c.get('principal'), 'staff.manage'); requireReauth(p);
+  const userId = param(c, 'userId'), b = await body(c, z.object({ password: staffPassword })); checkPasswordStrength(b.password);
+  if (userId === p.userId) fail('forbidden', 'You cannot do this for your own account');
+  return c.json(await inTx(c, async (tx) => {
+    await mayTouch(tx, p, userId);
+    await tx`UPDATE users SET password_hash = ${await hashPassword(b.password)}, failed_login_count = 0, locked_until = NULL WHERE id = ${userId}`; await revokeAllSessions(tx, userId);
+    await audit(tx, p, 'staff.password_set', 'user', userId);
     return { ok: true };
   }));
 });
@@ -567,15 +615,11 @@ adminControlRoutes.post('/staff/:userId/roles', async (c) => {
   const userId = param(c, 'userId');
   const b = await body(c, z.object({ roleCode, cityId: uuid.nullable().optional(), remove: z.boolean().default(false) }));
   return c.json(await inTx(c, async (tx) => {
-    const [r] = await tx`SELECT r.*, coalesce(array_agg(rp.permission_code) FILTER (WHERE rp.permission_code IS NOT NULL), '{}') AS perms
-                           FROM roles r LEFT JOIN role_permissions rp ON rp.role_code = r.code WHERE r.code = ${b.roleCode} GROUP BY r.code`;
-    if (!r || r.archived_at) fail('not_found', 'Role not found');
-    if (NOT_STAFF.includes(b.roleCode))
-      fail('validation_failed', 'This role is managed from its own screen');
-    if (b.roleCode === 'super_admin' && !p.grants.some((g) => g.role === 'super_admin')) fail('forbidden', 'Only a Super Admin can add another Super Admin');
-    if (b.roleCode === 'city_manager' && !b.cityId) fail('validation_failed', 'Choose the city this manager is responsible for');
+    if (!b.remove) await grantable(tx, p, b);
+    const [r] = await tx`SELECT coalesce(array_agg(permission_code), '{}') AS perms FROM role_permissions WHERE role_code = ${b.roleCode}`;
+    if (b.remove && b.roleCode === 'super_admin' && !p.grants.some((g) => g.role === 'super_admin')) fail('forbidden', 'Only a Super Admin can do this for a Super Admin');
     if (userId === p.userId && !b.remove) fail('forbidden', 'You cannot change your own roles');
-    assertCanGrant(p, r.perms as string[]);
+    assertCanGrant(p, (r!.perms as (string | null)[]).filter((x): x is string => !!x));
     if (b.remove) {
       if (b.roleCode === 'super_admin') {
         const [cnt] = await tx`SELECT count(*)::int AS n FROM user_roles WHERE role_code = 'super_admin'`;

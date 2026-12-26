@@ -19,7 +19,7 @@ const fill = (path: string, ids: Record<string, string> = {}) => path.replace(/:
 
 /** Everything that may be read or used without an account. A new address that is not on this list must ask for a login. */
 const OPEN = [/^GET \/health$/, /^GET \/v1\/(health|apps|cities|branding|config|config\/revision|sitemap|flags|categories|home|search|offers\/coming)$/, /^GET \/v1\/(cities|pages|legal|products|stores|delivery-options|category-facts)\//, /^POST \/v1\/delivery-options$/,
-  /^POST \/v1\/auth\/(register|login|refresh|logout|otp\/request|password\/reset|setup-admin|admin-setup|email\/request|email\/verify)/, /^(GET|POST) \/v1\/auth\/(setup|admin)/, /^POST \/v1\/orders\/track$/, /^POST \/v1\/checkout\/(quote|place)$/, /^GET \/v1\/push\/key$/, /^POST \/v1\/auth\/password\/forgot$/,
+  /^POST \/v1\/auth\/(register|login|refresh|logout|otp\/request|password\/reset|setup-admin|admin-setup|email\/request|email\/verify)/, /^(GET|POST) \/v1\/auth\/(setup|admin)/, /^POST \/v1\/orders\/track$/, /^POST \/v1\/checkout\/(quote|place)$/, /^GET \/v1\/push\/key$/, /^POST \/v1\/auth\/(password\/forgot|google|google\/(new|link|claim))$/,
   // these two need the secret address of the phone itself; an upload is refused for its missing purpose before anything is read
   /^POST \/v1\/(push\/unsubscribe|device-watch\/stop|media\/upload)$/];
 it('every address that is not public asks for a login', async () => {

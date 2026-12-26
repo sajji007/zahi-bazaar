@@ -1,5 +1,8 @@
 # Zahi Bazaar — Project Status
 
+> 2026-12-26 midday, **built, NOT live**: log in with Google (website and customer app), hidden until the owner's Google keys are there; forgotten password by email was there and is now walked through in a browser, waits for an email account.
+> See LOGIN_SETUP.md. Migration 0026, seed 0023.
+
 > 2026-12-26 morning, **built, NOT live**: the tax part is hidden behind one switch (Off; the owner: pilot first); the agreement can be downloaded as a PDF before and after signing; the Staff page is new (find by number, five ready jobs, own jobs, lost
 > authenticator) and staff see only their own pages; office staff and city managers need the authenticator. Seeds 0021, 0022.
 

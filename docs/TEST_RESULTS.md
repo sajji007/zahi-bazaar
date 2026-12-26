@@ -1,5 +1,7 @@
 # Test Results
 
+> 2026-12-26 midday: google.test.ts (7) and scripts/e2e/google-flow.py pass **with a stand-in for Google on the test machine**. Not tried: the real Google and a real email, because the keys do not exist yet.
+
 > 2026-12-26 morning: new staff.test.ts (5), scripts/e2e/staff-flow.py, apps-csp.py and the PDF part of offers-flow.py pass in a real browser. Not tried: the PDF button inside the installed Android apps on a phone (their own download script was run in Chrome).
 
 > 2026-12-26: 206 server tests pass in 22 files (new: offers.test.ts 20, security.test.ts 9). Real browser: `scripts/e2e/offers-flow.py` (sign with a finger, approve, badge, amounts then switch, deal, follow, collect, coupon taken off in the

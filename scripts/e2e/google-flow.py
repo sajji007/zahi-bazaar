@@ -38,7 +38,7 @@ with sync_playwright() as p:
     a = res.value.json(); assert a['step'] == 'app'; g.get_by_role('button', name='Open the Zahi Bazaar app').wait_for(); shot(g, 'g5-to-app'); assert not g.evaluate("localStorage.getItem('zb_refresh')"); assert call('/auth/google/claim', {'code': a['code'], 'secret': word})['refreshToken']; print('OK: the app gets its login')
     g = page(ua='Mozilla/5.0 (Linux; Android 14) ZahiBazaarSellerApp/1.0.0 (c1)'); g.goto(W + '/login', wait_until='networkidle'); assert not g.get_by_role('button', name='Continue with Google').count(); print('OK: not offered where Google refuses it')
     # forgotten password by email
-    g = page(); g.goto(W + '/forgot', wait_until='networkidle'); g.locator('input').first.fill(f'old{T}@gmail.com'); g.get_by_role('button', name='Send code').click(); g.get_by_text('the code is on its way').wait_for(); shot(g, 'g6-forgot'); time.sleep(.5)
+    g = page(); g.goto(W + '/forgot', wait_until='networkidle'); g.get_by_label('Email (or older').fill(f'old{T}@gmail.com'); g.get_by_role('button', name='Send code').click(); g.get_by_text('the code is on its way').wait_for(); shot(g, 'g6-forgot'); time.sleep(.5)
     code = re.findall(r'\[DEV EMAIL\] Zahi Bazaar code: (\d{6})', open(os.environ['API_LOG']).read())[-1]; g.locator('input.otp').fill(code); g.locator('input[type=password]').fill('Naya2027pass'); g.get_by_role('button', name='Save new password').click(); g.get_by_text('New password saved').wait_for(); call('/auth/login', {'identifier': f'old{T}@gmail.com', 'password': 'Naya2027pass'}); print('OK: new password by email')
     b.close(); assert not errs, errs
 print('GOOGLE FLOW PASSED')
