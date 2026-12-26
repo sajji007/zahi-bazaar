@@ -27,13 +27,13 @@ We are starting in Khairpur Tamewali. Zahi Bazaar is a product of Zahi Tech.
 |---|---|
 | Collects data? | Yes. Encrypted while sent: yes. Can ask for deletion: yes |
 | Account deletion link | https://zahi.pk/delete-account (also inside the app: Account → Delete my account) |
-| Collected | Name, phone number, email (optional), address, user IDs, purchase history |
+| Collected | Name, phone number, email, address, user IDs, purchase history |
 | Purpose | App functionality, account management, fraud prevention |
 | Shared with others | Name, phone, address and order go to the chosen shop and its delivery person, at the customer's request |
 | Messages | Collected: the chat with a shop (app functionality) |
 | Location | Not collected: used once on the phone to pick the town, never sent. The app asks for the location permission only after a tap on "My location" |
 | Other actions | Collected (optional): saved items, followed shops, reminders and coupons (app functionality) |
-| Entered in Play Console 26 Dec 2026 | Name, address, phone, purchase history and messages also marked "shared" (shop and rider); email, messages and other actions marked optional |
+| Entered in Play Console 26 Dec 2026 | Name, address, phone, purchase history and messages also marked "shared" (shop and rider); messages and other actions marked optional, email required (the app asks for it at sign-up) |
 | Contacts, photos, ads, analytics | Not collected by the app |
 
 App access for the reviewer: give a test customer's number and password in Play Console → App content → App access.

@@ -152,4 +152,5 @@ See TEST_REPORT.md for exact numbers and KNOWN_LIMITATIONS.md for gaps.
 
 ## Play Console, 26 Dec 2026 (customer app, nothing sent to Google yet)
 Saved: privacy link, ads, government, financial, health, category, store texts, icon, banner, data safety answers, closed test for Pakistan with the owner's existing list of 21 testers.
-Waiting for the owner: reviewer's test login, content rating terms, target age (opens after the login), public contact email, 2-8 phone screenshots, signing key choice, the .aab upload, final yes. The privacy page still says "draft" and has no contact.
+Also saved: reviewer login (entered by the owner), target age 18 and over.
+Waiting for the owner: content rating terms, public contact email, 2-8 phone screenshots, signing key choice, the .aab upload, final yes. The privacy page still says "draft" and has no contact.
