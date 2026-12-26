@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode: { type: choice, options: [try, real], default: try }
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   lock:
     runs-on: ubuntu-latest
@@ -38,5 +38,7 @@ jobs:
       - name: Clean up
         if: always()
         run: rm -f "$RUNNER_TEMP/app.p12" "$RUNNER_TEMP/app.p12.pw" apps/mobile/android/key.properties
-      - uses: actions/upload-artifact@v4
-        with: { name: 'play-key-${{ inputs.mode }}', path: '${{ runner.temp }}/out/', retention-days: 1, if-no-files-found: error }
+      # a draft release is seen only by people who may write to this repository; it is deleted as soon as Play Console has the file
+      - name: Hand over
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "play-key-${{ inputs.mode }}-${{ github.run_id }}" --draft --title "Locked key for Play Console (delete after use)" --notes "Only Google can open this file." "$RUNNER_TEMP/out/play-key-${{ inputs.mode }}.zip"
