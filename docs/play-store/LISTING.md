@@ -41,7 +41,7 @@ Ads: No. Target age: 18 and over. Content rating: shopping app, text chat betwee
 
 ## Pictures
 - Icon 512×512: `brand/generated` (Play Store icon) · Feature graphic: `feature-graphic.png`
-- Phone screenshots: take them from the app once real shops have their items in. The demo pictures say "Demo" and must not be used.
+- Phone screenshots: `Play-Shot-1..4` (from the owner's phone, 26 Dec 2026, app 1.7.1). AI label in Play Console: icon and banner yes (owner: the logo was made with AI), screenshots no.
 
 ## Zahi Bazaar Seller and Zahi Rider (if the owner publishes them)
 Files `Zahi-Bazaar-Seller-play.aab`, `Zahi-Rider-play.aab`, same app key. Data safety: name, phone, email, address, photos (identity card and items, given by the person; used for account management and app functionality), order data. Not shared for ads. Account deletion link as above.

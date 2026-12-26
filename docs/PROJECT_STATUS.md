@@ -154,6 +154,6 @@ See TEST_REPORT.md for exact numbers and KNOWN_LIMITATIONS.md for gaps.
 Saved: privacy link, ads, government, financial, health, category, store texts, icon, banner, data safety answers, closed test for Pakistan with the owner's existing list of 21 testers.
 Also saved: reviewer login (entered by the owner), target age 18 and over, content rating, trader status (yes). All declarations are complete.
 Public contact saved: zahitech.official@gmail.com, zahi.pk.
-Waiting for the owner: 2-8 phone screenshots, the .aab upload (1.7.1), final yes.
+Everything saved 2026-12-26 15:15: screenshots, release 20 (1.7.1) "Ready to release". Waiting for the owner's yes to press "Send for review".
 Block a shop in the chat (customer side) and the final privacy page: LIVE 2026-12-26 with the owner's yes (14:13), site check 12 of 12, app 1.7.1 published. The rating form is being answered again with "block: Yes"; it waits for the owner's tick on the terms.
 Play Console signs with OUR app key since 2026-12-26 (given with the owner's yes, locked with Google's PEPK; fingerprint compared, same as signing-fingerprint.txt). The one-time workflow was removed. The locked file is still in a draft release "Locked key for Play Console (delete after use)": the owner has to delete it (this session may not). Rating form answered again with "block: Yes".
