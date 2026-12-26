@@ -34,9 +34,17 @@ it('a customer and a shop write to each other; nobody else can read it or even s
   for (const t of [other.token, z.owner.token, admin.token]) { expect((await h.call('GET', `/v1/chats/${id}`, { token: t })).status).toBe(404); expect((await say(t, 'x')).status).toBe(404); }
   expect((await h.call('GET', `/v1/chats?sellerId=${s.sellerId}`, { token: z.owner.token })).status).toBe(403); expect((await h.call('GET', `/v1/chats/${id}`)).status).toBe(401);
   expect((await h.call('POST', '/v1/chats', { token: s.owner.token, body: { storeSlug: await slug() } })).status).toBe(409);
-  // the shop closes the conversation; the customer cannot write and cannot open it
-  expect((await h.call('POST', `/v1/chats/${id}/block`, { token: c.token, body: { blocked: true } })).status).toBe(403);
-  expect((await h.call('POST', `/v1/chats/${id}/block`, { token: s.owner.token, body: { blocked: true } })).status).toBe(200); expect((await say(c.token, 'hello')).status).toBe(403);
+  const block = (t: string, blocked: boolean) => h.call('POST', `/v1/chats/${id}/block`, { token: t, body: { blocked } }), look = async (t: string) => (await h.call('GET', `/v1/chats/${id}`, { token: t })).json;
+  // the customer blocks the shop: neither can write, the shop cannot lift it, and no news reaches the customer
+  expect((await block(other.token, true)).status).toBe(404);
+  expect((await block(c.token, true)).json).toEqual({ blocked: true, blockedByMe: true });
+  const news = async () => (await h.sql`SELECT count(*)::int AS n FROM notifications WHERE user_id = ${c.id} AND event = 'chat.message'`)[0].n, before = await news();
+  expect((await say(s.owner.token, 'hello')).status).toBe(403); expect((await say(c.token, 'hello')).status).toBe(403); expect(await news()).toBe(before);
+  expect(await look(s.owner.token)).toMatchObject({ blocked: true, blockedByMe: false }); expect(await look(c.token)).toMatchObject({ blocked: true, blockedByMe: true });
+  expect((await block(s.owner.token, false)).json).toEqual({ blocked: true, blockedByMe: false }); expect((await say(s.owner.token, 'hello')).status).toBe(403);
+  // the shop closes it too; the customer lifting his own block does not lift the shop's
+  expect((await block(s.owner.token, true)).status).toBe(200); expect((await block(c.token, false)).json).toEqual({ blocked: true, blockedByMe: false }); expect((await say(c.token, 'hello')).status).toBe(403);
+  expect((await block(s.owner.token, false)).json).toEqual({ blocked: false, blockedByMe: false }); expect((await say(c.token, 'hello')).status).toBe(201); expect((await say(s.owner.token, 'hello')).status).toBe(201);
 });
 
 it('a phone gets an encrypted message it can read; a phone that is gone is forgotten', async () => {

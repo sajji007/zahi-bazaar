@@ -138,6 +138,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// The customer can stop a shop from writing, and allow it again. Orders are not touched.
+  Future<void> _block(bool on) async {
+    final m = ScaffoldMessenger.of(context), ur = isUrdu(context);
+    if (on) {
+      final yes = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+        title: Text(ur ? 'اس دکان کو بلاک کریں؟' : 'Block this shop?'),
+        content: Text(ur ? 'یہ دکان آپ کو چیٹ میں پیغام نہیں بھیج سکے گی۔ آپ کے آرڈر چلتے رہیں گے۔' : 'This shop can no longer write to you in the chat. Your orders go on as before.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(ur ? 'نہیں' : 'Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(ur ? 'بلاک کریں' : 'Block')),
+        ],
+      ));
+      if (yes != true || !mounted) return;
+    }
+    try {
+      final r = await Api.instance.call('POST', '/chats/${widget.id}/block', body: {'blocked': on}) as Map<String, dynamic>;
+      if (mounted) setState(() => room = {...?room, ...r});
+    } catch (e) {
+      m.showSnackBar(SnackBar(content: Text(friendlyError(e, ur: ur))));
+    }
+  }
+
   Widget _bubble(Map<String, dynamic> m, bool ur) {
     final mine = m['from_shop'] == room!['shop'];
     return Align(
@@ -171,6 +193,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       appBar: AppBar(title: Text('${r['name']}', overflow: TextOverflow.ellipsis), actions: [
         if (r['shop'] != true) IconButton(tooltip: ur ? 'شکایت کریں' : 'Report a problem', icon: const Icon(Icons.flag_outlined), onPressed: () => go(context, const HelpScreen())),
         if (r['shop'] != true) IconButton(tooltip: ur ? 'دکان' : 'Shop', icon: const Icon(Icons.storefront_outlined), onPressed: () => go(context, StoreScreen(slug: '${r['storeSlug']}'))),
+        if (r['shop'] != true) PopupMenuButton<bool>(tooltip: ur ? 'مزید' : 'More', onSelected: _block, itemBuilder: (_) => [
+          PopupMenuItem(value: r['blockedByMe'] != true, child: Row(children: [
+            Icon(r['blockedByMe'] == true ? Icons.lock_open_rounded : Icons.block_rounded, size: 20, color: r['blockedByMe'] == true ? zbInk : zbRed), const SizedBox(width: 10),
+            Text(r['blockedByMe'] == true ? (ur ? 'بلاک ختم کریں' : 'Unblock this shop') : (ur ? 'دکان کو بلاک کریں' : 'Block this shop')),
+          ])),
+        ]),
       ]),
       body: SafeArea(
         child: Column(children: [
@@ -178,7 +206,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ? EmptyBox(ur ? 'سوال لکھیں، دکان جواب دے گی۔ پیسے یا کوڈ کبھی چیٹ پر نہ دیں۔' : 'Write your question and the shop will answer. Never send money or codes in chat.', icon: Icons.chat_bubble_outline)
               : ListView(controller: scroll, padding: const EdgeInsets.all(14), children: [for (final m in messages) _bubble(m, ur)])),
           if (r['blocked'] == true)
-            Padding(padding: const EdgeInsets.all(14), child: Text(ur ? 'یہ بات چیت بند کر دی گئی ہے۔' : 'This conversation has been closed.', style: const TextStyle(color: zbSoft)))
+            Padding(padding: const EdgeInsets.all(14), child: r['blockedByMe'] == true
+                ? Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(ur ? 'آپ نے اس دکان کو بلاک کیا ہے۔ یہ آپ کو پیغام نہیں بھیج سکتی۔' : 'You blocked this shop. It cannot write to you.', textAlign: TextAlign.center, style: const TextStyle(color: zbSoft)),
+                    TextButton(onPressed: () => _block(false), child: Text(ur ? 'بلاک ختم کریں' : 'Unblock')),
+                  ])
+                : Text(ur ? 'یہ بات چیت بند کر دی گئی ہے۔' : 'This conversation has been closed.', style: const TextStyle(color: zbSoft)))
           else ...[
             if (messages.isEmpty) SizedBox(height: ur ? 54 : 46, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
               for (final q in quick) Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: ActionChip(label: Text(q), onPressed: () => _send(q)))])),

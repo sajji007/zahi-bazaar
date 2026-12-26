@@ -57,6 +57,7 @@ class Demo {
     return '+92$d';
   }
 
+  final Map<String, Map<String, Map<String, dynamic>>> _chats = {};   // demo conversations, forgotten when the app closes
   String? get _user => _state['user'] as String?;
 
   ApiException _err(int status, String code, String msg) => ApiException(status, code, msg);
@@ -167,6 +168,24 @@ class Demo {
       final det = (cust?['orderDetails'] as Map?)?[seg[1]];
       if (det == null) throw _err(404, 'not_found', 'Order not found');
       return det;
+    }
+
+    if (seg.first == 'chats') {
+      if (user == null) throw _err(401, 'unauthenticated', 'Please log in');
+      final rooms = _chats.putIfAbsent(user, () => {});
+      if (seg.length == 1 && method == 'GET') return {'chats': [for (final r in rooms.values) if ((r['messages'] as List).isNotEmpty) {'id': r['storeSlug'], 'name': r['name'], 'unread': 0, 'last_text': (r['messages'] as List).last['body'], 'last_at': (r['messages'] as List).last['created_at'], 'blocked': r['blocked']}]};
+      final slug = seg.length == 1 ? '${b['storeSlug']}' : seg[1];
+      final shop = [...(d['home'] as Map)['localStores'] as List, (d['home'] as Map)['officialStore']].where((x) => x != null && x['slug'] == slug).firstOrNull as Map?;
+      if (shop == null) throw _err(404, 'not_found', 'Shop not found');
+      final room = rooms.putIfAbsent(slug, () => {'shop': false, 'blocked': false, 'blockedByMe': false, 'name': shop['name'], 'storeSlug': slug, 'messages': <Map<String, dynamic>>[]});
+      if (seg.length == 1) return {'id': slug};
+      if (seg.length == 3) return {'blocked': room['blocked'] = b['blocked'] == true, 'blockedByMe': room['blockedByMe'] = b['blocked'] == true};
+      final list = room['messages'] as List<Map<String, dynamic>>;
+      if (method == 'GET') return {...room, 'messages': [...list.where((x) => (x['id'] as int) > (int.tryParse(uri.queryParameters['after'] ?? '') ?? 0))]};
+      if (room['blocked'] == true) throw _err(403, 'forbidden', 'You blocked this shop. Unblock it to write.');
+      final msg = {'id': list.length + 1, 'from_shop': false, 'body': '${b['body']}', 'created_at': DateTime.now().toUtc().toIso8601String()};
+      list.add(msg);
+      return {'message': msg};
     }
 
     if (method == 'POST' && (path == '/checkout/quote' || path == '/checkout/place')) {

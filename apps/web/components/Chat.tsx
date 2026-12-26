@@ -8,7 +8,7 @@ import { Empty, Msg, useAction } from './ui';
 
 type Row = { id: string; name: string; logo_key?: string | null; last_text: string; last_at: string; unread: number; blocked: boolean };
 type M = { id: number | string; from_shop: boolean; body: string; created_at: string; product_slug?: string | null; title_en?: string | null; title_ur?: string | null; product_image?: string | null };
-type Room = { messages: M[]; shop: boolean; blocked: boolean; name: string; storeSlug: string };
+type Room = { messages: M[]; shop: boolean; blocked: boolean; blockedByMe: boolean; name: string; storeSlug: string };
 const when = (s: string, ur: boolean) => { const d = new Date(s), today = d.toDateString() === new Date().toDateString(); return d.toLocaleString(ur ? 'ur-PK' : 'en-PK', today ? { hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short' }); };
 /** Runs now and then every few seconds, only while the page is in front. */
 function useTick(fn: () => void, ms: number) { useEffect(() => { fn(); const t = setInterval(() => { if (!document.hidden) fn(); }, ms); return () => clearInterval(t); }, [fn, ms]); }
@@ -42,15 +42,18 @@ export function ChatRoom({ id, ur, onBack, about }: { id: string; ur: boolean; o
     if (!r) return; setText(''); add({ ...room, messages: [{ ...r.message, product_slug: item?.slug, title_en: item?.title, title_ur: item?.title }] }); setItem(null); }); };
   const mine = (m: M) => m.from_shop === room.shop, quick = room.shop ? REPLY[ur ? 'ur' : 'en'] : ASK[ur ? 'ur' : 'en'];
   const showQuick = !text && (room.shop ? n > 0 && !mine(room.messages[n - 1]) : n === 0);
+  const block = (on: boolean) => { if (on && !room.shop && !window.confirm(ur ? 'اس دکان کو بلاک کریں؟ یہ آپ کو چیٹ میں پیغام نہیں بھیج سکے گی۔ آپ کے آرڈر چلتے رہیں گے۔' : 'Block this shop? It can no longer write to you in the chat. Your orders go on as before.')) return;
+    act.run(() => api<{ blocked: boolean; blockedByMe: boolean }>(`/chats/${id}/block`, { method: 'POST', body: { blocked: on } })).then((r) => { if (r) setRoom((o) => o && { ...o, ...r }); }); };
   return <section className="card chatroom">
     <header><button type="button" className="chatback" onClick={onBack} aria-label={ur ? 'واپس' : 'Back'}><Icon name="back" /></button><b>{room.name}</b>
-      {room.shop ? <button type="button" className="btn ghost sm" onClick={() => act.run(() => api<{ blocked: boolean }>(`/chats/${id}/block`, { method: 'POST', body: { blocked: !room.blocked } })).then((r) => { if (r) setRoom({ ...room, blocked: r.blocked }); })}>{room.blocked ? (ur ? 'کھولیں' : 'Open again') : (ur ? 'بند کریں' : 'Close')}</button>
-        : <><Link className="chatback" href="/support" aria-label={ur ? 'شکایت کریں' : 'Report a problem'} title={ur ? 'شکایت کریں' : 'Report a problem'}><Icon name="help" /></Link><Link className="btn ghost sm" href={`/store/${room.storeSlug}`}>{ur ? 'دکان' : 'Shop'}</Link></>}</header>
+      {room.shop ? <button type="button" className="btn ghost sm" disabled={act.busy} onClick={() => block(!room.blockedByMe)}>{room.blockedByMe ? (ur ? 'کھولیں' : 'Open again') : (ur ? 'بند کریں' : 'Close')}</button>
+        : <><Link className="chatback" href="/support" aria-label={ur ? 'شکایت کریں' : 'Report a problem'} title={ur ? 'شکایت کریں' : 'Report a problem'}><Icon name="help" /></Link><button type="button" className="btn ghost sm" disabled={act.busy} onClick={() => block(!room.blockedByMe)}>{room.blockedByMe ? (ur ? 'بلاک ختم' : 'Unblock') : (ur ? 'بلاک کریں' : 'Block')}</button><Link className="btn ghost sm" href={`/store/${room.storeSlug}`}>{ur ? 'دکان' : 'Shop'}</Link></>}</header>
     <div className="chatlog" ref={box} aria-live="polite">{n === 0 && <p className="muted">{ur ? 'سوال لکھیں، دکان جواب دے گی۔ پیسے یا کوڈ کبھی چیٹ پر نہ دیں۔' : 'Write your question and the shop will answer. Never send money or codes in chat.'}</p>}
       {room.messages.map((m) => <div key={m.id} className={`bub${mine(m) ? ' me' : ''}`}>
         {m.product_slug && <Link href={`/p/${m.product_slug}`} className="bubitem">{m.product_image && /* eslint-disable-next-line @next/next/no-img-element */ <img src={mediaUrl(m.product_image)} alt="" />}<span>{(ur && m.title_ur) || m.title_en}</span></Link>}
         <div dir="auto">{m.body}</div><small>{when(m.created_at, ur)}</small></div>)}</div>
-    {room.blocked ? <p className="muted chatoff">{room.shop ? (ur ? 'آپ نے یہ بات چیت بند کی ہے۔' : 'You closed this conversation.') : (ur ? 'دکان نے یہ بات چیت بند کر دی ہے۔' : 'The shop has closed this conversation.')}</p> : <>
+    {room.blocked ? <p className="muted chatoff">{room.blockedByMe ? (room.shop ? (ur ? 'آپ نے یہ بات چیت بند کی ہے۔' : 'You closed this conversation.') : (ur ? 'آپ نے اس دکان کو بلاک کیا ہے۔ یہ آپ کو پیغام نہیں بھیج سکتی۔' : 'You blocked this shop. It cannot write to you.'))
+      : room.shop ? (ur ? 'خریدار نے یہ بات چیت بند کر دی ہے۔' : 'The customer has closed this conversation.') : (ur ? 'دکان نے یہ بات چیت بند کر دی ہے۔' : 'The shop has closed this conversation.')}</p> : <>
       {showQuick && <div className="chips scroll chatquick">{quick.map((q) => <button key={q} type="button" className="chip" disabled={act.busy} onClick={() => send(q)}>{q}</button>)}</div>}
       {item && <div className="chatabout"><span><small>{ur ? 'اس چیز کے بارے میں' : 'About'}</small><b>{item.title}</b></span><button type="button" onClick={() => setItem(null)} aria-label={ur ? 'ہٹائیں' : 'Remove'}>×</button></div>}
       <form onSubmit={(e) => { e.preventDefault(); send(text); }}><input value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} dir="auto" placeholder={ur ? 'پیغام لکھیں' : 'Write a message'} aria-label={ur ? 'پیغام' : 'Message'} />

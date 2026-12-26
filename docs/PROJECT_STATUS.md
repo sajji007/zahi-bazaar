@@ -155,4 +155,4 @@ Saved: privacy link, ads, government, financial, health, category, store texts, 
 Also saved: reviewer login (entered by the owner), target age 18 and over, content rating, trader status (yes). All declarations are complete.
 Public contact saved: zahitech.official@gmail.com, zahi.pk. New privacy text ready in docs/play-store/privacy-en.txt and privacy-ur.txt, waits for the owner's yes.
 Waiting for the owner: 2-8 phone screenshots, signing key choice, the .aab upload, final yes. The privacy page still says "draft" and has no contact.
-Open question: a customer cannot block a shop in the chat (only the shop can); answered honestly in the rating form. Offered to build it before the first upload.
+Block a shop in the chat (customer side) built 2026-12-26: migration 0029, website and customer app 1.7.1+20. NOT live, waits for the pictures and the owner's yes. After it is live: change "ability to block" in the content rating to Yes.

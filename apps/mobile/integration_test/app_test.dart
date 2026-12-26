@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:zahi_bazaar/main.dart' as app;
+import 'package:zahi_bazaar/screens/chat.dart';
 import 'package:zahi_bazaar/widgets.dart';
 
 void main() {
@@ -94,6 +95,21 @@ void main() {
     await shot('10-orders');
     await tapOn(find.text('Being prepared'));
     await shot('11-order-road');
+    await t.pageBack();
+    await settle();
+    // a shop that bothers somebody can be blocked in the chat
+    await askShop(t.element(find.byType(NavigationBar).first), 'demo-kiryana-store');
+    await settle();
+    await tapOn(find.text('Is this available?'));
+    await tapOn(find.byIcon(Icons.adaptive.more));
+    await shot('11b-chat-menu');
+    await tapOn(find.text('Block this shop'));
+    await shot('11c-chat-block');
+    await tapOn(find.widgetWithText(FilledButton, 'Block'));
+    await see(find.textContaining('You blocked this shop'));
+    await shot('11d-chat-blocked');
+    await tapOn(find.text('Unblock'));
+    await see(find.byType(TextField));
     await t.pageBack();
     await settle();
     await tapOn(tab('Home'));

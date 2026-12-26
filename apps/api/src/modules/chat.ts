@@ -32,10 +32,10 @@ chatRoutes.get('/chats', async (c) => {
   const p = requireUser(c.get('principal')), seller = c.req.query('sellerId'), db = c.get('db');
   if (seller) {
     if (!shopsOf(p).includes(seller)) fail('forbidden', 'You do not have access to this shop');
-    return c.json({ chats: await db`SELECT c.id, u.full_name AS name, c.last_text, c.last_at, c.seller_unread AS unread, c.blocked FROM chats c JOIN users u ON u.id = c.customer_id
+    return c.json({ chats: await db`SELECT c.id, u.full_name AS name, c.last_text, c.last_at, c.seller_unread AS unread, (c.blocked OR c.customer_blocked) AS blocked FROM chats c JOIN users u ON u.id = c.customer_id
         WHERE c.seller_id = ${seller} AND c.last_text IS NOT NULL ORDER BY c.last_at DESC LIMIT 100` });
   }
-  return c.json({ chats: await db`SELECT c.id, st.name, st.slug, st.logo_key, c.last_text, c.last_at, c.customer_unread AS unread, c.blocked FROM chats c JOIN stores st ON st.seller_id = c.seller_id
+  return c.json({ chats: await db`SELECT c.id, st.name, st.slug, st.logo_key, c.last_text, c.last_at, c.customer_unread AS unread, (c.blocked OR c.customer_blocked) AS blocked FROM chats c JOIN stores st ON st.seller_id = c.seller_id
       WHERE c.customer_id = ${p.userId} AND c.last_text IS NOT NULL ORDER BY c.last_at DESC LIMIT 100` });
 });
 
@@ -57,7 +57,7 @@ chatRoutes.get('/chats/:id', async (c) => {
         (SELECT ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id WHERE pm.product_id = pr.id ORDER BY pm.sort_order LIMIT 1) AS product_image
       FROM chat_messages m LEFT JOIN products pr ON pr.id = m.product_id AND pr.deleted_at IS NULL WHERE m.chat_id = ${id} AND m.id > ${after} ORDER BY m.id DESC LIMIT 100) x ORDER BY id`;
   if (Number(shop ? ch.seller_unread : ch.customer_unread) > 0) await (shop ? db`UPDATE chats SET seller_unread = 0 WHERE id = ${id}` : db`UPDATE chats SET customer_unread = 0 WHERE id = ${id}`);
-  return c.json({ messages: rows, shop, blocked: ch.blocked, name: shop ? ch.full_name : ch.store_name, storeSlug: ch.store_slug });
+  return c.json({ messages: rows, shop, blocked: ch.blocked || ch.customer_blocked, blockedByMe: shop ? ch.blocked : ch.customer_blocked, name: shop ? ch.full_name : ch.store_name, storeSlug: ch.store_slug });
 });
 
 chatRoutes.post('/chats/:id', rateLimit('chat', 40, 300), async (c) => {
@@ -65,7 +65,8 @@ chatRoutes.post('/chats/:id', rateLimit('chat', 40, 300), async (c) => {
   const b = await body(c, z.object({ body: z.string().trim().min(1).max(1000), productSlug: z.string().max(200).optional() }));
   const r = await inTx(c, async (tx) => {
     const { c: ch, shop } = await open(tx, p, id, true);
-    if (ch.blocked) fail('forbidden', shop ? 'You closed this conversation. Open it again to write.' : 'The shop has closed this conversation');
+    if (shop ? ch.blocked : ch.customer_blocked) fail('forbidden', shop ? 'You closed this conversation. Open it again to write.' : 'You blocked this shop. Unblock it to write.');
+    if (ch.blocked || ch.customer_blocked) fail('forbidden', shop ? 'The customer has closed this conversation' : 'The shop has closed this conversation');
     const pr = b.productSlug ? (await tx`SELECT id FROM products WHERE slug = ${b.productSlug} AND seller_id = ${ch.seller_id as string} AND deleted_at IS NULL`)[0] : null;
     const [m] = await tx`INSERT INTO chat_messages (chat_id, from_shop, sender_id, body, product_id) VALUES (${id}, ${shop}, ${p.userId}, ${b.body}, ${pr?.id as string ?? null}) RETURNING id, from_shop, body, created_at`;
     const first = Number(shop ? ch.customer_unread : ch.seller_unread) === 0;
@@ -80,13 +81,13 @@ chatRoutes.post('/chats/:id', rateLimit('chat', 40, 300), async (c) => {
   return c.json({ message: r }, 201);
 });
 
-/** The shop can close a conversation with somebody who bothers it, and open it again. */
+/** Each side can stop the conversation with somebody who bothers it, and open it again. Nobody can lift the other side's block. */
 chatRoutes.post('/chats/:id/block', async (c) => {
   const p = requireUser(c.get('principal')), id = param(c, 'id'), b = await body(c, z.object({ blocked: z.boolean() }));
   const { shop } = await open(c.get('db'), p, id);
-  if (!shop) fail('forbidden', 'Only the shop can do this');
-  await c.get('db')`UPDATE chats SET blocked = ${b.blocked} WHERE id = ${id}`;
-  return c.json({ blocked: b.blocked });
+  const [r] = await (shop ? c.get('db')`UPDATE chats SET blocked = ${b.blocked} WHERE id = ${id} RETURNING blocked, customer_blocked`
+    : c.get('db')`UPDATE chats SET customer_blocked = ${b.blocked} WHERE id = ${id} RETURNING blocked, customer_blocked`);
+  return c.json({ blocked: r.blocked || r.customer_blocked, blockedByMe: b.blocked });
 });
 
 // ---------------------------------------------------------------- phone notifications

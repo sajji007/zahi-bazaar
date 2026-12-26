@@ -13,7 +13,7 @@ class Flags with WidgetsBindingObserver {
   final ValueNotifier<Map<String, bool>> values = ValueNotifier<Map<String, bool>>({});
   /// Set when Settings Center → "Minimum Android app version" is newer than this app: the message to show.
   final ValueNotifier<String?> mustUpdate = ValueNotifier<String?>(null);
-  static const appVersion = '1.7.0', appBuild = 19;
+  static const appVersion = '1.7.1', appBuild = 20;
   /// Whether the server can send codes by email (forgotten password, confirming an address).
   final ValueNotifier<bool> emailCodes = ValueNotifier<bool>(false);
   /// Whether the owner's Google keys are on the server (log in with Google).
