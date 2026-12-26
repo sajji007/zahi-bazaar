@@ -1,5 +1,8 @@
 # Zahi Bazaar — Project Status
 
+> **LIVE since 2026-12-26 11:40** with the owner's yes (11:29): everything below that says "built, NOT live" up to commit b25d2e2, and the customer app 1.7.0+19 on the release `app-preview`. Deployment 51909390981, 12 of 12 checks on the live site
+> passed, app run 51910172997 passed. Next: his Resend key and Google keys in Admin > Email aur Google; the five paid features stay Off.
+
 > 2026-12-26 noon, **built, NOT live**: Admin > Settings > "Email aur Google": the owner writes the keys himself (Resend, Cloudflare, Brevo, Mailjet; one sends at a time; Google login), each is tried before it goes On. The page counts what was sent today and this month, shows what is left of the plan and warns at four fifths and at the end. Migrations 0027 and 0028, seeds 0024 and 0025.
 
 > 2026-12-26 midday, **built, NOT live**: the owner makes staff accounts himself (name, number, password, job), can set a new password and tick every permission for one person; each person has an authenticator of his own.
