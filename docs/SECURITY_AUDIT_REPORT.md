@@ -57,6 +57,8 @@ Method: automatic attacks on all addresses of the API (`apps/api/test/security.t
 | T8 | The repository is public (S12) | Medium | **Owner**. The apps are downloaded from its releases, so another place for the files comes first |
 | T9 | Someone who knows an account's number or email can lock it for 15 minutes with five wrong passwords | Low | **Open**, usual trade-off |
 
+The new page policy (T3) would have stopped file downloads and identity pictures inside the installed seller, rider and admin apps, which read such files through `blob:`. Found before going live, allowed, and guarded by `scripts/e2e/apps-csp.py`, which runs the apps' own script.
+
 Checked and in order: every non-public address refuses visitors; another shop's items, orders, coupons, deals, requests, papers and staff cannot be reached through one's own shop; another customer's orders, chats, addresses neither; prices from the
 client are ignored; forged, changed and unsigned logins; logout and stopped accounts end at once; signing up with a higher role; the same coupon or coins in several orders at the same moment; rubbish on every address as visitor, customer, shop and
 admin (no crash); no known problems in outside packages; no secret in the git history; restore of an encrypted backup (rehearsal).

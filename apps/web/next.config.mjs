@@ -2,7 +2,7 @@
 // it could not send a login or a customer's data anywhere else. (Next.js starts its pages with small inline scripts, so those stay allowed.)
 const api = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const csp = ["default-src 'self'", `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: ${api}`, "font-src 'self' data:",
-  `connect-src 'self' ${api}`, "frame-src 'self' blob:", "worker-src 'self'", "manifest-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+  `connect-src 'self' blob: ${api}`, "frame-src 'self' blob:", "worker-src 'self'", "manifest-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
