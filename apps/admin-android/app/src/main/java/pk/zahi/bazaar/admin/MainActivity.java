@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         WatchService.channels(this);
-        web = new WebView(this); setContentView(web);
+        web = new WebView(this); setContentView(web); edges();
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setGeolocationEnabled(true); s.setSupportMultipleWindows(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
         s.setUserAgentString(s.getUserAgentString() + " ZahiBazaar" + BuildConfig.WHO + "App/" + BuildConfig.VERSION_NAME + " (c" + BuildConfig.VERSION_CODE + ")");
@@ -57,8 +57,16 @@ public class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (i.hasExtra("link")) go(i); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); WatchService.start(this); }
-    @Override protected void onPause() { web.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); WatchService.start(this); if (BuildConfig.PLAY) { ui.removeCallbacks(news); ui.post(news); } }
+    @Override protected void onPause() { ui.removeCallbacks(news); web.onPause(); super.onPause(); }
+    /** Play Store app: while it is on the screen it asks for news itself. */
+    private final Runnable news = new Runnable() { @Override public void run() { final android.content.Context c = getApplicationContext(); if (Store.key(c) != null) new Thread(() -> WatchJob.ask(c)).start(); ui.postDelayed(this, BuildConfig.EVERY_SECONDS * 1000L); } };
+    /** From Android 15 on, an app made for it is drawn under the clock and the buttons; the page keeps clear of them and of the keyboard. */
+    private void edges() {
+        if (Build.VERSION.SDK_INT < 35 || getApplicationInfo().targetSdkVersion < 35) return;
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this); f.setBackgroundColor(0xFF14121F); ((android.view.ViewGroup) web.getParent()).removeView(web); f.addView(web); setContentView(f);
+        f.setOnApplyWindowInsetsListener((v, i) -> { android.graphics.Insets e = i.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime()); v.setPadding(e.left, e.top, e.right, e.bottom); return android.view.WindowInsets.CONSUMED; });
+    }
     private void go(Intent i) { String l = i == null ? null : i.getStringExtra("link"); last = BuildConfig.SITE + (l != null && l.startsWith("/") && !l.startsWith("//") ? l : BuildConfig.HOME); web.loadUrl(last); }
 
     @SuppressWarnings("deprecation")
@@ -154,7 +162,7 @@ public class MainActivity extends Activity {
     /** Without this the phone lets the app sleep and the ring comes late. Asked once. */
     @SuppressLint("BatteryLife")
     private void battery() {
-        if (Store.p(this).getBoolean("asked", false) || getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) return;
+        if (BuildConfig.PLAY || Store.p(this).getBoolean("asked", false) || getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) return;
         Store.p(this).edit().putBoolean("asked", true).apply();
         try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); } catch (ActivityNotFoundException e) { /* this phone has no such page */ }
     }

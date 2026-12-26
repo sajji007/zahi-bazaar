@@ -2,7 +2,7 @@
 # CI only, inside an Android emulator: 1) the release admin app goes over the version before it and opens the real site,
 # 2) the same app, built for a pretend server, is used: ring for an order, tap, file, print, no internet, log-out.
 set -uo pipefail
-WHO=$1; REL=$2; TRY=$3; PREV=${4:-}; P=pk.zahi.bazaar.$WHO; H=/$WHO; ORDERS="$H?tab=orders"; [ $WHO = admin ] && ORDERS="/admin/store?tab=orders"; [ $WHO = rider ] && ORDERS=/rider?new=1; cd "$(dirname "$0")/../../apps/admin-android"; S=shots/$WHO; rm -rf $S; mkdir -p $S; LOG=$PWD/$S/server.txt; : > "$LOG"
+WHO=$1; REL=$2; TRY=$3; PREV=${4:-}; P=pk.zahi.bazaar.$WHO; H=/$WHO; ORDERS="$H?tab=orders"; [ $WHO = admin ] && ORDERS="/admin/store?tab=orders"; [ $WHO = rider ] && ORDERS=/rider?new=1; cd "$(dirname "$0")/../../apps/admin-android"; S=shots/${PLAY:+play-}$WHO; rm -rf $S; mkdir -p $S; LOG=$PWD/$S/server.txt; : > "$LOG"
 bad() { echo "::error::$1"; adb exec-out screencap -p > $S/99-problem.png; adb logcat -d -t 400 | grep -E "AndroidRuntime|WatchService|chromium" | tail -40; exit 1; }
 shot() { adb exec-out screencap -p > "$S/$1.png"; }
 until_log() { for _ in $(seq 1 "${2:-60}"); do grep -q "$1" "$LOG" && { echo "OK: $1"; return 0; }; sleep 1; done; cat "$LOG"; bad "never happened: $1"; }
@@ -14,9 +14,11 @@ if [ -f "$PREV" ]; then adb install "$PREV" && first=$(adb shell dumpsys package
 adb shell am start -W -n $P/pk.zahi.bazaar.admin.MainActivity; sleep 25; alive; shot 01-real-site
 # the trial build has the same name and key and a pretend server; over the release it is an update as well
 python3 ../../scripts/ci/admin-fake.py "$LOG" "$H" "$ORDERS" & FAKE=$!; trap 'kill $FAKE 2>/dev/null' EXIT; sleep 1
-adb install -r "$TRY" || bad "the second build does not install over the first"; adb shell pm grant $P android.permission.POST_NOTIFICATIONS; adb shell dumpsys deviceidle whitelist +$P > /dev/null
+adb install -r "$TRY" || bad "the second build does not install over the first"; adb shell pm grant $P android.permission.POST_NOTIFICATIONS; [ -n "${PLAY:-}" ] || adb shell dumpsys deviceidle whitelist +$P > /dev/null
 adb shell am start -W -n $P/pk.zahi.bazaar.admin.MainActivity; until_log "PAGE open $H$"; until_log "KEY GIVEN Bearer tok.*$WHO"; until_log "ASKED FOR NEWS"; alive; shot 02-app
 adb shell input keyevent HOME; sleep 2; touch "$LOG.order"
+# the Play app has no service that keeps running: the phone starts its job now and then, here at once
+[ -z "${PLAY:-}" ] || { adb shell dumpsys package $P | grep -E "FOREGROUND_SERVICE|IGNORE_BATTERY" && bad "a permission is left that Google does not allow here"; adb shell dumpsys package $P | grep -m1 targetSdk; adb shell cmd jobscheduler run -f $P 7; }
 for _ in $(seq 1 40); do adb shell dumpsys notification --noredact | grep -q "Naya order ZB-TEST" && break; sleep 1; done
 adb shell dumpsys notification --noredact | grep -q "Naya order ZB-TEST" || bad "no notification for the order"; adb shell dumpsys notification --noredact | grep "ZB-TEST" -B30 | grep -q "naye_orders" && echo "OK: rang on the orders channel"
 adb shell cmd statusbar expand-notifications; sleep 2; shot 03-ring

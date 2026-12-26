@@ -28,9 +28,10 @@ public class WatchService extends Service {
 
     static void start(Context c) {
         if (Store.key(c) == null) return;
+        if (BuildConfig.PLAY) { WatchJob.on(c); return; }
         try { c.startForegroundService(new Intent(c, WatchService.class)); } catch (RuntimeException e) { /* the phone does not allow it at this moment; the next alarm or opening the app tries again */ }
     }
-    static void stop(Context c) { c.stopService(new Intent(c, WatchService.class)); alarm(c, false); }
+    static void stop(Context c) { if (BuildConfig.PLAY) { WatchJob.off(c); return; } c.stopService(new Intent(c, WatchService.class)); alarm(c, false); }
 
     static void channels(Context c) {
         NotificationManager m = c.getSystemService(NotificationManager.class);
@@ -63,9 +64,9 @@ public class WatchService extends Service {
         PowerManager.WakeLock w = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zahi:news"); w.acquire(40_000L);
         try {
             Store.Answer a = Store.call("GET", "/device-watch/news", key);
-            if (a.status == 401 && a.text.contains("unauthenticated")) { if (key.equals(Store.key(this))) Store.key(this, null); show("login", NEWS, "Dobara login karein", "Is phone par ghanti band ho gayi hai. App khol kar login karein.", BuildConfig.HOME); alarm(this, false); stopSelf(); return; }
+            if (a.status == 401 && a.text.contains("unauthenticated")) { if (key.equals(Store.key(this))) Store.key(this, null); loginAgain(this); alarm(this, false); stopSelf(); return; }
             site(a.status < 500);
-            if (a.status == 200) { JSONArray l = new JSONObject(a.text).getJSONArray("news"); for (int k = 0; k < l.length(); k++) { JSONObject n = l.getJSONObject(k); show(n.getString("id"), n.optBoolean("order") ? ORDERS : NEWS, n.optString("title"), n.optString("body"), n.optString("link", BuildConfig.HOME)); } }
+            if (a.status == 200) { JSONArray l = new JSONObject(a.text).getJSONArray("news"); for (int k = 0; k < l.length(); k++) show(this, l.getJSONObject(k)); }
         } catch (java.io.IOException e) { site(false); /* the server keeps the news for a day, the next round asks again */ }
         catch (Exception e) { /* an answer nobody can read: ask again next round */ }
         finally { if (w.isHeld()) w.release(); }
@@ -75,17 +76,19 @@ public class WatchService extends Service {
     private int misses; private boolean told;
     private void site(boolean up) {
         if (!BuildConfig.WHO.equals("Admin")) return;
-        if (up) { misses = 0; if (told) { told = false; show("site", SITE, "Website wapas chal rahi hai", "zahi.pk theek hai.", "/admin"); } return; }
+        if (up) { misses = 0; if (told) { told = false; show(this, "site", SITE, "Website wapas chal rahi hai", "zahi.pk theek hai.", "/admin"); } return; }
         if (told || ++misses < 3) return;
         try {
             java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("https://www.gstatic.com/generate_204").openConnection(); h.setConnectTimeout(8000); h.setReadTimeout(8000);
             try { if (h.getResponseCode() != 204) return; } finally { h.disconnect(); }
-            told = true; show("site", SITE, "Website nahi khul rahi", "Aap ka internet chal raha hai magar zahi.pk jawab nahi de rahi. Theek hote hi yahan khabar aayegi.", "/admin");
+            told = true; show(this, "site", SITE, "Website nahi khul rahi", "Aap ka internet chal raha hai magar zahi.pk jawab nahi de rahi. Theek hote hi yahan khabar aayegi.", "/admin");
         } catch (java.io.IOException e) { misses = 0; /* this phone itself has no internet */ }
     }
-    private void show(String id, String channel, String title, String text, String link) {
-        getSystemService(NotificationManager.class).notify(id, 2, new Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_note).setColor(0xFFFF7A1F).setContentTitle(title).setContentText(text)
-            .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(open(this, link, id.hashCode())).setCategory(Notification.CATEGORY_EVENT).build());
+    static void loginAgain(Context c) { show(c, "login", NEWS, "Dobara login karein", "Is phone par ghanti band ho gayi hai. App khol kar login karein.", BuildConfig.HOME); }
+    static void show(Context c, JSONObject n) throws org.json.JSONException { show(c, n.getString("id"), n.optBoolean("order") ? ORDERS : NEWS, n.optString("title"), n.optString("body"), n.optString("link", BuildConfig.HOME)); }
+    private static void show(Context c, String id, String channel, String title, String text, String link) {
+        c.getSystemService(NotificationManager.class).notify(id, 2, new Notification.Builder(c, channel).setSmallIcon(R.drawable.ic_note).setColor(0xFFFF7A1F).setContentTitle(title).setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(open(c, link, id.hashCode())).setCategory(Notification.CATEGORY_EVENT).build());
     }
     @Override public void onDestroy() { thread.quitSafely(); super.onDestroy(); }
     @Override public IBinder onBind(Intent i) { return null; }
