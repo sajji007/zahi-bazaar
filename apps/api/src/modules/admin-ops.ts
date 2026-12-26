@@ -671,7 +671,7 @@ adminOpsRoutes.post('/people/deletion-requests/:id/complete', async (c) => {
     const cards = (await tx`DELETE FROM rider_applications WHERE user_id = ${uid} RETURNING id_front, id_back`).flatMap((r) => [r.id_front as string, r.id_back as string]);
     if (cards.length) { await tx`DELETE FROM media_assets WHERE storage_key = ANY(${cards}::text[])`; await tx`DELETE FROM media_blobs WHERE storage_key = ANY(${cards}::text[])`; }
     await tx`DELETE FROM chats WHERE customer_id = ${uid}`;
-    await tx`UPDATE users SET full_name = 'Deleted account', phone = NULL, email = ${`deleted-${uid}@deleted.invalid`}, password_hash = NULL,
+    await tx`UPDATE users SET full_name = 'Deleted account', phone = NULL, email = ${`deleted-${uid}@deleted.invalid`}, password_hash = NULL, google_sub = NULL,
                phone_verified_at = NULL, email_verified_at = NULL, status = 'deleted' WHERE id = ${uid}`;
     await tx`UPDATE account_deletion_requests SET status = 'completed', reason = NULL WHERE id = ${id}`;
     await notifyStaff(tx, 'alert_deletes', 'support.handle', 'Account hata diya gaya', 'Naam, number aur pata mita diye gaye. Orders ka record mehfooz hai.', '/admin/people');

@@ -12,6 +12,8 @@
 #   EMAIL_API_KEY           API key of Brevo (free: 300 emails a day) or Resend
 #   variable EMAIL_FROM     sender, for example: Zahi Bazaar <no-reply@zahi.pk>  (the address must be verified there)
 #   variable EMAIL_PROVIDER brevo (default) or resend
+# Log in with Google. Until both are there the button is not shown (see docs/LOGIN_SETUP.md):
+#   variable GOOGLE_CLIENT_ID, secret GOOGLE_CLIENT_SECRET
 # Optional: CLOUDFLARE_ACCOUNT_ID (only needed if the token can see more than one Cloudflare account).
 #
 # The API's own secrets (JWT_SECRET, DATA_ENCRYPTION_KEY) are generated here on the first run and stored only as
@@ -221,6 +223,8 @@ jobs:
           EMAIL_API_KEY: ${{ secrets.EMAIL_API_KEY }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           USE_R2: ${{ inputs.use_r2 }}
         run: |
           sed -i "s/REPLACE_WITH_STAGING_HYPERDRIVE_ID/$HYPERDRIVE_ID/" wrangler.toml
@@ -238,9 +242,11 @@ jobs:
           fi
           origins="$WEB_DEV"; [ "$WEB_URL" = "$WEB_DEV" ] || origins="$WEB_URL,$WEB_DEV"
           mail=(); [ -z "$EMAIL_FROM" ] || mail=(--var "EMAIL_PROVIDER:${EMAIL_PROVIDER:-brevo}" --var "EMAIL_FROM:$EMAIL_FROM")
+          [ -z "$GOOGLE_CLIENT_ID" ] || mail+=(--var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID")
           # Own domain (if any) is attached later as a normal proxied DNS record + Worker route.
           npx wrangler deploy --env staging --var "CORS_ORIGINS:$origins" --var "PASSWORD_HASH_ITERATIONS:$PASSWORD_HASH_ITERATIONS" "${mail[@]}"
           if [ -n "$EMAIL_API_KEY" ] && [ -n "$EMAIL_FROM" ]; then printf '%s' "$EMAIL_API_KEY" | npx wrangler secret put EMAIL_API_KEY --env staging; echo "Codes by email: on"; else echo "Codes by email: off (EMAIL_API_KEY or EMAIL_FROM is not set)"; fi
+          if [ -n "$GOOGLE_CLIENT_ID" ] && [ -n "$GOOGLE_CLIENT_SECRET" ]; then printf '%s' "$GOOGLE_CLIENT_SECRET" | npx wrangler secret put GOOGLE_CLIENT_SECRET --env staging; echo "Google login: on"; else echo "Google login: off (GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is not set)"; fi
           have=$(npx wrangler secret list --env staging 2>/dev/null | jq -r '.[].name' || true)
           if ! echo "$have" | grep -qx JWT_SECRET; then openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put JWT_SECRET --env staging; fi
           if ! echo "$have" | grep -qx DATA_ENCRYPTION_KEY; then openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' | npx wrangler secret put DATA_ENCRYPTION_KEY --env staging; fi

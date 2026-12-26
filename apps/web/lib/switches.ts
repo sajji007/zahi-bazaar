@@ -17,6 +17,7 @@ export const SWITCH: Record<string, [string, string, string]> = {
   local_marketplace: ['use', 'Apne sheher ki kharidari', 'Sheher ki dukaanein aur un ka saman nazar nahi aayega'],
   nationwide_marketplace: ['use', 'Poore Pakistan ka saman', 'Doosre sheheron ka saman nazar nahi aayega'],
   official_store: ['use', 'Mera Official Store', 'Aap ki apni dukaan website aur app se chhup jayegi'],
+  google_login: ['use', 'Google se login', 'Gahak ko Google ka button nazar nahi aayega. Email aur password chalta rahega'],
   customer_registration: ['use', 'Naye gahak ka account', 'Naya gahak account nahi bana sakega. Purane chalte rahenge'],
   cod: ['use', 'Cash on delivery', 'Gahak nakad par order nahi kar sakega'],
   bank_transfer: ['use', 'Bank transfer', 'Bank se ada karne ka tareeqa nazar nahi aayega'],

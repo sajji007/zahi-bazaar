@@ -16,6 +16,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   url_launcher: ^6.3.0
   geolocator: ^13.0.2
+  crypto: ^3.0.3
 
 dev_dependencies:
   integration_test:

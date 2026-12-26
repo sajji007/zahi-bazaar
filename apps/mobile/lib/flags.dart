@@ -16,6 +16,8 @@ class Flags with WidgetsBindingObserver {
   static const appVersion = '1.7.0', appBuild = 19;
   /// Whether the server can send codes by email (forgotten password, confirming an address).
   final ValueNotifier<bool> emailCodes = ValueNotifier<bool>(false);
+  /// Whether the owner's Google keys are on the server (log in with Google).
+  final ValueNotifier<bool> google = ValueNotifier<bool>(false);
   static bool older(String a, String b) {
     List<int> n(String s) => [for (final p in s.split('+').first.split('.')) int.tryParse(p) ?? 0];
     final x = n(a), y = n(b);
@@ -46,12 +48,13 @@ class Flags with WidgetsBindingObserver {
   }
 
   Future<void> refresh() async {
-    if (Demo.instance.on.value) { values.value = {'guest_checkout': false, 'store_pickup': false}; mustUpdate.value = null; emailCodes.value = false; return; }
+    if (Demo.instance.on.value) { values.value = {'guest_checkout': false, 'store_pickup': false}; mustUpdate.value = null; emailCodes.value = false; google.value = false; return; }
     try {
       final r = await Api.instance.call('GET', '/config?city=${Api.instance.city ?? ''}');
       final m = ((r as Map)['flags'] as Map).map((k, v) => MapEntry('$k', v == true));
       values.value = m;
       emailCodes.value = r['emailCodes'] == true;
+      google.value = r['google'] is Map;
       final set = (r['settings'] as Map?) ?? {};
       final min = '${set['mobile.min_supported_version'] ?? ''}';
       mustUpdate.value = min.isNotEmpty && older(appVersion, min) ? '${set['mobile.force_update_message_en'] ?? 'Please update the app.'}' : null;

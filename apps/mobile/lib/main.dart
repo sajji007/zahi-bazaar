@@ -5,6 +5,7 @@ import 'api.dart';
 import 'cart.dart';
 import 'demo.dart';
 import 'flags.dart';
+import 'google_login.dart';
 import 'place.dart';
 import 'root.dart';
 import 'widgets.dart';
@@ -47,6 +48,7 @@ Future<void> main() async {
   }
   await Cart.instance.load();
   await Flags.instance.start();
+  GoogleLogin.instance.start();
   runApp(const ZahiBazaarApp());
 }
 

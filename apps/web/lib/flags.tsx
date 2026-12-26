@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { api, forget, getCity } from '@/lib/api';
 import { every } from './tick';
 
-export type Config = { revision: number; emailCodes?: boolean; docs: Record<string, any>; edited: string[]; settings: Record<string, unknown>; flags: Record<string, boolean> };
+export type Config = { revision: number; emailCodes?: boolean; google?: { clientId: string; authUrl: string } | null; docs: Record<string, any>; edited: string[]; settings: Record<string, unknown>; flags: Record<string, boolean> };
 const FlagsCtx = createContext<Record<string, boolean>>({});
 const ConfigCtx = createContext<Config | null>(null);
 

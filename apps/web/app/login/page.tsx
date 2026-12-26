@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { api, ApiError, keepLogin, setSession } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Msg, useAction } from '@/components/ui';
-import { AuthFrame, PasswordInput, RememberTick, safePath } from '@/components/Auth';
+import { AuthFrame, GoogleButton, PasswordInput, RememberTick, safePath } from '@/components/Auth';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, useIsDemo } from '@/lib/demo';
 import { useFlag } from '@/lib/flags';
 
@@ -22,6 +22,7 @@ function Login() {
       {demo && <div className="alert info stack"><span>Demo accounts (password <code>{DEMO_PASSWORD}</code>):</span>
         <div className="demo-accounts">{DEMO_ACCOUNTS.filter((a) => !a.label.includes('Admin')).map((a) => <button type="button" key={a.phone} className="btn secondary" onClick={() => { setId(a.phone); setPw(DEMO_PASSWORD); }}>{a.label}</button>)}
           <Link className="btn ghost" href="/admin/login">Super Admin</Link></div></div>}
+      <GoogleButton next={next} keep={keep} />
       <form onSubmit={(e) => { e.preventDefault(); setStaff(false); act.run(async () => {
         try { const r = await api('/auth/login', { method: 'POST', body: { identifier: id.trim(), password: pw, portal: 'shop', remember: keep } }); keepLogin(keep); setSession(r); router.push(next); }
         catch (x) { if ((x as ApiError).code === 'forbidden' && (x as ApiError & { details?: { portal?: string } }).details?.portal === 'admin') setStaff(true); else throw x; }

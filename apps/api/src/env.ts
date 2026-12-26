@@ -18,6 +18,10 @@ export interface Env {
   EMAIL_PROVIDER?: string;                // 'brevo' | 'resend' | 'dev_console' (development only) | unset = no emails
   EMAIL_API_KEY?: string;                 // secret of that company
   EMAIL_FROM?: string;                    // "Zahi Bazaar <no-reply@zahi.pk>"
+  GOOGLE_CLIENT_ID?: string;              // log in with Google: both from Google Cloud, or the button is not shown
+  GOOGLE_CLIENT_SECRET?: string;          // secret
+  GOOGLE_AUTH_URL?: string;               // development and tests only: a stand-in for Google
+  GOOGLE_TOKEN_URL?: string;
   PUBLIC_MEDIA_BASE_URL?: string;
   MEDIA_PUBLIC?: ObjectBucket;            // R2 public product images
   MEDIA_PRIVATE?: ObjectBucket;           // R2 private documents (seller CNIC, receipts)

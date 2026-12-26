@@ -5,7 +5,8 @@ import { AppError, fail } from '../lib/errors';
 import { sha256Hex, timingSafeEqual } from '../lib/crypto';
 import { createSuperAdmin } from '../db/first-admin';
 import * as auth from '../services/auth';
-import { audit, notifyStaff, requireUser, securityEvent } from '../services/core';
+import * as google from '../services/google';
+import { audit, flagEnabled, notifyStaff, requireUser, securityEvent } from '../services/core';
 import { rateLimit } from '../middleware';
 import { body, type C } from './util';
 
@@ -31,6 +32,26 @@ authRoutes.post('/login', rateLimit('login', 100, 900), async (c) => {
   return c.json(await auth.login(c.get('db'), c.get('env'), b.identifier, b.password, ua(c), b.portal, b.remember));
 });
 
+// Log in with Google: the website brings what Google gave it. One question may follow (mobile number, or the password of an account that was there before).
+const way = { remember: z.boolean().default(true), app: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional() }, word = z.string().regex(/^[A-Za-z0-9_-]{20,128}$/), ticket = z.string().min(20).max(2000);
+const googleOn = async (c: C) => { if (!(await flagEnabled(c.get('db'), 'google_login'))) fail('feature_disabled', 'Google login is switched off'); };
+authRoutes.post('/google', rateLimit('login', 100, 900), async (c) => {
+  const b = await body(c, z.object({ code: z.string().min(5).max(1000), verifier: word, nonce: word, origin: z.string().max(100), ...way })); await googleOn(c);
+  return c.json(await google.googleLogin(c.get('db'), c.get('env'), await google.googleUser(c.get('env'), b), b, ua(c)));
+});
+authRoutes.post('/google/new', rateLimit('register', 60, 3600), async (c) => {
+  const b = await body(c, z.object({ ticket, phone: z.string().max(20), locale: z.enum(['ur', 'en']).default('en'), ref: z.string().max(20).optional(), ...way })); await googleOn(c);
+  return c.json(await google.googleNew(c.get('db'), c.get('env'), b, b, ua(c)));
+});
+authRoutes.post('/google/link', rateLimit('login', 100, 900), async (c) => {
+  const b = await body(c, z.object({ ticket, password: z.string().min(1).max(128), ...way })); await googleOn(c);
+  return c.json(await google.googleLink(c.get('db'), c.get('env'), b, b, ua(c)));
+});
+authRoutes.post('/google/claim', rateLimit('login', 100, 900), async (c) => {
+  const b = await body(c, z.object({ code: word, secret: word }));
+  return c.json(await google.claimHandoff(c.get('db'), c.get('env'), b, ua(c)));
+});
+
 authRoutes.post('/refresh', rateLimit('refresh', 600, 900), async (c) => {
   const b = await body(c, z.object({ refreshToken: z.string().min(10).max(200) }));
   const r = await c.get('db').begin((tx) => auth.refresh(tx, c.get('env'), b.refreshToken));
@@ -53,7 +74,7 @@ authRoutes.post('/logout-all', async (c) => {
 
 authRoutes.get('/me', async (c) => {
   const p = requireUser(c.get('principal'));
-  const [u] = await c.get('db')`SELECT id, full_name, phone, email, preferred_locale, mfa_enabled, phone_verified_at, email_verified_at, created_at FROM users WHERE id = ${p.userId}`;
+  const [u] = await c.get('db')`SELECT id, full_name, phone, email, preferred_locale, mfa_enabled, phone_verified_at, email_verified_at, google_sub IS NOT NULL AS google, password_hash IS NOT NULL AS has_password, created_at FROM users WHERE id = ${p.userId}`;
   return c.json({
     user: u, mfaVerified: p.mfaVerified, mfaRequired: p.grants.some((g) => g.requiresMfa),
     roles: p.grants.map((g) => ({ role: g.role, cityId: g.cityId, sellerId: g.sellerId })),

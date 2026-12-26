@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../demo.dart';
 import '../flags.dart';
+import '../google_login.dart';
 import '../main.dart';
 import '../widgets.dart';
 
@@ -19,8 +20,28 @@ class _AuthScreenState extends State<AuthScreen> {
   bool busy = false, keep = true;
   String? error;
 
+  // the browser may bring a finished Google login while this page waits
+  final google = GoogleLogin.instance;
+  @override
+  void initState() {
+    super.initState();
+    Api.instance.sessionChanged.addListener(_session);
+    google.problem.addListener(_problem);
+  }
+
+  Future<void> _session() async {
+    if (busy) return;   // the form's own login closes the page itself
+    if (await Api.instance.loggedIn && mounted) Navigator.pop(context);
+  }
+
+  void _problem() {
+    if (google.problem.value != null && mounted) setState(() => error = friendlyError(google.problem.value!, ur: isUrdu(context)));
+  }
+
   @override
   void dispose() {
+    Api.instance.sessionChanged.removeListener(_session);
+    google.problem.removeListener(_problem);
     for (final c in [email, phone, pw, fullName, friend]) {
       c.dispose();
     }
@@ -64,6 +85,7 @@ class _AuthScreenState extends State<AuthScreen> {
       appBar: AppBar(title: Text(title)),
       body: AutofillGroup(
         child: FormWidth(children: [
+          const GoogleButton(),
           if (registering) ...[
             TextField(controller: fullName, textCapitalization: TextCapitalization.words, textInputAction: TextInputAction.next, autofillHints: const [AutofillHints.name], decoration: InputDecoration(labelText: ur ? 'پورا نام' : 'Full name')),
             const SizedBox(height: 14),
@@ -99,6 +121,25 @@ class _AuthScreenState extends State<AuthScreen> {
         ]),
       ),
     );
+  }
+}
+
+/// "Continue with Google", only while the owner has it switched on and the server can do it.
+class GoogleButton extends StatelessWidget {
+  const GoogleButton({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final ur = isUrdu(context);
+    return ListenableBuilder(listenable: Listenable.merge([Flags.instance.google, Flags.instance.values, GoogleLogin.instance.busy]), builder: (context, _) => !GoogleLogin.offered ? const SizedBox.shrink() : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      OutlinedButton(
+        onPressed: GoogleLogin.instance.busy.value ? null : () async {
+          final m = ScaffoldMessenger.of(context);
+          if (!await GoogleLogin.instance.open()) m.showSnackBar(SnackBar(content: Text(ur ? 'براؤزر نہیں کھل سکا۔' : 'The browser could not be opened.')));
+        },
+        child: Text(GoogleLogin.instance.busy.value ? (ur ? 'ایک لمحہ…' : 'One moment…') : (ur ? 'گوگل سے جاری رکھیں' : 'Continue with Google')),
+      ),
+      Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: Row(children: [const Expanded(child: Divider()), Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(ur ? 'یا' : 'or')), const Expanded(child: Divider())])),
+    ]));
   }
 }
 

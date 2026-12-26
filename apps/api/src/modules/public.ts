@@ -1,6 +1,7 @@
 // Public storefront endpoints: cities, branding, flags, categories, homepage, search, product, store, legal.
 import { APPS } from '../lib/app-versions';
 import { emailSender } from '../lib/email';
+import { googlePublic } from '../services/google';
 import { Hono } from 'hono';
 import type { AppVars, Db } from '../env';
 import { fail } from '../lib/errors';
@@ -69,6 +70,7 @@ publicRoutes.get('/config', async (c) => {
   return c.json({
     revision: Number(rev?.value ?? 0),
     emailCodes: !!emailSender(c.get('env')),   // whether the website can offer codes by email
+    google: googlePublic(c.get('env')),        // null until the owner's Google keys are on the server; the switch `google_login` hides it too
     docs: Object.fromEntries(rows.map((r) => [r.doc_key as string, r.data])),
     // documents the owner has published himself (versions 1 and 2 are the factory text); the website keeps its own design for the others
     edited: rows.filter((r) => (r.version_no as number) > 2).map((r) => r.doc_key as string),

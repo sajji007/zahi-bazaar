@@ -6,7 +6,7 @@ import { api, setSession } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useConfig, useFlagOn } from '@/lib/flags';
 import { Msg, useAction } from '@/components/ui';
-import { AuthFrame, PasswordInput, safePath } from '@/components/Auth';
+import { AuthFrame, GoogleButton, PasswordInput, safePath } from '@/components/Auth';
 import { VerifyEmail } from '@/components/VerifyEmail';
 
 function Register() {
@@ -17,6 +17,7 @@ function Register() {
   if (sent) return <AuthFrame title={ur ? 'ای میل کی تصدیق' : 'Confirm your email'}><VerifyEmail email={f.email.trim()} onDone={go} onSkip={go} /></AuthFrame>;
   return (
     <AuthFrame title={t('register')} sub={<>{ur ? 'پہلے سے اکاؤنٹ ہے؟' : 'Already have an account?'} <Link href={`/login?next=${encodeURIComponent(next)}`}>{t('login')}</Link></>}>
+      <GoogleButton next={next} reference={friends ? ref : undefined} />
       <form onSubmit={(e) => { e.preventDefault(); act.run(async () => {
         setSession(await api('/auth/register', { method: 'POST', body: { fullName: f.fullName, email: f.email.trim(), phone: f.phone, password: f.password, locale, ref: friends && ref ? ref : undefined } }));
         // the account exists now; a problem with the email must not look like a failed sign-up
