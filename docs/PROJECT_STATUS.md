@@ -149,3 +149,7 @@ Before Play Store: make the upload key (docs/PLAY_STORE_RELEASE.md step 2), appr
 - Not built yet: push notifications delivery (FCM), SMS sending, courier API integrations, online payments, live GPS, chat, referral/loyalty, sponsored products, seller and rider native apps (rider uses the web page), automated email. Feature flags for these exist and stay OFF.
 
 See TEST_REPORT.md for exact numbers and KNOWN_LIMITATIONS.md for gaps.
+
+## Play Console, 26 Dec 2026 (customer app, nothing sent to Google yet)
+Saved: privacy link, ads, government, financial, health, category, store texts, icon, banner, data safety answers, closed test for Pakistan with the owner's existing list of 21 testers.
+Waiting for the owner: reviewer's test login, content rating terms, target age (opens after the login), public contact email, 2-8 phone screenshots, signing key choice, the .aab upload, final yes. The privacy page still says "draft" and has no contact.
