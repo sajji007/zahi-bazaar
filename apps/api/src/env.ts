@@ -22,6 +22,7 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;          // secret
   GOOGLE_AUTH_URL?: string;               // development and tests only: a stand-in for Google
   GOOGLE_TOKEN_URL?: string;
+  MAIL_TEST_URL?: string;                 // the same for the email companies
   PUBLIC_MEDIA_BASE_URL?: string;
   MEDIA_PUBLIC?: ObjectBucket;            // R2 public product images
   MEDIA_PRIVATE?: ObjectBucket;           // R2 private documents (seller CNIC, receipts)

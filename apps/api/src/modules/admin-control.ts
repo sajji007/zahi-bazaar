@@ -10,6 +10,7 @@ import { AppError, fail } from '../lib/errors';
 import { audit, can, requirePerm, requireReauth, requireUser } from '../services/core';
 import * as cfg from '../services/config';
 import * as settings from '../services/settings';
+import * as outside from '../services/outside';
 import { hashPassword } from '../lib/crypto';
 import { rateLimit } from '../middleware';
 import { checkPasswordStrength, normalizePhone, revokeAllSessions } from '../services/auth';
@@ -609,6 +610,34 @@ adminControlRoutes.put('/staff/:userId/permissions', async (c) => {
     return { ok: true, needsAuthenticator: mfa };
   }));
 });
+// ---------------------------------------------------------------- who sends our emails, and the keys for Google login
+// Whoever chooses the sender can read the codes for new passwords, so this is for the Super Admin alone and no tick can give it away.
+const owner = (c: C) => { const p = requirePerm(c.get('principal'), 'settings.manage'); if (!p.grants.some((g) => g.role === 'super_admin')) fail('forbidden', 'Only a Super Admin can do this'); return p; };
+const service = (c: C) => { const s = c.req.param('service') as outside.ServiceCode; if (s !== 'google' && !outside.MAIL.includes(s)) fail('not_found', 'Unknown service'); return s; };
+const myEmail = async (c: C, id: string) => (await c.get('db')`SELECT email FROM users WHERE id = ${id}`)[0]?.email as string | null;
+adminControlRoutes.get('/outside', async (c) => {
+  const p = owner(c), db = c.get('db');
+  return c.json({ from: await outside.mailFrom(db), to: await myEmail(c, p.userId), services: (await outside.rows(db)).map((r) => ({ code: r.code, enabled: r.enabled, publicId: r.public_id, testedAt: r.tested_at })) });   // never the secret
+});
+adminControlRoutes.put('/outside/from', async (c) => {
+  const p = owner(c); requireReauth(p); const b = await body(c, z.object({ email: z.string().trim().toLowerCase().max(120).pipe(z.email()) }));
+  return c.json(await inTx(c, async (tx) => { const was = await outside.mailFrom(tx); await tx`INSERT INTO platform_settings (key, value) VALUES ('mail.from', to_jsonb(${b.email}::text)) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`; await audit(tx, p, 'outside.from', 'setting', 'mail.from', { before: { from: was }, after: { from: b.email } }); return { ok: true }; }));
+});
+adminControlRoutes.put('/outside/:service', async (c) => {
+  const p = owner(c); requireReauth(p); const code = service(c), part = z.string().trim().min(8).max(500).regex(/^\S+$/, 'A key has no spaces');
+  const b = await body(c, z.object({ publicId: part.nullable().optional(), secret: part }));
+  return c.json(await inTx(c, async (tx) => { await outside.saveKeys(tx, c.get('env'), code, b.publicId ?? null, b.secret); await cfg.bumpRevision(tx); await audit(tx, p, 'outside.key_saved', 'service', code); return { ok: true }; }));
+});
+adminControlRoutes.post('/outside/:service/switch', rateLimit('outside', 20, 3600), async (c) => {
+  const p = owner(c); requireReauth(p); const code = service(c), b = await body(c, z.object({ on: z.boolean() })), to = await myEmail(c, p.userId);
+  if (b.on) await outside.tryOut(c.get('db'), c.get('env'), code, to);   // nothing goes on that has not just worked
+  return c.json(await inTx(c, async (tx) => { await outside.turn(tx, code, b.on); await cfg.bumpRevision(tx); await audit(tx, p, b.on ? 'outside.on' : 'outside.off', 'service', code); return { ok: true, sentTo: b.on && code !== 'google' ? to : null }; }));
+});
+adminControlRoutes.delete('/outside/:service', async (c) => {
+  const p = owner(c); requireReauth(p); const code = service(c);
+  return c.json(await inTx(c, async (tx) => { await tx`DELETE FROM outside_services WHERE code = ${code}`; await cfg.bumpRevision(tx); await audit(tx, p, 'outside.key_removed', 'service', code); return { ok: true }; }));
+});
+
 const staffPassword = z.string().min(8).max(128);
 /** The owner makes the account of a new helper himself and hands over number and password. The authenticator is each person's own: its QR code is shown at that person's first login. */
 adminControlRoutes.post('/staff', rateLimit('staff-new', 30, 3600), async (c) => {

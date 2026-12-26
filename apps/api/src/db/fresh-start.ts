@@ -17,7 +17,7 @@ export const WIPE = ['login_handoffs', 'account_deletion_requests', 'addresses',
 export const PARTLY = ['users', 'user_roles', 'sellers', 'stores', 'seller_delivery_settings', 'seller_delivery_coverage', 'seller_settlement_accounts', 'commission_rules', 'fee_rules',
   'financial_accounts', 'setting_overrides', 'feature_flag_overrides', 'media_assets', 'media_blobs', 'app_keys', 'integration_links', 'roles', 'role_permissions'];
 /** The owner's set-up: untouched. */
-export const KEEP = ['areas', 'banners', 'brands', 'categories', 'cities', 'city_categories', 'cms_pages', 'config_versions', 'countries', 'courier_providers', 'courier_rates', 'delivery_zone_areas',
+export const KEEP = ['outside_services', 'areas', 'banners', 'brands', 'categories', 'cities', 'city_categories', 'cms_pages', 'config_versions', 'countries', 'courier_providers', 'courier_rates', 'delivery_zone_areas',
   'delivery_zones', 'districts', 'feature_flag_city_overrides', 'feature_flags', 'franchise_territories', 'homepage_sections', 'legal_pages', 'permissions', 'platform_settings', 'provinces',
   'setting_definitions', 'verification_requirements', 'warehouses', 'zb_schema_migrations', 'zb_seed_runs'];
 

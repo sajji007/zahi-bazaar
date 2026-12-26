@@ -1,5 +1,7 @@
 # Zahi Bazaar — Project Status
 
+> 2026-12-26 noon, **built, NOT live**: Admin > Settings > "Email aur Google": the owner writes the keys himself (Resend, Cloudflare, Brevo, Mailjet; one sends at a time; Google login), each is tried before it goes On. Migration 0027, seed 0024.
+
 > 2026-12-26 midday, **built, NOT live**: the owner makes staff accounts himself (name, number, password, job), can set a new password and tick every permission for one person; each person has an authenticator of his own.
 
 > 2026-12-26 midday, **built, NOT live**: log in with Google (website and customer app), hidden until the owner's Google keys are there; forgotten password by email was there and is now walked through in a browser, waits for an email account.

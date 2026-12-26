@@ -1,6 +1,6 @@
 # Google login and codes by email: what the owner sets up once
 
-Everything is built. Nothing is shown to people until the keys are on the server. The keys go only into GitHub (Settings > Secrets and variables > Actions), never into a chat or a file, and take effect with the next deployment (staging.yml).
+Everything is built. Nothing is shown to people until the keys are on the server. **The easy way: Admin > Settings > Email aur Google.** The keys are written there, tried out and switched on at once; they are kept encrypted, are never shown again, are not in the backups (write them again after a restore) and only a Super Admin can reach them. The GitHub way below still works and is used only while nothing is saved in Admin.
 
 ## Log in with Google (free)
 1. console.cloud.google.com, new project "Zahi Bazaar". Google Auth Platform > Branding: name Zahi Bazaar, support email, domain `zahi.pk`, privacy page `https://zahi.pk/legal/privacy`.

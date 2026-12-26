@@ -25,6 +25,7 @@ export const ROOMS: Room[] = [
       { href: '/admin/coupons', need: 'coupons.manage', label: 'Coupons', icon: 'tag', note: 'Discount code' },
     ] },
     { title: 'Hifazat', items: [
+      { href: '/admin/email', need: 'settings.manage', label: 'Email aur Google', icon: 'chat', note: 'Email kis company se jaye, Google login' },
       { href: '/admin/roles', need: 'staff.manage roles.manage', label: 'Staff aur ijazatein', icon: 'lock', note: 'Kaun kya kar sakta hai' },
       { href: '/admin/audit', need: 'audit.view', label: 'Audit log', icon: 'eye', note: 'Kis ne kya badla' },
       { href: '/admin/trash', need: 'trash.view', label: 'Trash', icon: 'trash', note: 'Hatai hui cheezein wapas lein' },

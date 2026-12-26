@@ -37,7 +37,7 @@ const way = { remember: z.boolean().default(true), app: z.string().regex(/^[A-Za
 const googleOn = async (c: C) => { if (!(await flagEnabled(c.get('db'), 'google_login'))) fail('feature_disabled', 'Google login is switched off'); };
 authRoutes.post('/google', rateLimit('login', 100, 900), async (c) => {
   const b = await body(c, z.object({ code: z.string().min(5).max(1000), verifier: word, nonce: word, origin: z.string().max(100), ...way })); await googleOn(c);
-  return c.json(await google.googleLogin(c.get('db'), c.get('env'), await google.googleUser(c.get('env'), b), b, ua(c)));
+  return c.json(await google.googleLogin(c.get('db'), c.get('env'), await google.googleUser(c.get('db'), c.get('env'), b), b, ua(c)));
 });
 authRoutes.post('/google/new', rateLimit('register', 60, 3600), async (c) => {
   const b = await body(c, z.object({ ticket, phone: z.string().max(20), locale: z.enum(['ur', 'en']).default('en'), ref: z.string().max(20).optional(), ...way })); await googleOn(c);

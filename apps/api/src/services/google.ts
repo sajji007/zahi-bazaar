@@ -5,28 +5,29 @@ import type { Db, Env, Sql } from '../env';
 import { fail } from '../lib/errors';
 import { decryptField, encryptField, fromB64Url, randomToken, sha256Hex, toB64Url } from '../lib/crypto';
 import { isStaffGrant, issueSession, login, normalizePhone } from './auth';
+import { googleKeys } from './outside';
 import { flagEnabled, loadGrants, notifyStaff, securityEvent } from './core';
 
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth', TOKEN = 'https://oauth2.googleapis.com/token';
 const local = (env: Env) => env.APP_ENV === 'test' || env.APP_ENV === 'development';   // only there may a stand-in for Google be used
-export const googlePublic = (env: Env) => (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, authUrl: (local(env) && env.GOOGLE_AUTH_URL) || AUTH } : null);
+export const googlePublic = (env: Env, clientId: string | null) => (clientId ? { clientId, authUrl: (local(env) && env.GOOGLE_AUTH_URL) || AUTH } : null);
 
 export interface GoogleUser { sub: string; email: string; name: string; sure: boolean }
 const claims = z.object({ iss: z.string(), aud: z.string(), exp: z.number(), nonce: z.string(), sub: z.string().min(1).max(255), email: z.string().max(120), email_verified: z.boolean(), name: z.string().optional(), hd: z.string().optional() });
 
-export async function googleUser(env: Env, b: { code: string; verifier: string; nonce: string; origin: string }): Promise<GoogleUser> {
-  if (!googlePublic(env)) fail('feature_disabled', 'Google login is not switched on yet');
+export async function googleUser(db: Db, env: Env, b: { code: string; verifier: string; nonce: string; origin: string }): Promise<GoogleUser> {
+  const keys = await googleKeys(db, env); if (!keys) fail('feature_disabled', 'Google login is not switched on yet');
   if (!/^https:\/\/(bazaar\.)?zahi\.pk$/.test(b.origin) && !(env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).includes(b.origin)) fail('validation_failed', 'Unknown website address');
   let raw: { id_token?: string } | null = null;
   try {
     const r = await fetch((local(env) && env.GOOGLE_TOKEN_URL) || TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(10_000),
-      body: new URLSearchParams({ grant_type: 'authorization_code', code: b.code, code_verifier: b.verifier, client_id: env.GOOGLE_CLIENT_ID!, client_secret: env.GOOGLE_CLIENT_SECRET!, redirect_uri: `${b.origin}/login/google` }).toString() });
+      body: new URLSearchParams({ grant_type: 'authorization_code', code: b.code, code_verifier: b.verifier, client_id: keys!.clientId, client_secret: keys!.secret, redirect_uri: `${b.origin}/login/google` }).toString() });
     if (r.ok) raw = await r.json(); else console.error(JSON.stringify({ at: 'google', status: r.status }));   // never the answer itself
   } catch (e) { console.error(JSON.stringify({ at: 'google', error: (e as Error).name })); }
   // The token comes straight from Google over TLS, so its signature needs no second check (OpenID Connect Core 3.1.3.7); what it says is checked fully.
   let c: z.infer<typeof claims> | undefined;
   try { c = claims.parse(JSON.parse(new TextDecoder().decode(fromB64Url(raw!.id_token!.split('.')[1]!)))); } catch { /* answered below */ }
-  if (!c || !['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== env.GOOGLE_CLIENT_ID || c.exp * 1000 < Date.now() || c.nonce !== b.nonce) fail('unauthenticated', 'Google login did not work. Please try again.');
+  if (!c || !['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.aud !== keys!.clientId || c.exp * 1000 < Date.now() || c.nonce !== b.nonce) fail('unauthenticated', 'Google login did not work. Please try again.');
   if (!c!.email_verified) fail('forbidden', 'This Google account has no confirmed email address');
   const email = c!.email.trim().toLowerCase();
   // Google is the keeper of the address itself only for Gmail and for companies that have their mail there

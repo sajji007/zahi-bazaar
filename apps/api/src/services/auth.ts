@@ -4,7 +4,8 @@ import type { Db, Env, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
 import { base32Encode, decryptField, encryptField, hashPassword, randomBytes, randomDigits, randomToken, sha256Hex, totpStep, verifyPassword } from '../lib/crypto';
 import { signJwt } from '../lib/jwt';
-import { codeEmail, emailSender } from '../lib/email';
+import { codeEmail } from '../lib/email';
+import { activeMail } from './outside';
 import { flagEnabled, loadGrants, notifyStaff, securityEvent } from './core';
 import { getSetting } from './settings';
 
@@ -197,7 +198,7 @@ export async function requestOtp(db: Db, env: Env, destination: string, purpose:
 
 /** Sends a 6-digit code by email. The code is stored first and taken back when the email could not be sent. */
 export async function sendEmailCode(db: Db, env: Env, email: string, purpose: 'password_reset' | 'verify_email') {
-  const sender = emailSender(env);
+  const sender = await activeMail(db, env);
   if (!sender) fail('feature_disabled', 'Codes by email are not switched on yet');
   const [recent] = await db`SELECT count(*)::int AS n FROM otp_challenges WHERE destination = ${email} AND created_at > now() - interval '15 minutes'`;
   if (recent.n >= 3) fail('rate_limited', 'Too many codes requested. Please wait 15 minutes.');
@@ -214,7 +215,7 @@ export async function sendEmailCode(db: Db, env: Env, email: string, purpose: 'p
 
 /** Forgotten password by email. The answer is the same whether or not the account exists. */
 export async function forgotByEmail(db: Db, env: Env, email: string) {
-  if (!emailSender(env)) fail('feature_disabled', 'Codes by email are not switched on yet');
+  if (!(await activeMail(db, env))) fail('feature_disabled', 'Codes by email are not switched on yet');
   const [u] = await db`SELECT id FROM users WHERE email = ${email} AND status = 'active'`;
   if (!u) return;
   try { await sendEmailCode(db, env, email, 'password_reset'); } catch (e) { if (!(e instanceof AppError && e.code === 'rate_limited')) throw e; }

@@ -1,6 +1,6 @@
 // Public storefront endpoints: cities, branding, flags, categories, homepage, search, product, store, legal.
 import { APPS } from '../lib/app-versions';
-import { emailSender } from '../lib/email';
+import { switchedOn } from '../services/outside';
 import { googlePublic } from '../services/google';
 import { Hono } from 'hono';
 import type { AppVars, Db } from '../env';
@@ -66,11 +66,12 @@ publicRoutes.get('/config', async (c) => {
   const rows = await db`SELECT doc_key, data, version_no FROM config_versions WHERE status = 'published' AND doc_key = ANY(${PUBLIC_DOCS}::text[])`;
   const [rev] = await db`SELECT value FROM platform_settings WHERE key = 'config_revision'`;
   const officialStore = await getPublished(db, storeDocKey(OFFICIAL_STORE_ID));
+  const out = await switchedOn(db, c.get('env'));
   c.header('Cache-Control', 'public, max-age=30');
   return c.json({
     revision: Number(rev?.value ?? 0),
-    emailCodes: !!emailSender(c.get('env')),   // whether the website can offer codes by email
-    google: googlePublic(c.get('env')),        // null until the owner's Google keys are on the server; the switch `google_login` hides it too
+    emailCodes: out.mail,   // whether the website can offer codes by email
+    google: googlePublic(c.get('env'), out.googleId),        // null until the owner's Google keys are on the server; the switch `google_login` hides it too
     docs: Object.fromEntries(rows.map((r) => [r.doc_key as string, r.data])),
     // documents the owner has published himself (versions 1 and 2 are the factory text); the website keeps its own design for the others
     edited: rows.filter((r) => (r.version_no as number) > 2).map((r) => r.doc_key as string),
