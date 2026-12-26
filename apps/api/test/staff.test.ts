@@ -1,0 +1,55 @@
+// Staff: the owner adds, limits and removes people; nobody can give away or take over more than they have.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sellerWithProduct, setup, type Harness, type TestUser } from './helpers';
+let h: Harness, admin: TestUser;
+beforeAll(async () => { h = await setup('staff'); admin = await h.user({ name: 'Owner', roles: [{ role: 'super_admin' }] }); });
+afterAll(async () => { await h.close(); });
+const give = (t: TestUser, id: string, roleCode: string, more = {}) => h.call('POST', `/v1/admin/staff/${id}/roles`, { token: t.token, body: { roleCode, ...more } });
+const login = (u: TestUser, portal: string) => h.call('POST', '/v1/auth/login', { body: { identifier: u.phone, password: u.password, portal } });
+
+describe('staff', () => {
+  it('finds an account, gives a job, shows only that job, and takes it back at once', async () => {
+    const u = await h.user({ name: 'Bilal' });
+    expect((await login(u, 'admin')).status).toBe(401);
+    expect((await h.call('GET', `/v1/admin/staff/find?q=${encodeURIComponent(u.phone)}`, { token: admin.token })).json.person).toMatchObject({ id: u.id, shop_or_rider: false });
+    expect((await give(admin, u.id, 'support_agent')).status).toBe(200);
+    expect((await h.call('GET', '/v1/auth/me', { token: u.token })).status).toBe(401);   // logged out, the new rights begin at the next login
+    const t = (await login(u, 'admin')).json.accessToken as string;
+    expect((await h.call('GET', '/v1/auth/me', { token: t })).json.can.sort()).toEqual(['orders.view_all', 'sellers.view', 'support.handle']);
+    expect((await h.call('GET', '/v1/admin/orders', { token: t })).status).toBe(200);
+    for (const p of ['/settings', '/finance/overview', '/roles', '/staff', '/audit', '/commission-rules', '/staff/find?q=03001234567']) expect((await h.call('GET', `/v1/admin${p}`, { token: t })).status, p).toBe(403);
+    expect((await login(u, 'shop')).status).toBe(403);
+    expect((await h.call('GET', '/v1/admin/staff', { token: admin.token })).json.staff.find((s: { id: string }) => s.id === u.id).roles).toMatchObject([{ code: 'support_agent' }]);
+    expect((await give(admin, u.id, 'support_agent', { remove: true })).status).toBe(200);
+    expect((await h.call('GET', '/v1/admin/orders', { token: t })).status).toBe(401); expect((await login(u, 'admin')).status).toBe(401); expect((await login(u, 'shop')).status).toBe(200);
+  });
+  it('office staff and city managers need the authenticator before they see anything', async () => {
+    const u = await h.user({ name: 'Office' }); expect((await give(admin, u.id, 'admin_staff')).status).toBe(200);
+    const l = await login(u, 'admin'); expect(l.json).toMatchObject({ mfaRequired: true, mfaEnrolled: false });
+    expect((await h.call('GET', '/v1/admin/sellers', { token: l.json.accessToken })).json.error.code).toBe('mfa_required');
+    expect((await give(admin, u.id, 'city_manager')).status).toBe(422); expect((await give(admin, u.id, 'city_manager', { cityId: h.ids.kpt })).status).toBe(200);
+  });
+  it('an own job can be made, changed and ended; its people lose it with it', async () => {
+    const u = await h.user({ name: 'Orders only' }), mk = await h.call('POST', '/v1/admin/roles', { token: admin.token, body: { code: 'job_orders', nameEn: 'Order wala', permissions: ['orders.view_all'] } }); expect(mk.status).toBe(201);
+    expect((await give(admin, u.id, 'job_orders')).status).toBe(200); const t = (await login(u, 'admin')).json.accessToken as string;
+    expect((await h.call('GET', '/v1/admin/orders', { token: t })).status).toBe(200); expect((await h.call('GET', '/v1/admin/sellers', { token: t })).json.sellers ?? []).toEqual([]);
+    expect((await h.call('PATCH', '/v1/admin/roles/job_orders', { token: admin.token, body: { nameEn: 'Order wala', permissions: ['orders.view_all', 'finance.view'] } })).json.requiresMfa).toBe(true);
+    expect((await h.call('PATCH', '/v1/admin/roles/job_orders', { token: admin.token, body: { archived: true } })).status).toBe(200); expect((await login(u, 'admin')).status).toBe(401);
+    expect((await give(admin, u.id, 'job_orders')).status).toBe(404); expect((await h.call('PATCH', '/v1/admin/roles/finance', { token: admin.token, body: { archived: true } })).status).toBe(403);
+  });
+  it('a shop owner cannot be made staff, nobody raises himself, and a helper cannot give more than he has', async () => {
+    const shop = await sellerWithProduct(h, admin); expect((await give(admin, shop.owner.id, 'support_agent')).status).toBe(409); expect((await give(admin, admin.id, 'finance')).status).toBe(403);
+    await h.call('POST', '/v1/admin/roles', { token: admin.token, body: { code: 'job_hr', nameEn: 'HR', permissions: ['staff.manage', 'roles.manage', 'orders.view_all', 'sellers.view', 'support.handle'] } });
+    const hr = await h.user({ name: 'HR', roles: [{ role: 'job_hr' }] }), x = await h.user({ name: 'X' });
+    expect((await give(hr, x.id, 'support_agent')).status).toBe(200); expect((await give(hr, x.id, 'finance')).status).toBe(403); expect((await give(hr, x.id, 'super_admin')).status).toBe(403); expect((await give(hr, hr.id, 'support_agent')).status).toBe(403);
+    expect((await h.call('POST', '/v1/admin/roles', { token: hr.token, body: { code: 'job_all', nameEn: 'All', permissions: ['settings.manage'] } })).status).toBe(403);
+    expect((await h.call('POST', `/v1/admin/staff/${admin.id}/new-authenticator`, { token: hr.token })).status).toBe(403);
+    expect((await give(hr, admin.id, 'super_admin', { remove: true })).status).toBe(403);
+  });
+  it('a lost phone: the owner allows a new authenticator, nobody does it for himself', async () => {
+    const f = await h.user({ name: 'Finance', roles: [{ role: 'finance' }] }); expect((await h.call('GET', '/v1/admin/finance/overview', { token: f.token })).status).toBe(200);
+    expect((await h.call('POST', `/v1/admin/staff/${admin.id}/new-authenticator`, { token: admin.token })).status).toBe(403);
+    expect((await h.call('POST', `/v1/admin/staff/${f.id}/new-authenticator`, { token: admin.token })).status).toBe(200);
+    expect((await h.call('GET', '/v1/admin/finance/overview', { token: f.token })).status).toBe(401); expect((await login(f, 'admin')).json).toMatchObject({ mfaRequired: true, mfaEnrolled: false });
+  });
+});

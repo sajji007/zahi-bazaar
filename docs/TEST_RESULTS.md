@@ -1,5 +1,7 @@
 # Test Results
 
+> 2026-12-26 morning: new staff.test.ts (5), scripts/e2e/staff-flow.py, apps-csp.py and the PDF part of offers-flow.py pass in a real browser. Not tried: the PDF button inside the installed Android apps on a phone (their own download script was run in Chrome).
+
 > 2026-12-26: 206 server tests pass in 22 files (new: offers.test.ts 20, security.test.ts 9). Real browser: `scripts/e2e/offers-flow.py` (sign with a finger, approve, badge, amounts then switch, deal, follow, collect, coupon taken off in the
 > cart, order) and joint-flow.py pass; fit-check: 427 screens, 0 problems. App 1.7.0 on an emulator (run 51848920322): analyze, tests, build, installs over 1.6.0, opens the live site. Rehearsal on a copy of the live data passed.
 > Load on the 2-core test machine: 200 people at once, 426 answers a second, 95% within 1.1 s, no error; with 20,000 items every page's data within 60 ms. **Not tried:** the live site under load, a real phone, the new app screens against the new

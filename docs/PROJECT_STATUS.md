@@ -1,5 +1,8 @@
 # Zahi Bazaar — Project Status
 
+> 2026-12-26 morning, **built, NOT live**: the tax part is hidden behind one switch (Off; the owner: pilot first); the agreement can be downloaded as a PDF before and after signing; the Staff page is new (find by number, five ready jobs, own jobs, lost
+> authenticator) and staff see only their own pages; office staff and city managers need the authenticator. Seeds 0021, 0022.
+
 > 2026-12-26, **built, NOT live, waits for the owner's yes**: list A to T of NEXT_UPDATE.md on the server, website, shop, admin and customer app 1.7.0+19; the shop's agreement with a signature; NTN/STRN and the monthly tax list;
 > deleting old identity papers; security tests on every address; content security policy; about a sixth of the server requests per visit. Migrations 0024 and 0025, seeds 0018 to 0020 (rehearsed on a copy of the live data, run 51849863091).
 > The five features that cost the owner money (coins, friend, late, price fell, one trip) are Off and refuse to turn on until he writes the amounts in Admin > Offer aur inaam.

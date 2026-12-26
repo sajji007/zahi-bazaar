@@ -5,13 +5,14 @@ import { rs } from '@/lib/api';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { F, None, Scroll } from '@/components/form';
 import { download } from '@/lib/download';
+import { useFlagOn } from '@/lib/flags';
 
 type Row = { city_id: string; city: string; delivery_method: string; orders: number; sales: number; shipping: number; commission: number; delivered: number; cancelled: number; returned: number };
 type R = { totals: { orders: number; sales: number; commission: number; delivered: number; cancelled: number }; byCity: Row[]; topProducts: { title: string; qty: number; amount: number }[]; topShops: { name: string; orders: number; sales: number; commission: number }[] };
 const HOW: Record<string, string> = { seller_delivery: 'Dukaan khud', zahi_rider: 'Zahi rider', courier: 'Courier', pickup: 'Dukaan se uthana' };
 
 export default function Reports() {
-  const [days, setDays] = useState('30'), [city, setCity] = useState('');
+  const tax = useFlagOn('require_ntn'), [days, setDays] = useState('30'), [city, setCity] = useState('');
   const all = useApi<R>(`/admin/report?days=${days}`, [days]), one = useApi<R>(city ? `/admin/report?days=${days}&cityId=${city}` : null, [days, city]);
   const d = city ? one.data : all.data, cities = [...new Map((all.data?.byCity ?? []).map((r) => [r.city_id, r.city])).entries()];
   const last = new Date(Date.now() + 5 * 3600_000); last.setUTCDate(0);
@@ -32,7 +33,7 @@ export default function Reports() {
         {d.byCity.map((r) => <tr key={r.city_id + r.delivery_method}><td>{r.city}</td><td>{HOW[r.delivery_method] ?? r.delivery_method}</td><td>{r.orders}</td><td>{r.delivered}</td><td>{r.cancelled}</td><td>{r.returned}</td><td>{rs(r.sales)}</td><td>{rs(r.shipping)}</td><td>{rs(r.commission)}</td></tr>)}</tbody></table></Scroll></div> : <None>In dinon mein koi order nahi.</None>}
       <div className="two"><div className="card"><b>Dukaanein</b>{d.topShops.map((s) => <div key={s.name} className="row between addr"><span>{s.name}</span><span>{rs(s.sales)}</span></div>)}</div>
         <div className="card"><b>Products</b>{d.topProducts.map((x) => <div key={x.title} className="row between addr"><span>{x.title}</span><b>{x.qty}</b></div>)}</div></div></>}
-    <div className="card stack"><h2>Mahana tax list</h2><p className="muted">Aik mahine ki har dukaan ki aik line: naam, pata, NTN, STRN, pohanche hue orders, sale, commission, cash kis ne liya, wapsi. Yeh apne tax wakeel ko dein. System khud tax jama nahi karata.</p>
-      <div className="row" style={{ alignItems: 'end' }}><F label="Mahina" w={180}><input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></F><button type="button" className="btn" disabled={!month || act.busy} onClick={() => act.run(async () => { await download(`/admin/export/tax?month=${month}`, `zahi-bazaar-tax-${month}.csv`); return true; }, 'File utar gayi')}>File utarein</button></div><Msg error={act.error} ok={act.ok} /></div>
+    {tax && <div className="card stack"><h2>Mahana tax list</h2><p className="muted">Aik mahine ki har dukaan ki aik line: naam, pata, NTN, STRN, pohanche hue orders, sale, commission, cash kis ne liya, wapsi. Yeh apne tax wakeel ko dein. System khud tax jama nahi karata.</p>
+      <div className="row" style={{ alignItems: 'end' }}><F label="Mahina" w={180}><input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></F><button type="button" className="btn" disabled={!month || act.busy} onClick={() => act.run(async () => { await download(`/admin/export/tax?month=${month}`, `zahi-bazaar-tax-${month}.csv`); return true; }, 'File utar gayi')}>File utarein</button></div><Msg error={act.error} ok={act.ok} /></div>}
   </div>;
 }

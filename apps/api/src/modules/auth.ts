@@ -57,6 +57,7 @@ authRoutes.get('/me', async (c) => {
   return c.json({
     user: u, mfaVerified: p.mfaVerified, mfaRequired: p.grants.some((g) => g.requiresMfa),
     roles: p.grants.map((g) => ({ role: g.role, cityId: g.cityId, sellerId: g.sellerId })),
+    can: [...new Set(p.grants.filter((g) => !g.sellerId).flatMap((g) => g.permissions))],   // which pages the staff menu shows; the server checks every request again
   });
 });
 

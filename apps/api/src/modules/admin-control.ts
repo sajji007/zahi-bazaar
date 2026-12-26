@@ -10,6 +10,7 @@ import { AppError, fail } from '../lib/errors';
 import { audit, can, requirePerm, requireReauth, requireUser } from '../services/core';
 import * as cfg from '../services/config';
 import * as settings from '../services/settings';
+import { normalizePhone } from '../services/auth';
 import { listFeatures, setFeature, type FlagScope } from '../services/features';
 import * as trash from '../services/trash';
 import { body, inTx, patchOf, page, param, slug, uuid, type C } from './util';
@@ -523,6 +524,44 @@ adminControlRoutes.patch('/roles/:code', async (c) => {
   }));
 });
 
+const NOT_STAFF = ['customer', 'rider', 'seller_owner', 'seller_manager', 'seller_catalog', 'seller_delivery'];
+adminControlRoutes.get('/staff', async (c) => {
+  const p = requirePerm(c.get('principal'), 'staff.manage');
+  const db = c.get('db');
+  return c.json({ me: p.userId, staff: await db`SELECT u.id, u.full_name, u.phone, u.email, u.mfa_enabled, u.last_login_at, u.status,
+      jsonb_agg(jsonb_build_object('code', r.code, 'name', r.name_en, 'mfa', r.requires_mfa, 'cityId', ur.city_id, 'city', ci.name_en) ORDER BY r.code) AS roles
+    FROM user_roles ur JOIN users u ON u.id = ur.user_id JOIN roles r ON r.code = ur.role_code LEFT JOIN cities ci ON ci.id = ur.city_id
+    WHERE ur.seller_id IS NULL AND ur.role_code <> ALL(${NOT_STAFF}) GROUP BY u.id ORDER BY bool_or(r.code = 'super_admin') DESC, u.full_name` });
+});
+/** One account by its full number or email, to make it staff. Says why it cannot be, before anything is chosen. */
+adminControlRoutes.get('/staff/find', async (c) => {
+  requirePerm(c.get('principal'), 'staff.manage');
+  const q = (c.req.query('q') ?? '').trim(); if (q.length < 5) fail('validation_failed', 'Enter the full mobile number or email');
+  const who = q.includes('@') ? q.toLowerCase() : normalizePhone(q);
+  const [u] = await c.get('db')`SELECT u.id, u.full_name, u.phone, u.email, u.status,
+      EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND (ur.seller_id IS NOT NULL OR ur.role_code = 'rider' OR ur.role_code LIKE 'seller\\_%')) AS shop_or_rider
+    FROM users u WHERE u.phone = ${who} OR u.email = ${who}`;
+  if (!u) fail('not_found', 'No account with this number or email');
+  return c.json({ person: u });
+});
+/** A staff member lost the phone with the authenticator: at the next login a new QR code is shown. */
+adminControlRoutes.post('/staff/:userId/new-authenticator', async (c) => {
+  const p = requirePerm(c.get('principal'), 'staff.manage'); requireReauth(p);
+  const userId = param(c, 'userId');
+  if (userId === p.userId) fail('forbidden', 'You cannot do this for your own account');
+  return c.json(await inTx(c, async (tx) => {
+    const roles = await tx`SELECT ur.role_code, coalesce(array_agg(rp.permission_code) FILTER (WHERE rp.permission_code IS NOT NULL), '{}') AS perms
+                             FROM user_roles ur LEFT JOIN role_permissions rp ON rp.role_code = ur.role_code WHERE ur.user_id = ${userId} AND ur.role_code <> ALL(${NOT_STAFF}) GROUP BY ur.role_code`;
+    if (!roles.length) fail('not_found', 'This person is not staff');
+    if (roles.some((r) => r.role_code === 'super_admin') && !p.grants.some((g) => g.role === 'super_admin')) fail('forbidden', 'Only a Super Admin can do this for a Super Admin');
+    assertCanGrant(p, roles.flatMap((r) => r.perms as string[]));
+    await tx`UPDATE users SET mfa_enabled = false, mfa_secret_enc = NULL, mfa_last_step = NULL WHERE id = ${userId}`;
+    await tx`UPDATE sessions SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`; await tx`DELETE FROM device_watch WHERE user_id = ${userId}`;
+    await audit(tx, p, 'staff.authenticator_reset', 'user', userId);
+    return { ok: true };
+  }));
+});
+
 adminControlRoutes.post('/staff/:userId/roles', async (c) => {
   const p = requirePerm(c.get('principal'), 'staff.manage'); requireReauth(p);
   const userId = param(c, 'userId');
@@ -531,7 +570,7 @@ adminControlRoutes.post('/staff/:userId/roles', async (c) => {
     const [r] = await tx`SELECT r.*, coalesce(array_agg(rp.permission_code) FILTER (WHERE rp.permission_code IS NOT NULL), '{}') AS perms
                            FROM roles r LEFT JOIN role_permissions rp ON rp.role_code = r.code WHERE r.code = ${b.roleCode} GROUP BY r.code`;
     if (!r || r.archived_at) fail('not_found', 'Role not found');
-    if (['customer', 'seller_owner', 'seller_manager', 'seller_catalog', 'seller_delivery', 'rider'].includes(b.roleCode))
+    if (NOT_STAFF.includes(b.roleCode))
       fail('validation_failed', 'This role is managed from its own screen');
     if (b.roleCode === 'super_admin' && !p.grants.some((g) => g.role === 'super_admin')) fail('forbidden', 'Only a Super Admin can add another Super Admin');
     if (b.roleCode === 'city_manager' && !b.cityId) fail('validation_failed', 'Choose the city this manager is responsible for');
@@ -544,6 +583,9 @@ adminControlRoutes.post('/staff/:userId/roles', async (c) => {
       }
       await tx`DELETE FROM user_roles WHERE user_id = ${userId} AND role_code = ${b.roleCode} AND city_id IS NOT DISTINCT FROM ${b.cityId ?? null}`;
     } else {
+      const [u] = await tx`SELECT status, EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = users.id AND (ur.seller_id IS NOT NULL OR ur.role_code = 'rider')) AS busy FROM users WHERE id = ${userId}`;
+      if (!u || u.status !== 'active') fail('not_found', 'No active account');
+      if (u.busy) fail('conflict', 'This account belongs to a shop or a rider. Staff need an account of their own.');   // a staff account can no longer log in on the shop side
       await tx`INSERT INTO user_roles (user_id, role_code, city_id, granted_by) VALUES (${userId}, ${b.roleCode}, ${b.cityId ?? null}, ${p.userId})
                ON CONFLICT DO NOTHING`;
     }

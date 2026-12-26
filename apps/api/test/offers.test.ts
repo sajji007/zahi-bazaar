@@ -229,9 +229,9 @@ describe('agreement and papers', () => {
     expect((await sign(admin.token)).status).toBe(403); expect((await sign(a.owner.token)).status).toBe(403); expect((await sign(owner.token, { agree: false })).status).toBe(422); expect((await sign(owner.token, { path: '<svg onload=alert(1)>aaaaaaa' })).status).toBe(422); expect((await sign(owner.token, { version: 1 })).status).toBe(409);
     await signFor(h, owner, id); expect((await sign(owner.token)).status).toBe(409); expect((await approve()).status).toBe(200);
     await expect(h.sql`UPDATE seller_agreement_signatures SET signed_name = 'Other' WHERE seller_id = ${id}`).rejects.toThrow(/cannot be changed/); await expect(h.sql`DELETE FROM seller_agreement_signatures`).rejects.toThrow(/cannot be changed/);
-    await h.sql`UPDATE legal_pages SET version = version + 1 WHERE slug = 'seller-agreement'`; expect((await h.call('GET', `/v1/seller/${id}/agreement`, { token: owner.token })).json).toMatchObject({ missing: true, signed: { version: 2 } });
+    const [{ version: v }] = await h.sql`SELECT version FROM legal_pages WHERE slug = 'seller-agreement'` as unknown as { version: number }[]; await h.sql`UPDATE legal_pages SET version = version + 1 WHERE slug = 'seller-agreement'`; expect((await h.call('GET', `/v1/seller/${id}/agreement`, { token: owner.token })).json).toMatchObject({ missing: true, signed: { version: v } });
     expect((await h.call('GET', `/v1/seller/${id}/agreement`, { token: a.owner.token })).status).toBe(403);
-    await h.sql`UPDATE legal_pages SET version = 2 WHERE slug = 'seller-agreement'`;
+    await h.sql`UPDATE legal_pages SET version = ${v!} WHERE slug = 'seller-agreement'`;
   });
   it('old papers go when a new one is accepted; a closed shop loses its papers after the set days; a photo still needed stays', async () => {
     const id = a.sellerId, key = (n: string) => `private/sellers/${id}/docs/${n}.jpg`; await h.sql`DELETE FROM seller_documents WHERE seller_id = ${id}`;

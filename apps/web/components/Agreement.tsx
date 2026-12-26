@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, rs } from '@/lib/api';
 import { printPage } from '@/lib/print';
+import { agreementPdf } from '@/lib/agreement-pdf';
 import { Icon } from './icons';
 import { Msg, useAction, useApi } from './ui';
 
@@ -31,6 +32,11 @@ export function printAgreement(s: Signed) {
   '@page{margin:14mm}body{font:12px/1.5 "Anek Latin",Arial;color:#111;margin:0}h1{font-size:20px;margin:0 0 10px}h3{font-size:12.5px;margin:9px 0 1px}p{margin:0}table{border-collapse:collapse;width:100%;margin-bottom:8px}th,td{border:1px solid #bbb;padding:4px 7px;text-align:left;vertical-align:top}th{width:110px}.u,[lang=ur]{font-family:"Zahi Nastaliq",serif}.u{line-height:2.2}.e{break-before:page}.e{font-size:11px;line-height:1.42}.e h3{font-size:11.5px;margin:7px 0 1px}.sig{display:flex;justify-content:space-between;align-items:flex-end;margin-top:12px;break-inside:avoid}.sig>div{width:44%}.sig svg{display:block;height:64px;width:192px}.sig b{display:block;border-top:1px solid #111;padding-top:4px}.sig small,.foot{display:block;color:#555}.foot{margin-top:14px;font-size:10px}');
 }
 
+/** The same agreement as a PDF file, to read or send on. Before signing it is the text as it stands now, and says so. */
+const pdfOf = (d: Agr) => { const s = d.missing ? null : d.signed, facts = s?.facts ?? d.facts, en = s?.body_en ?? d.text!.body_en, ur = s?.body_ur ?? d.text!.body_ur;
+  return agreementPdf({ rows: rows(facts), parts: [...(ur ? [{ body: ur, rtl: true }] : []), { body: en, rtl: false }], sign: s ? { path: s.signature_path, name: s.signed_name, shop: facts.shop.business, operator: facts.operator.name, box: [W, H] } : null,
+    foot: s ? `Version ${s.version}. Signed on ${date(s.signed_at)}. Check code ${s.body_hash.slice(0, 16)}` : `Version ${d.text!.version}. Not signed yet.`, name: `Zahi-Bazaar-Agreement${s ? '' : '-not-signed'}.pdf` }); };
+
 /** A box to sign in with a finger or the mouse. Gives the line as plain points, no picture. */
 function SignPad({ onChange }: { onChange: (path: string) => void }) {
   const box = useRef<SVGSVGElement>(null), [path, setPath] = useState(''), down = useRef(false);
@@ -50,6 +56,7 @@ export function Agreement({ sellerId, staff, onSigned }: { sellerId: string; sta
   return <div className="card stack agr"><div className="row between"><b><Icon name="page" size={19} /> Zahi Bazaar aur dukaan ka agreement</b><span className={`badge ${d.missing ? 'orange' : 'green'}`}>{d.missing ? (s ? 'Naya agreement aaya hai' : 'Dastkhat baqi') : 'Dastkhat ho gaye'}</span></div>
     {s && <p className="muted">{s.signed_name} ne {date(s.signed_at)} ko dastkhat kiye (version {s.version}).</p>}
     <div className="row"><button type="button" className={`btn${d.missing && !staff ? '' : ' ghost'}`} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Band karein' : d.missing && !staff ? 'Parhein aur dastkhat karein' : 'Agreement parhein'}</button>
+      <button type="button" className="btn ghost" disabled={act.busy} onClick={() => act.run(async () => { await pdfOf(d); return true; }, 'PDF Downloads mein aa gayi')}>Download karein (PDF)</button>
       {s && <button type="button" className="btn ghost" onClick={() => printAgreement(s)}>Print karein</button>}</div>
     {open && <><div className="seg" role="group" aria-label="Zaban"><button type="button" className={ur ? 'on' : ''} onClick={() => setUr(true)}>اردو</button><button type="button" className={ur ? '' : 'on'} onClick={() => setUr(false)}>English</button></div>
       <dl className="specs">{rows(read.facts).map(([k, v]) => <div key={k}><dt>{k}</dt><dd dir="auto">{v}</dd></div>)}</dl><Text body={ur && read.ur ? read.ur : read.en} ur={ur && !!read.ur} />
@@ -59,11 +66,11 @@ export function Agreement({ sellerId, staff, onSigned }: { sellerId: string; sta
         <label className="ck"><input type="checkbox" checked={f.agree} onChange={(e) => setF({ ...f, agree: e.target.checked })} /> Main ne agreement parh liya hai aur mujhe manzoor hai</label>
         <label className="ck"><input type="checkbox" checked={f.adult} onChange={(e) => setF({ ...f, adult: e.target.checked })} /> Meri umar 18 saal ya zyada hai aur main is dukaan ki taraf se dastkhat kar sakta hoon</label>
         <Msg error={act.error} /><button className="btn big" disabled={act.busy || !f.agree || !f.adult || f.name.trim().length < 3 || f.path.length < 60}>Dastkhat mukammal karein</button></form>}</>}
-    <Msg ok={act.ok} />{!staff && <TaxNumbers sellerId={sellerId} ntn={d.facts.shop.ntn} strn={d.facts.shop.strn} needed={d.ntnNeeded} onDone={q.reload} />}</div>;
+    <Msg ok={act.ok} error={open && d.missing && !staff ? '' : act.error} />{!staff && (d.ntnNeeded || d.facts.shop.ntn) && <TaxNumbers sellerId={sellerId} ntn={d.facts.shop.ntn} strn={d.facts.shop.strn} needed={d.ntnNeeded} onDone={q.reload} />}</div>;
 }
 export function TaxNumbers({ sellerId, ntn, strn, needed, onDone }: { sellerId: string; ntn: string | null; strn: string | null; needed?: boolean; onDone: () => void }) {
   const act = useAction(), [f, setF] = useState({ ntn: ntn ?? '', strn: strn ?? '' }), same = f.ntn === (ntn ?? '') && f.strn === (strn ?? '');
-  return <details open={needed && !ntn}><summary><b>Tax number {ntn ? '' : needed ? '(zaroori hai)' : '(ho to likhein)'}</b></summary><form className="stack" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); act.run(() => api(`/seller/${sellerId}/tax`, { method: 'PUT', body: f }), 'Mehfooz').then((r) => r && onDone()); }}>
+  return <details open={needed && !ntn}><summary><b>Tax number {ntn ? '' : needed ? '(zaroori hai)' : ''}</b></summary><form className="stack" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); act.run(() => api(`/seller/${sellerId}/tax`, { method: 'PUT', body: f }), 'Mehfooz').then((r) => r && onDone()); }}>
     <div className="twoin"><label>NTN<input dir="ltr" value={f.ntn} placeholder="1234567-8" maxLength={20} onChange={(e) => setF({ ...f, ntn: e.target.value.trim() })} /></label><label>STRN (agar hai)<input dir="ltr" value={f.strn} maxLength={20} onChange={(e) => setF({ ...f, strn: e.target.value.trim() })} /></label></div>
     <Msg error={act.error} ok={act.ok} />{!same && <div><button className="btn sm" disabled={act.busy}>Mehfooz karein</button></div>}</form></details>;
 }

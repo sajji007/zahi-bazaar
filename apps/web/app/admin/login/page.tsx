@@ -20,7 +20,7 @@ function AdminLogin() {
     <div className="adlogin"><div className="adcard" dir="ltr">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <div className="adbrand"><img src="/brand/logo-header.png" alt="" width={48} height={48} /><span><b>Zahi Bazaar</b><small>Admin</small></span><Icon name="lock" /></div>
-      <ol className="adsteps"><li className={stage === 'login' ? 'on' : 'done'}>Email aur password</li><li className={stage === 'login' ? '' : 'on'}>Authenticator code</li></ol>
+      <ol className="adsteps"><li className={stage === 'login' ? 'on' : 'done'}>Login aur password</li><li className={stage === 'login' ? '' : 'on'}>Authenticator code</li></ol>
       {stage === 'login' ? <form onSubmit={(e) => { e.preventDefault(); act.run(async () => {
         const r = await api<{ accessToken: string; refreshToken: string; mfaRequired: boolean; mfaEnrolled: boolean }>('/auth/login', { method: 'POST', body: { identifier: id.trim(), password: pw, portal: 'admin', remember: keep } }); keepLogin(keep);
         setSession(r);
@@ -32,7 +32,7 @@ function AdminLogin() {
         setStage('enrol');
       }); }}>
         {demo && <button type="button" className="btn secondary wide" onClick={() => { setId(DEMO_ACCOUNTS.find((a) => a.label === 'Super Admin')!.phone); setPw(DEMO_PASSWORD); }}>Demo Super Admin bharein</button>}
-        <label>Email<input value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" inputMode="email" autoCapitalize="none" required /></label>
+        <label>Email ya mobile number<input value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" autoCapitalize="none" required /></label>
         <label>Password<PasswordInput value={pw} onChange={setPw} /></label>
         <RememberTick roman on={keep} set={setKeep} />
         <Msg error={act.error} />

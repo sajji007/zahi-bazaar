@@ -7,7 +7,8 @@ import { useApi } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { leaveApp } from '@/lib/inapp';
 import { AdminBar } from '@/components/AdminBar';
-import { ROOMS, roomCount, whereAmI } from '@/lib/admin-nav';
+import { allowed, roomCount, roomsFor, whereAmI, type Can } from '@/lib/admin-nav';
+import { CanCtx } from '@/lib/staff';
 
 // Roles that are NOT staff. Every other role (super_admin, admin_staff, finance, city_manager, support_agent, custom staff roles) is staff.
 const NON_STAFF = new Set(['customer', 'rider', 'seller_owner', 'seller_manager', 'seller_catalog', 'seller_delivery']);
@@ -16,7 +17,7 @@ const ROLE_NAME: Record<string, string> = {
   seller_catalog: 'shop catalog staff', seller_delivery: 'shop delivery staff',
 };
 
-type Me = { user: { full_name?: string; phone?: string; email?: string }; roles: { role: string }[]; mfaVerified: boolean; mfaRequired: boolean };
+type Me = { user: { full_name?: string; phone?: string; email?: string }; roles: { role: string }[]; mfaVerified: boolean; mfaRequired: boolean; can?: string[] };
 type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'wait' } | { kind: 'not_staff'; me: Me } | { kind: 'staff'; me: Me };
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
@@ -62,12 +63,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return <AdminShell path={path} mfaWarn={st.me.mfaRequired && !st.me.mfaVerified} onRelogin={switchToAdmin}>{children}</AdminShell>;
+  return <AdminShell can={st.me.can ?? null} path={path} mfaWarn={st.me.mfaRequired && !st.me.mfaVerified} onRelogin={switchToAdmin}>{children}</AdminShell>;
 }
 
-function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaWarn: boolean; onRelogin: () => void; children: ReactNode }) {
+function AdminShell({ can, path, mfaWarn, onRelogin, children }: { can: Can; path: string; mfaWarn: boolean; onRelogin: () => void; children: ReactNode }) {
   const counts = useApi<Record<string, number>>('/admin/dashboard', [path]);
-  const { room, item } = whereAmI(path);
+  const rooms = roomsFor(can), here = whereAmI(path), item = here.item, room = rooms.find((r) => r.id === here.room.id) ?? { ...here.room, groups: [] }, ok = allowed(item, can);
   // on a phone a table row becomes a card; each value then needs its column's name beside it
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -76,7 +77,7 @@ function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaW
   }, []);
   return (
     <div className="admin3">
-      <nav className="rooms" aria-label="Admin rooms">{ROOMS.map((r) => { const n = roomCount(r, counts.data); return (
+      <nav className="rooms" aria-label="Admin rooms">{rooms.map((r) => { const n = roomCount(r, counts.data); return (
         <Link key={r.id} href={r.href} className={r.id === room.id ? 'on' : ''} aria-current={r.id === room.id ? 'true' : undefined}><span className="aico"><Icon name={r.icon} /></span><span>{r.label}</span>{n > 0 && <b className="acount">{n}</b>}</Link>); })}
         <button type="button" onClick={onRelogin}>Logout</button></nav>
       <div className="admin2">
@@ -90,12 +91,12 @@ function AdminShell({ path, mfaWarn, onRelogin, children }: { path: string; mfaW
           {room.id === 'settings' ? path !== '/admin' && <Link href="/admin" className="amobile">← Tamam settings</Link>
             : <div className="chips scroll roomchips">{room.groups.flatMap((g) => g.items).map((i) => { const n = i.key ? Number(counts.data?.[i.key] ?? 0) : 0; return <Link key={i.href} href={i.href} className={`chip${item?.href === i.href ? ' on' : ''}`}>{i.label}{n > 0 ? ` (${n})` : ''}</Link>; })}</div>}
           {mfaWarn && <div className="alert info">Two-step check is not done for this session. <a href="#" onClick={(e) => { e.preventDefault(); onRelogin(); }}>Log in again</a> and enter the code from your authenticator app.</div>}
-          {children}
+          {ok ? <CanCtx.Provider value={can}>{children}</CanCtx.Provider> : <div className="card stack"><h2>Yeh safha aap ke liye nahi</h2><p>Aap ke kaam mein is ki ijazat shamil nahi. Zaroorat ho to malik se kahein.</p><p><Link className="btn" href="/admin">Wapas</Link></p></div>}
           {path === '/admin' && <Link className="btn ghost outbtn" href="/admin/ghanti"><Icon name="bell" size={19} /> Meri ghanti: On / Off</Link>}
           {path === '/admin' && <button type="button" className="btn ghost outbtn" onClick={onRelogin}>Logout</button>}
         </section>
       </div>
-      <Suspense><AdminBar counts={counts.data} /></Suspense>
+      <Suspense><AdminBar counts={counts.data} can={can} /></Suspense>
     </div>
   );
 }
