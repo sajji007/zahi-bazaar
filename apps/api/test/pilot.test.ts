@@ -154,11 +154,13 @@ describe('Account deletion', () => {
 
 describe('Policy pages', () => {
   it('have real texts, and the owner can edit and approve them', async () => {
-    const pub = () => h.call('GET', '/v1/legal/privacy');
+    const priv = (await h.call('GET', '/v1/legal/privacy')).json;   // the Play Store asks for a final page with a contact
+    expect(priv.body_en).toContain('delete your account'); expect(priv.is_draft_template).toBe(false);
+    for (const t of [priv.body_en, priv.body_ur]) expect(t).toContain('zahitech.official@gmail.com'); expect(priv.body_en).toContain('Your name, mobile number and email.');
+    const pub = () => h.call('GET', '/v1/legal/terms');
     const first = (await pub()).json;
-    expect(first.body_en).toContain('delete your account');
     expect(first.is_draft_template).toBe(true);
-    const save = await h.call('PUT', '/v1/admin/legal/privacy', { token: admin.token, body: { bodyEn: first.body_en + ' Edited.', bodyUr: first.body_ur, approved: true } });
+    const save = await h.call('PUT', '/v1/admin/legal/terms', { token: admin.token, body: { bodyEn: first.body_en + ' Edited.', bodyUr: first.body_ur, approved: true } });
     expect(save.status).toBe(200);
     expect((await pub()).json.is_draft_template).toBe(false);
     expect((await h.call('PUT', '/v1/admin/legal/delivery', { token: admin.token, body: { bodyEn: 'DRAFT TEMPLATE — not written yet', approved: true } })).status).toBe(422);
