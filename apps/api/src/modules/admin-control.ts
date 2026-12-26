@@ -615,6 +615,7 @@ adminControlRoutes.post('/staff/:userId/roles', async (c) => {
   const userId = param(c, 'userId');
   const b = await body(c, z.object({ roleCode, cityId: uuid.nullable().optional(), remove: z.boolean().default(false) }));
   return c.json(await inTx(c, async (tx) => {
+    if (NOT_STAFF.includes(b.roleCode)) fail('validation_failed', 'This role is managed from its own screen');
     if (!b.remove) await grantable(tx, p, b);
     const [r] = await tx`SELECT coalesce(array_agg(permission_code), '{}') AS perms FROM role_permissions WHERE role_code = ${b.roleCode}`;
     if (b.remove && b.roleCode === 'super_admin' && !p.grants.some((g) => g.role === 'super_admin')) fail('forbidden', 'Only a Super Admin can do this for a Super Admin');

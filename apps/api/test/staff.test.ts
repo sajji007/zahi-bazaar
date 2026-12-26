@@ -1,6 +1,6 @@
 // Staff: the owner adds, limits and removes people; nobody can give away or take over more than they have.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { sellerWithProduct, setup, type Harness, type TestUser } from './helpers';
+import { sellerWithProduct, setup, totpAt, type Harness, type TestUser } from './helpers';
 let h: Harness, admin: TestUser;
 beforeAll(async () => { h = await setup('staff'); admin = await h.user({ name: 'Owner', roles: [{ role: 'super_admin' }] }); });
 afterAll(async () => { await h.close(); });
@@ -51,5 +51,21 @@ describe('staff', () => {
     expect((await h.call('POST', `/v1/admin/staff/${admin.id}/new-authenticator`, { token: admin.token })).status).toBe(403);
     expect((await h.call('POST', `/v1/admin/staff/${f.id}/new-authenticator`, { token: admin.token })).status).toBe(200);
     expect((await h.call('GET', '/v1/admin/finance/overview', { token: f.token })).status).toBe(401); expect((await login(f, 'admin')).json).toMatchObject({ mfaRequired: true, mfaEnrolled: false });
+  });
+  it('the owner makes the account: number and password work, the authenticator is the helper\'s own, and a new password never opens it alone', async () => {
+    const mk = (t: TestUser, more = {}) => h.call('POST', '/v1/admin/staff', { token: t.token, body: { fullName: 'Rashid', login: '0301 5556677', password: 'Qahva-2345', roleCode: 'admin_staff', ...more } });
+    expect((await mk(admin, { password: 'short' })).status).toBe(422); expect((await mk(admin, { login: 'not-an-address@' })).status).toBe(422); expect((await mk(admin, { roleCode: 'seller_owner' })).status).toBe(422);
+    const m = await mk(admin); expect(m.status, m.text).toBe(201); expect(m.json.needsAuthenticator).toBe(true); expect((await mk(admin)).status).toBe(409);
+    const go = (password: string) => h.call('POST', '/v1/auth/login', { body: { identifier: '03015556677', password, portal: 'admin' } }), l = await go('Qahva-2345'); expect(l.json).toMatchObject({ mfaRequired: true, mfaEnrolled: false });
+    const t = l.json.accessToken as string, own = (await h.call('POST', '/v1/auth/mfa/setup', { token: t })).json.secret as string, code = await totpAt(own, Date.now()), v = await h.call('POST', '/v1/auth/mfa/verify', { token: t, body: { code } }); expect(v.status).toBe(200);
+    expect((await h.call('GET', '/v1/admin/sellers', { token: v.json.accessToken })).status).toBe(200); for (const p of ['/settings/export', '/finance/overview', '/staff', '/roles']) { const s = (await h.call('GET', `/v1/admin${p}`, { token: v.json.accessToken })).status; expect(p === '/settings/export' ? [200, 403] : [403], p).toContain(s); }
+    // his code does not open the owner's account
+    const o = (await login(admin, 'admin')).json.accessToken as string; expect((await h.call('POST', '/v1/auth/mfa/verify', { token: o, body: { code } })).status).not.toBe(200);
+    expect((await h.call('POST', `/v1/admin/staff/${m.json.id}/password`, { token: admin.token, body: { password: 'Naya-6789' } })).status).toBe(200);
+    expect((await h.call('GET', '/v1/admin/sellers', { token: v.json.accessToken })).status).toBe(401); expect((await go('Qahva-2345')).status).toBe(401);
+    const n = await go('Naya-6789'); expect(n.json).toMatchObject({ mfaRequired: true, mfaEnrolled: true }); expect((await h.call('GET', '/v1/admin/sellers', { token: n.json.accessToken })).json.error.code).toBe('mfa_required');
+    const hr = await h.user({ name: 'HR2', roles: [{ role: 'job_hr' }] }); expect((await mk(hr, { login: '03015556688' })).status).toBe(403); expect((await mk(hr, { login: '03015556688', roleCode: 'super_admin' })).status).toBe(403);
+    expect((await h.call('POST', `/v1/admin/staff/${admin.id}/password`, { token: hr.token, body: { password: 'Naya-6789' } })).status).toBe(403); const cust = await h.user({ name: 'C' }); expect((await h.call('POST', `/v1/admin/staff/${cust.id}/password`, { token: admin.token, body: { password: 'Naya-6789' } })).status).toBe(404);
+    expect((await h.sql`SELECT count(*)::int AS n FROM audit_logs WHERE audit_logs::text LIKE '%Qahva-2345%' OR audit_logs::text LIKE '%Naya-6789%'`)[0]!.n).toBe(0);
   });
 });

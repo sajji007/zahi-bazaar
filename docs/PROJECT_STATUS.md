@@ -1,5 +1,7 @@
 # Zahi Bazaar — Project Status
 
+> 2026-12-26 midday, **built, NOT live**: the owner makes staff accounts himself (name, number, password, job) and can set a new password; each person has an authenticator of his own.
+
 > 2026-12-26 midday, **built, NOT live**: log in with Google (website and customer app), hidden until the owner's Google keys are there; forgotten password by email was there and is now walked through in a browser, waits for an email account.
 > See LOGIN_SETUP.md. Migration 0026, seed 0023.
 

@@ -8,12 +8,13 @@ import { api, keepLogin, setAccessToken, setSession } from '@/lib/api';
 import { Msg, useAction } from '@/components/ui';
 import { CodeInput, PasswordInput, RememberTick, safePath } from '@/components/Auth';
 import { Icon } from '@/components/icons';
+import { inApp } from '@/lib/inapp';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, demoCode, useIsDemo } from '@/lib/demo';
 
 function AdminLogin() {
   const router = useRouter(), want = safePath(useSearchParams().get('next'), '/admin'), next = want.startsWith('/admin') && !want.startsWith('/admin/login') ? want : '/admin';
   const [id, setId] = useState(''), [pw, setPw] = useState(''), [code, setCode] = useState(''), [keep, setKeep] = useState(true);
-  const [stage, setStage] = useState<'login' | 'mfa' | 'enrol'>('login'), [secret, setSecret] = useState(''), [qr, setQr] = useState<string | null>(null);
+  const [stage, setStage] = useState<'login' | 'mfa' | 'enrol'>('login'), [secret, setSecret] = useState(''), [qr, setQr] = useState<string | null>(null), [link, setLink] = useState(''), [copied, setCopied] = useState(false);
   const demo = useIsDemo(), act = useAction();
   useEffect(() => { if (demo && stage !== 'login') demoCode().then((c) => { if (c) setCode(c); }); }, [stage, demo]);
   return (
@@ -28,7 +29,7 @@ function AdminLogin() {
         if (r.mfaEnrolled) { setStage('mfa'); return; }
         const s = await api<{ secret: string; otpauthUrl?: string }>('/auth/mfa/setup', { method: 'POST' }); setSecret(s.secret);
         // QR code drawn in the browser from the key: nothing is sent anywhere
-        if (s.otpauthUrl) setQr(await QRCode.toDataURL(s.otpauthUrl, { margin: 1, width: 220 }).catch(() => null));
+        if (s.otpauthUrl) setLink(s.otpauthUrl); if (s.otpauthUrl) setQr(await QRCode.toDataURL(s.otpauthUrl, { margin: 1, width: 220 }).catch(() => null));
         setStage('enrol');
       }); }}>
         {demo && <button type="button" className="btn secondary wide" onClick={() => { setId(DEMO_ACCOUNTS.find((a) => a.label === 'Super Admin')!.phone); setPw(DEMO_PASSWORD); }}>Demo Super Admin bharein</button>}
@@ -43,7 +44,8 @@ function AdminLogin() {
       }); }}>
         {stage === 'enrol' && <><p>Pehli dafa: phone par <b>Google Authenticator</b> kholein, <b>+</b> dabayein aur yeh QR scan karein. Phir app ka 6 hindson ka code neeche likhein.</p>
           {qr && <img src={qr} alt="QR code for your authenticator app" width={190} height={190} className="qr" />}
-          <p className="hint">QR scan na ho to yeh key likhein: <code style={{ wordBreak: 'break-all' }}>{secret}</code></p></>}
+          <p className="hint">Isi phone par ho to QR scan nahi ho sakta: {inApp() ? 'neeche wali key copy karein' : 'neeche ka button dabayein, ya key copy karein'} aur authenticator mein + ke baad &quot;Setup key&quot; mein dalein. <code style={{ wordBreak: 'break-all' }}>{secret}</code></p>
+          <div className="row">{link && !inApp() && <a className="btn ghost sm" href={link}>Authenticator mein kholein</a>}<button type="button" className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(secret).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copy ho gayi' : 'Key copy karein'}</button></div></>}
         {stage === 'mfa' && <p>Apni authenticator app se 6 hindson ka code likhein.</p>}
         {demo && <div className="alert info">Demo: code khud bhar diya gaya hai.</div>}
         <label>Authenticator code<CodeInput value={code} onChange={setCode} /></label>
