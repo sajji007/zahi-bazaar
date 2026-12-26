@@ -29,6 +29,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     let again: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       if (!isLoggedIn()) { setSt({ kind: 'out' }); return; }
+      setSt((s) => (s.kind === 'out' ? { kind: 'loading' } : s));   // just logged in: the next page must not see the old "out" and send the person back to the login
       api<Me>('/auth/me').then((me) => {
         const staff = me.roles.some((r) => !NON_STAFF.has(r.role));
         setSt(staff ? { kind: 'staff', me } : { kind: 'not_staff', me });
