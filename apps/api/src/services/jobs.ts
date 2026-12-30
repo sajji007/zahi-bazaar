@@ -9,7 +9,7 @@ import { OFFICIAL } from './notice-kinds';
 import { applyCommissionLimit, createSettlement } from './finance';
 import { transition } from './orders';
 import { getSetting } from './settings';
-import { followNews, priceDrops, priceProtection, saleReminders } from './perks';
+import { followNews, priceDrops, priceProtection, saleReminders, stockAlerts } from './perks';
 import { purgeClosedShops } from './papers';
 
 type Handler = (db: Db, payload: Record<string, unknown>) => Promise<void>;
@@ -91,6 +91,7 @@ export async function housekeeping(sql: Sql, slowParts = true, env?: Env) {
   await part('lateOrders', () => lateOrders(sql));
   await part('summary', () => planSummary(sql));
   await part('saleReminders', () => sql.begin((tx) => saleReminders(tx as unknown as Db)));
+  await part('stockAlerts', () => sql.begin((tx) => stockAlerts(tx as unknown as Db)));
   await part('followNews', () => planFollowNews(sql));
   if (!slowParts) return out;      // the parts below look at every shop; once an hour is enough
   await part('commissionLimit', () => commissionLimits(sql));
@@ -99,6 +100,7 @@ export async function housekeeping(sql: Sql, slowParts = true, env?: Env) {
   await part('priceProtection', () => sql.begin((tx) => priceProtection(tx as unknown as Db)));
   await part('papers', () => purgeClosedShops(sql, env));
   await part('backupAge', () => backupAge(sql));
+  await part('deadJobs', () => deadJobs(sql));
   await part('cleaned', () => cleanUp(sql));
   return out;
 }
@@ -220,6 +222,14 @@ async function prepareSettlements(sql: Sql): Promise<number> {
     catch (e) { if (!(e instanceof AppError)) throw e; /* below the minimum payout: waits for the next round */ }
   }
   return n;
+}
+
+/** Work that failed every time it was tried: the owner hears of it at most once a day. */
+async function deadJobs(sql: Sql): Promise<number> {
+  const [d] = await sql`SELECT count(*)::int AS n, min(kind) AS kind FROM jobs WHERE status = 'dead' AND locked_at > now() - interval '24 hours'`;
+  if (!d.n || (await sql`SELECT 1 FROM notifications WHERE event = 'staff.system' AND created_at > now() - interval '24 hours' LIMIT 1`).length) return 0;
+  await notifyStaff(sql, 'alert_system', 'system.health.view', 'System ka aik kaam nahi hua', `${d.n} kaam baar baar koshish ke baad bhi nakaam (${d.kind}). Claude ko batayein.`, '/admin/backups');
+  return d.n as number;
 }
 
 /** Temporary records that nobody needs any more. Orders, money, audit and history are never touched. */

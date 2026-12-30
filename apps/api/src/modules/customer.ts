@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { AppVars } from '../env';
 import { fail } from '../lib/errors';
 import { quoteOrPlace } from '../services/checkout';
-import { flagEnabled, notifyStaff, requireUser } from '../services/core';
+import { flagEnabled, notifyStaff, requireFlag, requireUser } from '../services/core';
 import { normalizePhone } from '../services/auth';
 import { deliveryCode, transition, type SubStatus } from '../services/orders';
 import { requestReturn } from '../services/finance';
@@ -50,6 +50,19 @@ customerRoutes.post('/me/addresses', async (c) => {
     return r.id;
   });
   return c.json({ id }, 201);
+});
+
+customerRoutes.put('/me/addresses/:id', async (c) => {
+  const p = requireUser(c.get('principal')), id = param(c, 'id'), b = await body(c, addressSchema);
+  await requireFlag(c.get('db'), 'address_edit');
+  await inTx(c, async (tx) => {
+    if (b.areaId) { const [a] = await tx`SELECT 1 FROM areas WHERE id = ${b.areaId} AND city_id = ${b.cityId}`; if (!a) fail('validation_failed', 'Area does not belong to this city'); }
+    const [r] = await tx`UPDATE addresses SET label = ${b.label}, recipient_name = ${b.recipientName}, phone = ${normalizePhone(b.phone)}, city_id = ${b.cityId}, area_id = ${b.areaId ?? null}, line1 = ${b.line1},
+        landmark = ${b.landmark ?? null}, postal_code = ${b.postalCode ?? null}, latitude = ${b.latitude ?? null}, longitude = ${b.longitude ?? null} WHERE id = ${id} AND user_id = ${p.userId} RETURNING id`;
+    if (!r) fail('not_found', 'Address not found');
+    if (b.isDefault) await tx`UPDATE addresses SET is_default = (id = ${id}) WHERE user_id = ${p.userId}`;
+  });
+  return c.json({ ok: true });
 });
 
 customerRoutes.delete('/me/addresses/:id', async (c) => {
@@ -127,7 +140,7 @@ customerRoutes.get('/orders', async (c) => {
 });
 
 /** Everything one order's page needs. Callers must already have checked that the asker owns the order. */
-async function orderView(c: C, o: Record<string, unknown>) {
+async function orderView(c: C, o: Record<string, unknown>, showCode = true) {
   const db = c.get('db');
   const subs = await db`SELECT so.id, so.sub_number, so.status, (SELECT pay.status FROM payments pay WHERE pay.seller_order_id = so.id ORDER BY pay.created_at DESC LIMIT 1) AS payment_status,
                                (SELECT pay.provider_ref FROM payments pay WHERE pay.seller_order_id = so.id ORDER BY pay.created_at DESC LIMIT 1) AS payment_ref, so.delivery_method, so.items_total, so.shipping_charge, so.seller_discount,
@@ -149,7 +162,8 @@ async function orderView(c: C, o: Record<string, unknown>) {
   // The customer gives this code to the delivery person / at the counter. It is derived, never stored.
   const withCodes = await Promise.all(subs.map(async (s) => ({
     ...s,
-    confirmationCode: ['delivered', 'completed', 'cancelled', 'refunded', 'returned'].includes(s.status as string) || s.delivery_method === 'courier'
+    codeAfterLogin: !showCode && !['delivered', 'completed', 'cancelled', 'refunded', 'returned'].includes(s.status as string) && s.delivery_method !== 'courier',
+    confirmationCode: !showCode || ['delivered', 'completed', 'cancelled', 'refunded', 'returned'].includes(s.status as string) || s.delivery_method === 'courier'
       ? null : await deliveryCode(codeSecret(c), s.id as string, s.delivery_method === 'pickup' ? 'pickup' : 'delivery'),
   })));
   return { order: o, sellerOrders: withCodes, items, events, returns };
@@ -185,13 +199,14 @@ customerRoutes.post('/orders/track', rateLimit('track', 60, 900), async (c) => {
   const b = await body(c, z.object({ orderNumber: z.string().trim().min(5).max(40), phone: z.string().max(20) }));
   const phone = normalizePhone(b.phone);
   const [o] = await c.get('db')`SELECT id, order_number, status, grand_total, items_total, shipping_total, discount_total, payment_method, placed_at,
-        guest_contact, address_snapshot FROM orders WHERE order_number = ${b.orderNumber.toUpperCase()}`;
+        guest_contact, address_snapshot, customer_id FROM orders WHERE order_number = ${b.orderNumber.toUpperCase()}`;
   const phones = [(o?.guest_contact as { phone?: string } | null)?.phone, (o?.address_snapshot as { phone?: string } | null)?.phone]
     .filter((x): x is string => !!x).map((x) => { try { return normalizePhone(x); } catch { return ''; } });
   // one answer for "no such order" and "wrong number", so order numbers cannot be tested one by one
   if (!o || !phones.includes(phone)) fail('not_found', 'No order was found with this order number and mobile number');
-  const { guest_contact: _g, address_snapshot: _a, ...safe } = o;
-  return c.json(await orderView(c, safe));
+  const { guest_contact: _g, address_snapshot: _a, customer_id: owner, ...safe } = o;
+  // The shop and the rider know this number and this mobile too, so the delivery code of a customer with an account is shown only after his login.
+  return c.json(await orderView(c, safe, !owner || owner === c.get('principal')?.userId));
 });
 
 customerRoutes.post('/orders/sub/:soId/cancel', async (c) => {
@@ -239,6 +254,8 @@ customerRoutes.post('/reviews', async (c) => {
     const [it] = await tx`SELECT oi.product_id, so.seller_id, so.status, so.store_id FROM order_items oi JOIN seller_orders so ON so.id = oi.seller_order_id
                             JOIN orders o ON o.id = so.order_id WHERE oi.id = ${b.orderItemId} AND o.customer_id = ${p.userId}`;
     if (!it) fail('not_found', 'Purchase not found');
+    if (await flagEnabled(tx, 'block_own_reviews') && (await tx`SELECT 1 FROM user_roles WHERE user_id = ${p.userId} AND seller_id = ${it.seller_id as string}
+        UNION ALL SELECT 1 FROM sellers WHERE id = ${it.seller_id as string} AND owner_user_id = ${p.userId}`).length) fail('forbidden', 'You cannot review your own shop');
     if (b.sellerRating && !(await flagEnabled(tx, 'seller_reviews'))) b.sellerRating = undefined;
     if (!['delivered', 'completed'].includes(it.status as string)) fail('invalid_transition', 'You can review after the order is delivered');
     const [r] = await tx`INSERT INTO reviews (order_item_id, product_id, seller_id, user_id, product_rating, seller_rating, delivery_rating, body, image_keys)
@@ -256,7 +273,9 @@ customerRoutes.post('/reviews', async (c) => {
 customerRoutes.post('/reviews/:id/report', async (c) => {
   const p = requireUser(c.get('principal'));
   const b = await body(c, z.object({ reason: z.string().min(3).max(300) }));
-  await c.get('db')`INSERT INTO review_reports (review_id, reporter_id, reason) VALUES (${param(c, 'id')}, ${p.userId}, ${b.reason})`;
+  const [r] = await c.get('db')`INSERT INTO review_reports (review_id, reporter_id, reason) SELECT id, ${p.userId}, ${b.reason} FROM reviews WHERE id = ${param(c, 'id')} AND status = 'published'
+      ON CONFLICT (review_id, reporter_id) DO NOTHING RETURNING id`;
+  if (r) await notifyStaff(c.get('db'), 'alert_reviews', 'products.moderate', 'Aik raaye ki shikayat', b.reason, '/admin/reviews');
   return c.json({ ok: true }, 201);
 });
 
@@ -292,8 +311,8 @@ customerRoutes.post('/support/tickets', rateLimit('ticket', 10, 3600), async (c)
       cityId = o.dest_city_id as string;
     }
     const num = `ZB-T${Date.now().toString(36).toUpperCase()}`;
-    const [t] = await tx`INSERT INTO support_tickets (ticket_number, opened_by, category, order_id, city_id, subject)
-                         VALUES (${num}, ${p.userId}, ${b.category}, ${b.orderId ?? null}, ${cityId}, ${b.subject}) RETURNING id, ticket_number`;
+    const [t] = await tx`INSERT INTO support_tickets (ticket_number, opened_by, category, order_id, city_id, subject, priority)
+                         VALUES (${num}, ${p.userId}, ${b.category}, ${b.orderId ?? null}, ${cityId}, ${b.subject}, ${['refund', 'dispute'].includes(b.category) ? 'high' : 'normal'}) RETURNING id, ticket_number`;
     await tx`INSERT INTO ticket_messages (ticket_id, author_id, body) VALUES (${t.id as string}, ${p.userId}, ${b.message})`;
     await notifyStaff(tx, 'alert_support', 'support.handle', 'Madad ki darkhwast', `${b.subject}`, '/admin/support');
     return t;

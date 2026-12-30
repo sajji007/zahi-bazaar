@@ -41,9 +41,10 @@ export async function shopOffers(db: Db, sellerId: string, productId?: string) {
 /** What is this person's own on an item or shop page: which coupons he has, whether he follows, whether he wants to be reminded. */
 offerRoutes.get('/offers/state', async (c) => {
   const p = requireUser(c.get('principal')), db = c.get('db'), store = c.req.query('store') ?? '', product = uuid.safeParse(c.req.query('product')).data ?? null;
-  const [[f], ks, rs] = await Promise.all([db`SELECT 1 AS yes FROM store_follows f JOIN stores st ON st.id = f.store_id WHERE f.user_id = ${p.userId} AND st.slug = ${store}`,
-    db`SELECT coupon_id FROM collected_coupons WHERE user_id = ${p.userId}`, product ? db`SELECT 1 FROM sale_reminders WHERE user_id = ${p.userId} AND product_id = ${product} AND NOT sent AND starts_at > now()` : []]);
-  return c.json({ following: !!f, coupons: ks.map((k) => k.coupon_id), reminded: rs.length > 0 });
+  const [[f], ks, rs, ws] = await Promise.all([db`SELECT 1 AS yes FROM store_follows f JOIN stores st ON st.id = f.store_id WHERE f.user_id = ${p.userId} AND st.slug = ${store}`,
+    db`SELECT coupon_id FROM collected_coupons WHERE user_id = ${p.userId}`, product ? db`SELECT 1 FROM sale_reminders WHERE user_id = ${p.userId} AND product_id = ${product} AND NOT sent AND starts_at > now()` : [],
+    product ? db`SELECT a.variant_id FROM stock_alerts a JOIN product_variants v ON v.id = a.variant_id WHERE a.user_id = ${p.userId} AND v.product_id = ${product}` : []]);
+  return c.json({ following: !!f, coupons: ks.map((k) => k.coupon_id), reminded: rs.length > 0, waiting: ws.map((w) => w.variant_id) });
 });
 
 /** "More like this": the same category and words of the title, near in price, things that can be bought now. */
@@ -85,6 +86,20 @@ offerRoutes.put('/offers/remind/:productId', async (c) => {
   if (!s?.at) fail('conflict', 'This sale has already started');
   await db`INSERT INTO sale_reminders (user_id, product_id, starts_at) SELECT ${p.userId}, ${id}, min(pr.starts_at) FROM promotions pr JOIN product_variants v ON v.id = pr.variant_id
       WHERE v.product_id = ${id} AND pr.kind = 'flash_sale' AND pr.is_active AND pr.deleted_at IS NULL AND pr.starts_at > now() HAVING min(pr.starts_at) IS NOT NULL ON CONFLICT DO NOTHING`;
+  return c.json({ on: true });
+});
+
+/** "Tell me when it is back": for one size or colour that is sold out. */
+offerRoutes.put('/offers/stock-alert/:variantId', async (c) => {
+  const p = requireUser(c.get('principal')), db = c.get('db'), id = param(c, 'variantId'), b = await body(c, z.object({ on: z.boolean() }));
+  if (!b.on) { await db`DELETE FROM stock_alerts WHERE user_id = ${p.userId} AND variant_id = ${id}`; return c.json({ on: false }); }
+  await requireFlag(db, 'stock_alerts');
+  const [v] = await db`SELECT coalesce(i.on_hand - i.reserved, 0) AS available, (SELECT count(*)::int FROM stock_alerts WHERE user_id = ${p.userId}) AS mine FROM product_variants v JOIN products p ON p.id = v.product_id LEFT JOIN inventory i ON i.variant_id = v.id
+      WHERE v.id = ${id} AND v.is_active AND p.status = 'published' AND p.deleted_at IS NULL`;
+  if (!v) fail('not_found', 'Product not found');
+  if (Number(v.available) > 0) fail('conflict', 'This item is available now');
+  if (Number(v.mine) >= 100) fail('validation_failed', 'You are already waiting for 100 items');
+  await db`INSERT INTO stock_alerts (user_id, variant_id) VALUES (${p.userId}, ${id}) ON CONFLICT DO NOTHING`;
   return c.json({ on: true });
 });
 

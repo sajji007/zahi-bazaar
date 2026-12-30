@@ -2,7 +2,7 @@
 export const OFFICIAL = 'a0000000-0000-4000-8000-000000000001';
 export type NoticeApp = 'admin' | 'seller' | 'rider' | 'customer';
 export const KINDS: Record<NoticeApp, readonly string[]> = {
-  admin: ['shop_orders', 'shop_chat', 'shop_stock', 'orders', 'late_orders', 'summary', 'new_sellers', 'riders', 'products', 'returns', 'support', 'money', 'customers', 'seller_changes', 'deletes', 'backup', 'other'],
+  admin: ['shop_orders', 'shop_chat', 'shop_stock', 'orders', 'late_orders', 'summary', 'new_sellers', 'riders', 'products', 'returns', 'support', 'money', 'customers', 'seller_changes', 'deletes', 'backup', 'reviews', 'system', 'other'],
   seller: ['orders', 'chat', 'stock', 'products', 'money', 'summary', 'other'],
   rider: ['work', 'other'],
   customer: ['orders', 'chat', 'offers', 'other'],

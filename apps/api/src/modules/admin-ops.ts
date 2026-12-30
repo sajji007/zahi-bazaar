@@ -773,7 +773,10 @@ adminOpsRoutes.get('/finance/overview', async (c) => {
 });
 adminOpsRoutes.get('/finance/commission-payments', async (c) => {
   requirePerm(c.get('principal'), 'finance.view');
-  return c.json({ payments: await c.get('db')`SELECT cp.*, s.business_name FROM commission_payments cp JOIN sellers s ON s.id = cp.seller_id
+  return c.json({ payments: await c.get('db')`SELECT cp.*, s.business_name,
+        (SELECT string_agg(DISTINCT s2.business_name, ', ') FROM commission_payments x JOIN sellers s2 ON s2.id = x.seller_id WHERE x.id <> cp.id AND x.status <> 'rejected' AND cp.method <> 'cash' AND coalesce(cp.reference, '') <> ''
+            AND upper(regexp_replace(x.reference, '[^A-Za-z0-9]', '', 'g')) = upper(regexp_replace(cp.reference, '[^A-Za-z0-9]', '', 'g')) AND (SELECT enabled FROM feature_flags WHERE key = 'payment_ref_check')) AS same_reference
+      FROM commission_payments cp JOIN sellers s ON s.id = cp.seller_id
                                               WHERE (${c.req.query('status') ?? null}::text IS NULL OR cp.status = ${c.req.query('status') ?? null}) ORDER BY cp.created_at DESC LIMIT 200` });
 });
 adminOpsRoutes.post('/finance/commission-payments/:id/verify', async (c) => {
@@ -835,7 +838,8 @@ adminOpsRoutes.get('/support/tickets', async (c) => {
   const cities = scopeList(c, 'support.handle');
   if (cities && cities.length === 0) fail('forbidden', 'You do not have permission for this action');
   return c.json({ tickets: await c.get('db')`SELECT * FROM support_tickets WHERE (${c.req.query('status') ?? null}::text IS NULL OR status = ${c.req.query('status') ?? null})
-                                             AND (${cities}::uuid[] IS NULL OR city_id = ANY(${cities}::uuid[])) ORDER BY created_at DESC LIMIT 200` });
+                                             AND (${cities}::uuid[] IS NULL OR city_id = ANY(${cities}::uuid[]))
+        ORDER BY CASE WHEN (SELECT enabled FROM feature_flags WHERE key = 'ticket_priority') AND status NOT IN ('resolved','closed') THEN array_position(ARRAY['urgent','high','normal','low'], priority) ELSE 9 END, created_at DESC LIMIT 200` });
 });
 adminOpsRoutes.post('/support/tickets/:id/reply', async (c) => {
   const id = param(c, 'id');
@@ -857,7 +861,8 @@ adminOpsRoutes.post('/support/tickets/:id/reply', async (c) => {
 // ---------------------------------------------------------------- fraud review (flags never block automatically; humans decide)
 adminOpsRoutes.get('/fraud-flags', async (c) => {
   requirePerm(c.get('principal'), 'fraud.review');
-  return c.json({ flags: await c.get('db')`SELECT * FROM fraud_flags WHERE status = coalesce(${c.req.query('status') ?? null}, 'open') ORDER BY created_at DESC LIMIT 200` });
+  return c.json({ flags: await c.get('db')`SELECT f.*, CASE f.subject_type WHEN 'seller' THEN (SELECT business_name FROM sellers WHERE id::text = f.subject_id) ELSE (SELECT full_name FROM users WHERE id::text = f.subject_id) END AS subject_name
+      FROM fraud_flags f WHERE f.status = coalesce(${c.req.query('status') ?? null}, 'open') ORDER BY f.created_at DESC LIMIT 200` });
 });
 adminOpsRoutes.post('/fraud-flags/:id', async (c) => {
   const p = requirePerm(c.get('principal'), 'fraud.review');

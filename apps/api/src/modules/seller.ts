@@ -9,7 +9,7 @@ import { salesReport } from '../services/report';
 import { getSetting } from '../services/settings';
 import { countedStock, isOfficialVariant } from '../services/official';
 import { normalizePhone } from '../services/auth';
-import { cancelItemQty, transition, type SubStatus } from '../services/orders';
+import { cancelItemQty, transition, withCodeLimit, type SubStatus } from '../services/orders';
 import { commissionStatus, resolveReturn, sellerBalances, submitCommissionPayment } from '../services/finance';
 import { body, codeSecret, inTx, patchOf, page, param, paisa, slug as slugSchema, toSlug, type C } from './util';
 import { randomDigits } from '../lib/crypto';
@@ -714,14 +714,16 @@ sellerRoutes.post('/seller/:sellerId/orders/:soId/status', async (c) => {
   const b = await body(c, z.object({ to: z.enum(SELLER_ALLOWED as [SubStatus, ...SubStatus[]]), code: z.string().regex(/^\d{4,6}$/).optional(),
     note: z.string().max(300).optional(), failedReason: z.string().max(200).optional() }));
   const soId = param(c, 'soId');
-  return c.json(await inTx(c, async (tx) => {
+  const [mine] = await c.get('db')`SELECT 1 FROM seller_orders WHERE id = ${soId} AND seller_id = ${sellerId}`;
+  if (!mine) fail('not_found', 'Order not found');
+  const go = () => inTx(c, async (tx) => {
     const [so] = await tx`SELECT delivery_method FROM seller_orders WHERE id = ${soId} AND seller_id = ${sellerId}`;
-    if (!so) fail('not_found', 'Order not found');
     if (so.delivery_method === 'courier' && ['delivered'].includes(b.to)) fail('forbidden', 'Courier deliveries are confirmed from courier tracking');
     if (so.delivery_method === 'zahi_rider' && ['out_for_delivery', 'delivered', 'delivery_failed'].includes(b.to))
       fail('forbidden', 'Zahi rider deliveries are updated by the rider');
     return transition(tx, codeSecret(c), soId, p, { to: b.to, code: b.code, note: b.note, failedReason: b.failedReason });
-  }));
+  });
+  return c.json(await (b.to === 'delivered' ? withCodeLimit(c.get('db'), soId, p.userId, go) : go()));
 });
 
 sellerRoutes.post('/seller/:sellerId/orders/:soId/assign', async (c) => {

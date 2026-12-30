@@ -191,6 +191,14 @@ export async function priceDrops(db: Db): Promise<number> {
   }
   return rows.length;
 }
+/** Sold out before, on the shelf now: one message, then the wish is done. */
+export async function stockAlerts(db: Db): Promise<number> {
+  if (!(await flagEnabled(db, 'stock_alerts'))) return 0;
+  const rows = await db`DELETE FROM stock_alerts a USING product_variants v, products p, inventory i, stores st, sellers s WHERE v.id = a.variant_id AND p.id = v.product_id AND i.variant_id = v.id AND st.id = p.store_id AND s.id = p.seller_id
+      AND v.is_active AND p.status = 'published' AND p.deleted_at IS NULL AND st.is_active AND s.status = 'approved' AND i.on_hand > i.reserved RETURNING a.user_id, p.title_en, p.slug`;
+  for (const r of rows) await notify(db, r.user_id as string, 'offer.stock', 'It is back', `${r.title_en} is available again`, { page: `/p/${r.slug}` });
+  return rows.length;
+}
 export async function saleReminders(db: Db): Promise<number> {
   if (!(await flagEnabled(db, 'upcoming_sales'))) return 0;
   const rows = await db`UPDATE sale_reminders s SET sent = true FROM products p WHERE p.id = s.product_id AND NOT s.sent AND s.starts_at <= now() AND s.starts_at > now() - interval '1 day'

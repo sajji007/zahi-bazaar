@@ -70,6 +70,9 @@ export async function applyCommissionLimit(db: Db, sellerId: string): Promise<'p
 
 export async function submitCommissionPayment(db: Db, actor: Principal, sellerId: string, p: { amount: number; method: string; reference?: string; receiptKey?: string }) {
   if (!p.receiptKey && await flagEnabled(db, 'commission_receipt_required')) fail('validation_failed', 'Raseed ki tasveer lagana zaroori hai');
+  if (p.reference?.trim() && p.method !== 'cash' && await flagEnabled(db, 'payment_ref_check') && (await db`SELECT 1 FROM commission_payments
+      WHERE seller_id = ${sellerId} AND status <> 'rejected' AND upper(regexp_replace(reference, '[^A-Za-z0-9]', '', 'g')) = upper(regexp_replace(${p.reference}, '[^A-Za-z0-9]', '', 'g'))`).length)
+    fail('conflict', 'Yeh transaction number aap pehle bhej chuke hain');
   const [row] = await db`INSERT INTO commission_payments (seller_id, amount, method, reference, receipt_key)
     VALUES (${sellerId}, ${p.amount}, ${p.method}, ${p.reference ?? null}, ${p.receiptKey ?? null}) RETURNING id`;
   await notifyStaff(db, 'alert_money', 'finance.view', 'Commission ki raqam', `Ek dukaan ne Rs. ${(p.amount / 100).toLocaleString('en')} bhejne ka bataya hai. Check karein.`, '/admin/finance');
@@ -266,7 +269,7 @@ export async function payRefund(db: Db, actor: Principal, refundId: string) {
     { ...base, kind: 'commission_reversal', idempotencyKey: `refund:${refundId}:commission` });
   // 2. refund money. If the seller refunded cash directly to the customer, nothing passes through Zahi.
   if (r.method !== 'cash') {
-    const bearer = r.funded_by === 'platform' ? acct.refundExpense : acct.sellerPayable(sellerId);
+    const bearer = r.funded_by === 'platform' ? acct.refundExpense : commissionSide;   // the shop holds the cash of its own deliveries: it owes the refund like its commission
     await post(db, [{ account: bearer, debit: R }, { account: acct.customerRefundsPayable, credit: R }],
       { ...base, kind: 'refund_liability', idempotencyKey: `refund:${refundId}:liability` });
     await post(db, [{ account: acct.customerRefundsPayable, debit: R }, { account: acct.cash, credit: R }],

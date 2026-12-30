@@ -7,7 +7,7 @@ import { flagEnabled, notifyStaff, requireFlag, requireUser } from '../services/
 import { cashLimit } from '../services/riders';
 import { getSetting } from '../services/settings';
 import { acct, balance } from '../services/ledger';
-import { transition } from '../services/orders';
+import { transition, withCodeLimit } from '../services/orders';
 import { body, codeSecret, inTx, param, type C } from './util';
 
 export const riderRoutes = new Hono<{ Variables: AppVars }>();
@@ -99,10 +99,11 @@ riderRoutes.post('/assignments/:id/delivered', async (c) => {
   const { p, r } = await currentRider(c);
   const id = param(c, 'id');
   const b = await body(c, z.object({ code: z.string().regex(/^\d{4,8}$/) }));
-  return c.json(await inTx(c, async (tx) => {
+  const own = await inTx(c, (tx) => ownAssignment(c, tx, id, p.userId));
+  return c.json(await withCodeLimit(c.get('db'), own.seller_order_id as string, p.userId, () => inTx(c, async (tx) => {
     const a = await ownAssignment(c, tx, id, p.userId);
     return transition(tx, codeSecret(c), a.seller_order_id as string, p, { to: 'delivered', code: b.code, riderId: r.id as string });
-  }));
+  })));
 });
 
 riderRoutes.post('/assignments/:id/failed', async (c) => {

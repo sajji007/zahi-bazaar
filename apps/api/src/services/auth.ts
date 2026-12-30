@@ -73,14 +73,18 @@ export async function login(db: Db, env: Env, identifier: string, password: stri
     await securityEvent(db, u.id as string, 'login_blocked_locked');
     throw new AppError('rate_limited', 'Too many failed attempts. Try again in a few minutes.');
   }
+  // Counted before the password is checked, in one step, so many guesses sent at the same moment cannot slip past the lock.
+  const max = Number(await getSetting<number>(db, 'security.max_failed_logins', {}, 5));
+  const [t] = await db`UPDATE users SET failed_login_count = failed_login_count + 1, locked_until = CASE WHEN failed_login_count + 1 >= ${max} THEN now() + make_interval(mins => ${LOCK_MINUTES}) ELSE NULL END
+      WHERE id = ${u.id as string} AND (locked_until IS NULL OR locked_until <= now()) RETURNING failed_login_count AS n`;
+  if (!t) { await securityEvent(db, u.id as string, 'login_blocked_locked'); throw new AppError('rate_limited', 'Too many failed attempts. Try again in a few minutes.'); }
   if (!(await verifyPassword(password, u.password_hash as string))) {
-    const failed = (u.failed_login_count as number) + 1;
-    const lock = failed >= Number(await getSetting<number>(db, 'security.max_failed_logins', {}, 5));
-    await db`UPDATE users SET failed_login_count = ${lock ? 0 : failed},
-             locked_until = ${lock ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null} WHERE id = ${u.id as string}`;
-    await securityEvent(db, u.id as string, lock ? 'login_locked' : 'login_failed', { failed });
+    const lock = Number(t.n) >= max;
+    if (lock) await db`UPDATE users SET failed_login_count = 0 WHERE id = ${u.id as string}`;
+    await securityEvent(db, u.id as string, lock ? 'login_locked' : 'login_failed', { failed: t.n });
     throw generic();
   }
+  await db`UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = ${u.id as string}`;
   if (u.status !== 'active') {
     await securityEvent(db, u.id as string, 'login_inactive_account', { status: u.status });
     throw new AppError('forbidden', 'This account is not active. Please contact support.');
@@ -93,7 +97,7 @@ export async function login(db: Db, env: Env, identifier: string, password: stri
     if (portal === 'admin') throw generic();   // the admin page tells an outsider nothing, not even that the password was right
     throw new AppError('forbidden', 'This is a staff account. Please use the admin login page.', { portal: 'admin' });
   }
-  await db`UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = now() WHERE id = ${u.id as string}`;
+  await db`UPDATE users SET last_login_at = now() WHERE id = ${u.id as string}`;
   const needsMfa = grants.some((g) => g.requiresMfa);
   const tokens = await issueSession(db, env, u.id as string, false, ua, remember);
   await securityEvent(db, u.id as string, 'login_success');

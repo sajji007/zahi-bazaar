@@ -20,6 +20,7 @@ import { chatRoutes } from './modules/chat';
 import { runJobs } from './services/jobs';
 import { deskRoutes } from './modules/desk';
 import { ownerRoutes } from './modules/owner';
+import { careRoutes } from './modules/care';
 import { offerRoutes } from './modules/offers';
 
 /** `after`: keeps work alive after the answer was sent (notifications to phones). */
@@ -52,6 +53,7 @@ export function createApp(deps: { env: Env; sql: () => Sql; after?: (work: () =>
   app.route('/v1/admin/official', officialRoutes);
   app.route('/v1/admin', deskRoutes);
   app.route('/v1/admin', ownerRoutes);
+  app.route('/v1/admin', careRoutes);
   app.route('/v1/admin', adminControlRoutes);
   app.route('/v1/admin', adminOpsRoutes);
   app.route('/v1/admin', backupRoutes);

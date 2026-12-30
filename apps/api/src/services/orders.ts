@@ -3,7 +3,8 @@ import type { Db, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
 import { hmacSha256, timingSafeEqual } from '../lib/crypto';
 import { acct, post } from './ledger';
-import { audit, notify, shopPeople } from './core';
+import { audit, flagEnabled, notify, notifyStaff, securityEvent, shopPeople } from './core';
+import { getSetting } from './settings';
 import { afterDelivered, afterUndone } from './perks';
 import { isOfficialSeller, postOfficialSale, soldFromStock } from './official';
 import { autoAssign, creditRider } from './riders';
@@ -144,6 +145,40 @@ export interface TransitionInput {
  * The only way a seller order changes status. Locks the row, validates the transition,
  * applies side effects (stock, ledger, notifications) and writes the event history.
  */
+/** Delivery with the customer's code: every try counts before it is checked (also many at once), and too many lock the order for 6 hours. Staff can still finish it. */
+export async function withCodeLimit<T>(db: Db, soId: string, actorId: string, run: () => Promise<T>): Promise<T> {
+  if (!(await flagEnabled(db, 'delivery_code_limit'))) return run();
+  const max = Number(await getSetting(db, 'delivery.code_tries', {}, 5));
+  const [t] = await db`INSERT INTO delivery_code_tries AS d (seller_order_id) VALUES (${soId}) ON CONFLICT (seller_order_id) DO UPDATE
+      SET tries = CASE WHEN d.last_at < now() - interval '6 hours' THEN 1 ELSE d.tries + 1 END, last_at = now()
+      WHERE d.tries < ${max} OR d.last_at < now() - interval '6 hours' RETURNING d.tries`;
+  if (!t) throw new AppError('rate_limited', 'Too many wrong codes for this order. Ask Zahi Bazaar for help or try again after 6 hours.');
+  try {
+    const r = await run();
+    await db`DELETE FROM delivery_code_tries WHERE seller_order_id = ${soId}`;
+    return r;
+  } catch (e) {
+    if (!(e instanceof AppError && (e.details as { wrongCode?: boolean } | undefined)?.wrongCode)) await db`UPDATE delivery_code_tries SET tries = greatest(0, tries - 1) WHERE seller_order_id = ${soId}`;
+    else if (Number(t.tries) >= max) {
+      const [so] = await db`SELECT so.sub_number, st.name FROM seller_orders so JOIN stores st ON st.id = so.store_id WHERE so.id = ${soId}`;
+      await securityEvent(db, actorId, 'delivery_code_locked', { sellerOrderId: soId, tries: t.tries });
+      await notifyStaff(db, 'alert_support', 'support.handle', 'Delivery code baar baar ghalat', `${so.name}, order ${so.sub_number}: ${t.tries} ghalat code. Order 6 ghante ke liye band hai. Gahak se pooch lein.`, '/admin/orders');
+    }
+    throw e;
+  }
+}
+
+/** A shop that takes the cash itself and often writes "failed" may be hiding sales: shown to staff, nothing is blocked. */
+async function watchFailed(db: Db, so: Record<string, unknown>) {
+  if (so.cod_collector !== 'seller' || !(await flagEnabled(db, 'shop_failed_watch'))) return;
+  const max = Number(await getSetting(db, 'seller.failed_flag_count', {}, 3)), id = so.seller_id as string;
+  const [f] = await db`SELECT count(DISTINCT e.seller_order_id)::int AS n FROM order_events e JOIN seller_orders x ON x.id = e.seller_order_id
+      WHERE x.seller_id = ${id} AND x.cod_collector = 'seller' AND e.to_status = 'delivery_failed' AND e.created_at > now() - interval '30 days'`;
+  if (Number(f.n) < max || (await db`SELECT 1 FROM fraud_flags WHERE rule = 'shop_failed_often' AND subject_id = ${id} AND (status IN ('open','reviewing') OR created_at > now() - interval '30 days')`).length) return;
+  await db`INSERT INTO fraud_flags (rule, subject_type, subject_id, severity, detail) VALUES ('shop_failed_often', 'seller', ${id}, 'high', ${db.json({ failed: f.n, days: 30, lastOrder: so.sub_number } as never)})`;
+  await notifyStaff(db, 'alert_support', 'fraud.review', 'Dukaan ki delivery baar baar nakaam', `30 din mein ${f.n} delivery nakaam likhi gayi. Gahakon se pooch lein ke cash to nahi liya.`, '/admin/support');
+}
+
 export async function transition(db: Db, secret: string, soId: string, actor: Principal | null, inp: TransitionInput) {
   const [so] = await db`SELECT * FROM seller_orders WHERE id = ${soId} FOR UPDATE`;
   if (!so) fail('not_found', 'Order not found');
@@ -164,7 +199,7 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
       if (!inp.adminOverride) fail('forbidden', 'Courier deliveries are confirmed from courier tracking by authorized staff');
     } else if (!inp.adminOverride) {
       const expected = await deliveryCode(secret, soId, purpose);
-      if (!inp.code || !timingSafeEqual(inp.code, expected)) fail('bad_request', 'The customer confirmation code is not correct');
+      if (!inp.code || !timingSafeEqual(inp.code, expected)) throw new AppError('bad_request', 'The customer confirmation code is not correct', { wrongCode: true });
     }
     const official = await isOfficialSeller(db, so.seller_id as string);
     const cost = await commitReservations(db, soId, actor?.userId ?? null, official);
@@ -233,6 +268,10 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
       cancelled: 'Your order was cancelled', refunded: 'Your refund was processed',
     };
     if (msgs[inp.to]) await notify(db, order.customer_id as string, `order.${inp.to}`, `Order ${so.sub_number}`, msgs[inp.to]!, { sellerOrderId: soId });
+  }
+  if (inp.to === 'delivery_failed') {
+    if (order.customer_id && await flagEnabled(db, 'failed_delivery_notice')) await notify(db, order.customer_id as string, 'order.delivery_failed', `Order ${so.sub_number}`, 'The parcel was written as not delivered. If you did receive it or paid for it, tell us under Help.', { sellerOrderId: soId });
+    await watchFailed(db, so);
   }
   if (inp.to === 'preparing' && so.delivery_method === 'zahi_rider' && shipment) await autoAssign(db, so, shipment.id as string);
   // a rider was chosen before the parcel was ready (one trip for several shops): now it is his
