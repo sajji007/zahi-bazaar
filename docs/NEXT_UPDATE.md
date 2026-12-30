@@ -83,5 +83,5 @@ Small things found on the way (not asked for by him):
 - Own Google title and text for the home page, every category, the policies, help and apps pages; the owner edits them in Settings, "Google par nazar aana (SEO)", with three On/Off switches.
 - Old Zahi Tech pages on zahi.pk (/about, /products ...) answer "gone" (410) to browsers and Google. Files and programs still go to tech.zahi.pk. Needs the new `deploy/pages-front/_worker.js`; no switch in the admin for this one.
 - TEST Dukaan and its items stay open but out of Google. Brand information (logo, Facebook, YouTube, TikTok) for Google.
-- "A Product of Zahi Tech" is gone from the website and receipts. Still there, his decision: Terms, Privacy and the name in the shop agreement; also the Windows admin app.
+- "A Product of Zahi Tech" is gone from the website and receipts. Terms, Privacy and the shop agreement too (his choice, 30 Dec 2026, seed 0029), with the new address zahibazaar@gmail.com. Still there: the Windows admin app and the Play Store listings.
 - After going live: send the sitemap again in Search Console.

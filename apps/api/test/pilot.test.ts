@@ -156,7 +156,7 @@ describe('Policy pages', () => {
   it('have real texts, and the owner can edit and approve them', async () => {
     const priv = (await h.call('GET', '/v1/legal/privacy')).json;   // the Play Store asks for a final page with a contact
     expect(priv.body_en).toContain('delete your account'); expect(priv.is_draft_template).toBe(false);
-    for (const t of [priv.body_en, priv.body_ur]) expect(t).toContain('zahitech.official@gmail.com'); expect(priv.body_en).toContain('Your name, mobile number and email.');
+    for (const t of [priv.body_en, priv.body_ur]) expect(t).toContain('zahibazaar@gmail.com'); expect(priv.body_en).toContain('Your name, mobile number and email.');
     const pub = () => h.call('GET', '/v1/legal/terms');
     const first = (await pub()).json;
     expect(first.is_draft_template).toBe(true);

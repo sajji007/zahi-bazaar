@@ -33,6 +33,12 @@ it('the owner changes a text himself', async () => {
   expect((await h.call('GET', '/v1/admin/settings', { token: admin.token })).json.sections).toContain('seo');
 });
 it('the public design documents name only Zahi Bazaar', async () => { expect((await h.call('GET', '/v1/config')).text).not.toMatch(/zahi tech|زاہی ٹیک/i); });
+it('policies and the shop agreement name only Zahi Bazaar', async () => {
+  const rows = await h.sql`SELECT slug, body_en, body_ur FROM legal_pages WHERE slug <> 'account-deletion'`;
+  for (const r of rows) if (!/DRAFT TEMPLATE/.test(r.body_en as string)) expect(`${r.slug} ${r.body_en} ${r.body_ur}`).not.toMatch(/zahi tech|زاہی ٹیک/i);
+  const privacy = rows.find((r) => r.slug === 'privacy')!; expect(privacy.body_en).toContain('Zahi Rider, Khairpur Tamewali'); expect(privacy.body_en).toContain('write to Zahi Bazaar at zahibazaar@gmail.com'); expect(rows.map((r) => `${r.body_en}${r.body_ur}`).join()).not.toContain('zahitech');
+  expect((await h.sql`SELECT default_value FROM setting_definitions WHERE key = 'legal.operator_name'`)[0].default_value).toBe('Zahi Bazaar');
+});
 it('old pages of the earlier website are gone for browsers and Google; programs and files still find it', () => {
   const go = (p: string, accept: string) => elsewhere(new Request(`https://zahi.pk${p}`, { headers: { accept } }), 'zahi.pk') as Response | null;
   const html = 'text/html,application/xhtml+xml,*/*;q=0.8';

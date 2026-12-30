@@ -1,4 +1,4 @@
-This policy explains what Zahi Bazaar (website zahi.pk and the Zahi Bazaar Android app, by Zahi Tech, Khairpur Tamewali, Punjab, Pakistan) keeps about you and why.
+This policy explains what Zahi Bazaar (website zahi.pk and the Zahi Bazaar Android app, Khairpur Tamewali, Punjab, Pakistan) keeps about you and why.
 
 What we keep
 - Your name, mobile number and email. Your password is stored only in a scrambled form that nobody can read back.
@@ -50,4 +50,4 @@ How we protect it
 Everything between your phone or browser and us travels encrypted (https). Only people who need your information for their work can open it.
 
 Contact us
-Questions about this policy or your information, or a request to delete it: write to Zahi Tech at zahitech.official@gmail.com
+Questions about this policy or your information, or a request to delete it: write to Zahi Bazaar at zahibazaar@gmail.com
