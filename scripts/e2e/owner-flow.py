@@ -61,8 +61,10 @@ with sync_playwright() as p:
     else: m.get_by_text('Test Bank').first.wait_for(); shot(m, 'dukaandar-commission')
     go('/seller?tab=products', m); btn('+ Naya saman dalein', m).click(); m.get_by_label('Naam', exact=True).fill('Kameez test'); m.get_by_label('Kis qism ka saman').select_option(index=1); m.get_by_label('Qeemat (Rs)').fill('900'); btn('+ Is ke size ya rang hain', m).click(); btn('+ Aur size ya rang', m).click(); m.locator('#np-z0size').fill('M'); m.locator('#np-z0stock').fill('5'); m.locator('#np-z1size').fill('L'); m.locator('#np-z1price').fill('950'); m.locator('#np-z1stock').fill('3'); shot(m, 'dukaandar-size'); btn('Sirf save karein, live baad mein', m).click(); m.get_by_text('Saman mehfooz').wait_for()
     assert sql("SELECT string_agg(v.options->>'Size' || ' ' || v.price || ' ' || i.on_hand, ',' ORDER BY v.price) FROM product_variants v JOIN products p ON p.id = v.product_id JOIN inventory i ON i.variant_id = v.id WHERE p.title_en = 'Kameez test'").startswith('M 90000 5,L 95000 3')
-    # ---- a phone: nothing sticks out
-    h = page(adm, True)
+    # ---- a phone: nothing sticks out; a place is added, renamed, deleted
+    h = page(adm, True); go('/admin/cities', h); btn('Mohalle aur tafseel', h).first.click(); h.get_by_placeholder('Mohalle ka naam (English)').fill('Test Mohala'); btn('Mohalla dalein', h).click(); r = h.locator('.arearow', has_text='Test Mohala')
+    btn('Naam badlein', r).click(); h.get_by_label('Naya naam (English)').fill('Test Mohalla'); h.get_by_label('Naya naam (Urdu)').fill('ٹیسٹ محلہ'); shot(h, 'phone-mohalla-naam', False); btn('Save karein', h).click(); r = h.locator('.arearow', has_text='Test Mohalla'); r.wait_for(); shot(h, 'phone-mohalla', False)
+    btn('Delete', r).click(); btn('Haan, hata dein', h).click(); r.wait_for(state='detached')
     for n, u, ts in [('finance', '/admin/finance', ['Commission kahan', 'Kharcha', 'Rider ki ujrat']), ('commission', '/admin/commission', ['Dukaan', 'Kamai', 'Pehle']), ('sellers', '/admin/sellers', []), ('catalogue', '/admin/catalogue', []), ('backups', '/admin/backups', [])]:
         go(u, h); shot(h, f'phone-{n}')
         for i, t in enumerate(ts): tab(t, h); h.wait_for_load_state('networkidle'); shot(h, f'phone-{n}-{i + 1}')

@@ -43,6 +43,16 @@ function Switch({ on, onClick, label, busy }: { on: boolean; onClick: () => void
     style={{ padding: '4px 10px', minWidth: 64 }}>{on ? 'On' : 'Off'}{label ? ` · ${label}` : ''}</button>;
 }
 
+/** Correct the name of one place, or take it off the list (asked twice on the page itself). */
+function AreaEdit({ a, busy, save, remove }: { a: { name_en: string; name_ur: string | null }; busy: boolean; save: (b: { nameEn: string; nameUr: string }) => Promise<boolean>; remove: () => void }) {
+  const [open, setOpen] = useState<'' | 'name' | 'gone'>(''), [en, setEn] = useState(a.name_en), [ur, setUr] = useState(a.name_ur ?? '');
+  if (open === 'name') return <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); void save({ nameEn: en.trim(), nameUr: ur.trim() }).then((ok) => { if (ok) setOpen(''); }); }}>
+    <input aria-label="Naya naam (English)" value={en} minLength={2} required onChange={(e) => setEn(e.target.value)} /><input aria-label="Naya naam (Urdu)" dir="rtl" value={ur} onChange={(e) => setUr(e.target.value)} />
+    <button className="btn sm" disabled={busy}>Save karein</button><button type="button" className="btn ghost sm" onClick={() => setOpen('')}>Rehne dein</button></form>;
+  if (open === 'gone') return <div className="row" style={{ marginTop: 8 }}><span>{a.name_en} hata dein? Purane orders par asar nahi.</span><button type="button" className="btn ghost sm red" disabled={busy} onClick={remove}>Haan, hata dein</button><button type="button" className="btn ghost sm" onClick={() => setOpen('')}>Rehne dein</button></div>;
+  return <div className="row" style={{ marginTop: 4 }}><button type="button" className="btn ghost sm" onClick={() => { setEn(a.name_en); setUr(a.name_ur ?? ''); setOpen('name'); }}>Naam badlein</button><button type="button" className="btn ghost sm red" onClick={() => setOpen('gone')}>Delete</button></div>;
+}
+
 function CityDetail({ city, onChanged }: { city: City; onChanged: () => void }) {
   const cats = useApi<{ categories: { id: string; name_en: string; name_ur: string | null; parent_id: string | null; enabled: boolean }[] }>(`/admin/cities/${city.id}/categories`, [city.id]);
   const areas = useApi<{ areas: { id: string; name_en: string; name_ur: string | null; kind: string; is_serviceable: boolean; latitude: number | string | null }[] }>(`/admin/cities/${city.id}/areas`, [city.id]);
@@ -61,9 +71,11 @@ function CityDetail({ city, onChanged }: { city: City; onChanged: () => void }) 
         <input placeholder="نام (اردو)" dir="rtl" value={area.nameUr} onChange={(e) => setArea({ ...area, nameUr: e.target.value })} />
         <button className="btn" disabled={act.busy}>Mohalla dalein</button>
       </form>
-      {areas.data?.areas.map((a) => <div key={a.id} className="arearow"><div className="row between"><span>{a.name_en}</span><Switch on={a.is_serviceable} busy={act.busy}
+      {areas.data?.areas.map((a) => <div key={a.id} className="arearow"><div className="row between"><span>{a.name_en} {a.name_ur && <span dir="rtl" className="muted">{a.name_ur}</span>}</span><Switch on={a.is_serviceable} busy={act.busy}
         onClick={() => act.run(() => api(`/admin/cities/${city.id}/areas/${a.id}`, { method: 'PATCH', body: { isServiceable: !a.is_serviceable } }), 'Mehfooz').then(areas.reload)} /></div>
-        <PlaceOnMap name={a.name_en} has={a.latitude != null} busy={act.busy} save={(p) => act.run(() => api(`/admin/cities/${city.id}/areas/${a.id}`, { method: 'PATCH', body: p }), `${a.name_en} naqshe par lag gaya`).then(areas.reload)} /></div>)}
+        <PlaceOnMap name={a.name_en} has={a.latitude != null} busy={act.busy} save={(p) => act.run(() => api(`/admin/cities/${city.id}/areas/${a.id}`, { method: 'PATCH', body: p }), `${a.name_en} naqshe par lag gaya`).then(areas.reload)} />
+        <AreaEdit a={a} busy={act.busy} save={(b) => act.run(() => api(`/admin/cities/${city.id}/areas/${a.id}`, { method: 'PATCH', body: b }), 'Naam badal gaya').then((r) => { if (r) areas.reload(); return !!r; })}
+          remove={() => act.run(() => api(`/admin/cities/${city.id}/areas/${a.id}`, { method: 'DELETE' }), `${a.name_en} hata diya`).then((r) => { if (r) { areas.reload(); onChanged(); } })} /></div>)}
       <details><summary>Aur settings</summary><div className="stack" style={{ marginTop: 12 }}>
         <b>Sheher naqshe par</b><PlaceOnMap name={city.name_en} has={city.latitude != null} busy={act.busy} save={(p) => patch(p)} />
         <b>Sahulatein</b><div className="row">{SERVICES.map(([col, key, label]) => <Switch key={key} on={!!city[col]} label={label} busy={act.busy} onClick={() => patch({ [key]: !city[col] })} />)}</div>

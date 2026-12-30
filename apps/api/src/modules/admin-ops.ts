@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
+import type { Db } from '../env';
 import { allFlags, audit, can, citiesFor, enqueueJob, flagEnabled, notify, notifyStaff, requirePerm, requireReauth, requireUser } from '../services/core';
 import { transition, type SubStatus } from '../services/orders';
 import * as fin from '../services/finance';
@@ -159,13 +160,32 @@ adminOpsRoutes.get('/cities/:id/areas', async (c) => {
   return c.json({ areas: await c.get('db')`SELECT id, kind, name_en, name_ur, postal_code, is_serviceable, latitude, longitude FROM areas
                                              WHERE city_id = ${id} AND deleted_at IS NULL ORDER BY name_en` });
 });
+/** Two places of one town with the same name cannot be told apart by a buyer. */
+async function freeName(tx: Db, cityId: string, name: string, but: string | null) {
+  const [same] = await tx`SELECT 1 FROM areas WHERE city_id = ${cityId} AND deleted_at IS NULL AND lower(trim(name_en)) = lower(trim(${name})) AND id IS DISTINCT FROM ${but}::uuid`;
+  if (same) fail('conflict', 'Is naam ka mohalla pehle se hai');
+}
+// Old orders and saved addresses keep the place; it only leaves the lists. A place a shop chose for its delivery stays, or that shop would suddenly deliver nowhere or everywhere.
+adminOpsRoutes.delete('/cities/:id/areas/:areaId', async (c) => {
+  const id = param(c, 'id'), areaId = param(c, 'areaId'), p = requirePerm(c.get('principal'), 'geo.manage', id);
+  return c.json(await inTx(c, async (tx) => {
+    const [used] = await tx`SELECT count(DISTINCT seller_id)::int AS n FROM seller_delivery_coverage WHERE area_id = ${areaId}`;
+    if (used.n) fail('conflict', `${used.n} dukaan ne yeh mohalla apni delivery mein chuna hai. Is ko Off kar dein.`);
+    const [r] = await tx`UPDATE areas SET deleted_at = now() WHERE id = ${areaId} AND city_id = ${id} AND deleted_at IS NULL RETURNING *`;
+    if (!r) fail('not_found', 'Area not found');
+    await tx`DELETE FROM delivery_zone_areas WHERE area_id = ${areaId}`;
+    await audit(tx, p, 'area.deleted', 'area', areaId, { before: r, cityId: id });
+    return { ok: true };
+  }));
+});
 adminOpsRoutes.patch('/cities/:id/areas/:areaId', async (c) => {
   const id = param(c, 'id'); const areaId = param(c, 'areaId');
   const p = requirePerm(c.get('principal'), 'geo.manage', id);
   const b = await body(c, z.object({ isServiceable: z.boolean().optional(), nameEn: z.string().min(2).max(80).optional(), nameUr: z.string().max(80).optional(), latitude: z.number().min(20).max(40).nullable().optional(), longitude: z.number().min(58).max(82).nullable().optional() }));
   return c.json(await inTx(c, async (tx) => {
+    if (b.nameEn) await freeName(tx, id, b.nameEn, areaId);
     const [r] = await tx`UPDATE areas SET is_serviceable = coalesce(${b.isServiceable ?? null}, is_serviceable),
-        name_en = coalesce(${b.nameEn ?? null}, name_en), name_ur = coalesce(${b.nameUr ?? null}, name_ur),
+        name_en = coalesce(${b.nameEn ?? null}, name_en), name_ur = CASE WHEN ${b.nameUr !== undefined} THEN nullif(trim(${b.nameUr ?? ''}), '') ELSE name_ur END,
         latitude = CASE WHEN ${b.latitude !== undefined} THEN ${b.latitude ?? null}::numeric ELSE latitude END, longitude = CASE WHEN ${b.longitude !== undefined} THEN ${b.longitude ?? null}::numeric ELSE longitude END
       WHERE id = ${areaId} AND city_id = ${id} AND deleted_at IS NULL RETURNING *`;
     if (!r) fail('not_found', 'Area not found');
@@ -205,6 +225,7 @@ adminOpsRoutes.post('/cities/:id/areas', async (c) => {
   const b = await body(c, z.object({ nameEn: z.string().min(2).max(80), nameUr: z.string().max(80).optional(),
     kind: z.enum(['area', 'village', 'mohalla', 'market', 'other']).default('area'), postalCode: z.string().max(10).optional() }));
   return c.json(await inTx(c, async (tx) => {
+    await freeName(tx, cityId, b.nameEn, null);
     const [r] = await tx`INSERT INTO areas (city_id, kind, name_en, name_ur, postal_code) VALUES (${cityId}, ${b.kind}, ${b.nameEn}, ${b.nameUr ?? null}, ${b.postalCode ?? null}) RETURNING *`;
     await audit(tx, p, 'area.created', 'area', r.id as string, { after: r, cityId });
     return r;

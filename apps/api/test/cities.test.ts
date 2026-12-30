@@ -32,6 +32,21 @@ describe('Pakistan cities', () => {
     expect(pub.json.areas.some((x: { name_en: string }) => x.name_en === 'Gulshan-e-Madina Test')).toBe(false);
   });
 
+  it('a place is renamed and deleted; one a shop delivers to stays', async () => {
+    const base = `/v1/admin/cities/${h.ids.kpt}/areas`, add = (nameEn: string) => h.call('POST', base, { token: admin.token, body: { nameEn, nameUr: 'محلہ' } });
+    const a = (await add('Sabz Masjid Test')).json;
+    expect((await add(' sabz masjid test')).status).toBe(409);
+    const b = await h.call('PATCH', `${base}/${a.id}`, { token: admin.token, body: { nameEn: 'Sabz Masjid Wali Gali', nameUr: '' } });
+    expect([b.json.name_en, b.json.name_ur]).toEqual(['Sabz Masjid Wali Gali', null]);
+    const s = await sellerWithProduct(h, admin);
+    await h.sql`INSERT INTO seller_delivery_coverage (seller_id, area_id) VALUES (${s.sellerId}, ${a.id})`;
+    expect((await h.call('DELETE', `${base}/${a.id}`, { token: admin.token })).status).toBe(409);
+    await h.sql`DELETE FROM seller_delivery_coverage WHERE area_id = ${a.id}`;
+    expect((await h.call('DELETE', `${base}/${a.id}`, { token: admin.token })).status).toBe(200);
+    expect((await h.call('GET', '/v1/cities/khairpur-tamewali/areas')).json.areas.some((x: { id: string }) => x.id === a.id)).toBe(false);
+    expect((await add('Sabz Masjid Wali Gali')).status).toBe(201);
+  });
+
   it('a category switched off in a city disappears there and cannot be sold there', async () => {
     await openCity(h);
     const s = await sellerWithProduct(h, admin);
