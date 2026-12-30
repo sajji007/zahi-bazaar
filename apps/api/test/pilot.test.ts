@@ -144,7 +144,9 @@ describe('Account deletion', () => {
     const [u] = await h.sql`SELECT * FROM users WHERE id = ${cust.id}`;
     expect([u.phone, u.full_name, u.status, u.password_hash]).toEqual([null, 'Deleted account', 'deleted', null]);
     expect((await h.sql`SELECT 1 FROM addresses WHERE user_id = ${cust.id}`).length).toBe(0);
-    expect((await h.sql`SELECT 1 FROM orders WHERE id = ${placed.json.orderId}`).length).toBe(1);
+    const [o] = await h.sql`SELECT address_snapshot AS a FROM orders WHERE id = ${placed.json.orderId}`;
+    expect([o.a.recipientName, o.a.name, o.a.phone]).toEqual([undefined, undefined, undefined]);
+    expect(o.a.line1).toBeTruthy();
   });
   it('a shop owner is not deleted by mistake', async () => {
     const [d] = await h.sql`INSERT INTO account_deletion_requests (user_id) VALUES (${s.owner.id}) RETURNING id`;

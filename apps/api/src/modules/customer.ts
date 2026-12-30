@@ -131,7 +131,7 @@ async function orderView(c: C, o: Record<string, unknown>) {
   const db = c.get('db');
   const subs = await db`SELECT so.id, so.sub_number, so.status, (SELECT pay.status FROM payments pay WHERE pay.seller_order_id = so.id ORDER BY pay.created_at DESC LIMIT 1) AS payment_status,
                                (SELECT pay.provider_ref FROM payments pay WHERE pay.seller_order_id = so.id ORDER BY pay.created_at DESC LIMIT 1) AS payment_ref, so.delivery_method, so.items_total, so.shipping_charge, so.seller_discount,
-                               so.platform_discount, so.tax_amount, so.cod_amount, st.name AS store_name, st.slug AS store_slug, st.pickup_address,
+                               so.platform_discount, so.tax_amount, so.cod_amount, st.name AS store_name, st.slug AS store_slug, st.pickup_address, sl.shop_address,
                                sl.contact_phone AS store_phone,
                                sh.tracking_number, cp.name AS courier_name, cp.tracking_url_template
                           FROM seller_orders so JOIN stores st ON st.id = so.store_id JOIN sellers sl ON sl.id = so.seller_id
