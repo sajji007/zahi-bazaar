@@ -79,3 +79,6 @@ UPDATE legal_pages SET version = version + 1, updated_at = now(),
  body_en = replace(body_en, 'when Zahi Bazaar asks for it.', 'when Zahi Bazaar asks for it. The law may forbid an online marketplace to serve a shop without a tax number; then the shop is paused until it gives one.'),
  body_ur = replace(body_ur, 'اور جب زاہی بازار مانگے تو اپنا درست این ٹی این (اور ہو تو ایس ٹی آر این) دے گی۔', 'اور جب زاہی بازار مانگے تو اپنا درست این ٹی این (اور ہو تو ایس ٹی آر این) دے گی۔ قانون ٹیکس نمبر کے بغیر دکان کو آن لائن بازار پر آنے سے روک سکتا ہے؛ تب نمبر ملنے تک دکان رکی رہے گی۔')
  WHERE slug = 'seller-agreement' AND body_en LIKE '%when Zahi Bazaar asks for it.%' AND body_en NOT LIKE '%may forbid an online marketplace%';
+
+-- The owner asked for everything to be finished and live (30 Dec 2026): the pages are no longer marked as a draft. He can edit each one in the admin.
+UPDATE legal_pages SET is_draft_template = false WHERE is_draft_template AND body_en NOT LIKE 'DRAFT TEMPLATE%' AND length(body_en) > 200;

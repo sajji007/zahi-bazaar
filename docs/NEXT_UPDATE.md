@@ -86,9 +86,9 @@ Small things found on the way (not asked for by him):
 - "A Product of Zahi Tech" is gone from the website and receipts. Terms, Privacy and the shop agreement too (his choice, 30 Dec 2026, seed 0029), with the new address zahibazaar@gmail.com. Still there: the Windows admin app and the Play Store listings.
 - After going live: send the sitemap again in Search Console.
 
-### Built on branch `legal-policies` (from `seo-zahi-bazaar`), NOT live
+### Legal update (seeds 0029 and 0030): live with the owner's word "live kar do" of 30 Dec 2026, 19:07
 
 - Seed 0030: Returns (wrong or broken goods must be exchanged or refunded), Complaints (district court, the separate consumer courts closed in 2025), Terms (buyer's rights, receipt, contact), and one same promise about deleted accounts on three pages. Shop agreement: Punjab Food Authority licence, receipt, tax number. Every shop signs the new agreement again.
 - Deleting an account now also takes the name and number off the old orders; before, they stayed there although the policy promised otherwise.
 - The receipt shows the shop's address (Punjab Consumer Protection Act 2005, section 19).
-- All texts can be edited in the admin under policies. The "draft" note on a page goes away only when the owner approves the page there.
+- All texts can be edited in the admin under policies. No page is marked as a draft any more.

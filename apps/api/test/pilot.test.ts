@@ -161,7 +161,7 @@ describe('Policy pages', () => {
     for (const t of [priv.body_en, priv.body_ur]) expect(t).toContain('zahibazaar@gmail.com'); expect(priv.body_en).toContain('Your name, mobile number and email.');
     const pub = () => h.call('GET', '/v1/legal/terms');
     const first = (await pub()).json;
-    expect(first.is_draft_template).toBe(true);
+    expect(first.is_draft_template).toBe(false);
     const save = await h.call('PUT', '/v1/admin/legal/terms', { token: admin.token, body: { bodyEn: first.body_en + ' Edited.', bodyUr: first.body_ur, approved: true } });
     expect(save.status).toBe(200);
     expect((await pub()).json.is_draft_template).toBe(false);

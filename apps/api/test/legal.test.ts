@@ -22,6 +22,9 @@ it.each([
   const p = await page(slug);
   expect(p.body_en).toContain(en); expect(p.body_ur).toContain(ur);
 });
+it('no page is called a draft any more', async () => {
+  expect((await h.sql`SELECT slug FROM legal_pages WHERE is_draft_template AND deleted_at IS NULL`).map((x) => x.slug)).toEqual([]);
+});
 it('running it again changes nothing, and a text the owner wrote stays', async () => {
   const sql = readFileSync(new URL('../../../db/seed/0030_legal_policies.sql', import.meta.url), 'utf8');
   await h.sql`UPDATE legal_pages SET body_en = 'My own words about returns.' WHERE slug = 'returns'`;

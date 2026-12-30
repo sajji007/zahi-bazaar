@@ -74,7 +74,8 @@ describe('security helpers', () => {
     const enc = await encryptField('PK36SCBL0000001123456702', key);
     expect(enc).not.toContain('PK36');
     expect(await decryptField(enc, key)).toBe('PK36SCBL0000001123456702');
-    await expect(decryptField(enc.slice(0, -2) + 'AA', key)).rejects.toThrow();
+    const at = enc.length - 6;   // always a real change, whatever stood there
+    await expect(decryptField(enc.slice(0, at) + (enc[at] === 'A' ? 'B' : 'A') + enc.slice(at + 1), key)).rejects.toThrow();
   });
   it('TOTP codes verify within one step only', async () => {
     const secret = base32Encode(randomBytes(20));
