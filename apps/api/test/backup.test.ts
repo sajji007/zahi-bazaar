@@ -64,6 +64,16 @@ describe('daily backup to the PC and restore', () => {
     expect(listBackups(root)).toHaveLength(2);
   }, 120_000);
 
+  it('a dropped connection is tried again; a refusal is not', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'zb-retry-')); let calls = 0; const waits: number[] = [];
+    const wait = async (ms: number) => { waits.push(ms); };
+    const shaky = (url: string, init: RequestInit) => { if (++calls % 3 === 0) throw new TypeError('fetch failed'); return cloud.app.request(url, init); };
+    expect((await runBackup({ api: 'http://cloud.local', token: admin.token, root: dir, fetchImpl: shaky, wait })).ok).toBe(true);
+    expect(waits.length).toBeGreaterThan(5);
+    calls = 0; await expect(runBackup({ api: 'http://cloud.local', token: 'wrong', root: dir, wait, fetchImpl: (u: string, i: RequestInit) => { calls++; return cloud.app.request(u, i); } })).rejects.toThrow();
+    expect(calls).toBe(1); rmSync(dir, { recursive: true, force: true });
+  }, 120_000);
+
   it('restores into a fresh database with the same rows, and people can sign in', async () => {
     const src = folderSource(result.dir);
     const tables = src.manifest.tables.map((t) => t.name);

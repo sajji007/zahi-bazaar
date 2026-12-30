@@ -27,19 +27,31 @@ function listBackups(root) {
     .filter(Boolean);
 }
 
-async function runBackup({ api, token, root, fetchImpl = fetch, log = () => {}, keepDays = 14, now = new Date() }) {
+async function runBackup({ api, token, root, fetchImpl = fetch, log = () => {}, keepDays = 14, now = new Date(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   const base = api.replace(/\/$/, '');
-  const call = async (p, opts = {}) => {
+  let retries = 4; // the owner's own number (Admin > Settings > backup.retries) comes with the manifest
+  const once = async (p, read, opts) => {
     const r = await fetchImpl(base + p, { ...opts, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(opts.headers || {}) } });
     if (!r.ok) {
       let msg = `${r.status}`;
       try { const j = await r.json(); msg = (j.error && j.error.message) || msg; } catch { /* not json */ }
       const e = new Error(msg); e.status = r.status; throw e;
     }
-    return r;
+    return read(r);
+  };
+  /** One step, tried again when the internet drops or the server is busy (2, 4, 8 ... at most 60 seconds between). A refusal is final. */
+  const call = async (p, read = (r) => r.json(), opts = {}) => {
+    for (let n = 0; ; n++) {
+      try { return await once(p, read, opts); } catch (e) {
+        if (n >= retries || (e.status && e.status < 500 && e.status !== 408 && e.status !== 429)) throw e;
+        log(`again (${n + 1}): ${e.message}`);
+        await wait(Math.min(60_000, 2000 * 2 ** n));
+      }
+    }
   };
   fs.mkdirSync(root, { recursive: true });
-  const m = await (await call('/v1/admin/backup/manifest')).json();
+  const m = await call('/v1/admin/backup/manifest');
+  if (Number.isInteger(m.retries)) retries = Math.min(10, Math.max(0, m.retries));
   const name = stamp(now);
   const work = path.join(root, `${name}.partial`);
   fs.rmSync(work, { recursive: true, force: true });
@@ -53,7 +65,7 @@ async function runBackup({ api, token, root, fetchImpl = fetch, log = () => {}, 
       let n = 0;
       try {
         for (let offset = 0; ; offset += m.pageSize) {
-          const page = await (await call(`/v1/admin/backup/table/${encodeURIComponent(t.name)}?offset=${offset}&limit=${m.pageSize}`)).json();
+          const page = await call(`/v1/admin/backup/table/${encodeURIComponent(t.name)}?offset=${offset}&limit=${m.pageSize}`);
           if (page.rows.length) fs.writeSync(fd, page.rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
           n += page.rows.length;
           if (page.rows.length < m.pageSize) break;
@@ -69,15 +81,18 @@ async function runBackup({ api, token, root, fetchImpl = fetch, log = () => {}, 
     const files = [];
     let copied = 0;
     for (let after = ''; ;) {
-      const page = await (await call(`/v1/admin/backup/files?after=${encodeURIComponent(after)}`)).json();
+      const page = await call(`/v1/admin/backup/files?after=${encodeURIComponent(after)}`);
       for (const f of page.files) {
         if (!KEY_OK.test(f.key) || f.key.includes('..')) continue;
         const dest = path.resolve(media, f.key);
         if (!dest.startsWith(path.resolve(media) + path.sep)) continue;
         files.push({ bucket: f.bucket, key: f.key, bytes: Number(f.bytes) });
         if (fs.existsSync(dest) && fs.statSync(dest).size === Number(f.bytes)) continue;
-        const buf = Buffer.from(await (await call(`/v1/admin/backup/file?key=${encodeURIComponent(f.key)}`)).arrayBuffer());
-        if (f.sha256 && crypto.createHash('sha256').update(buf).digest('hex') !== f.sha256) throw new Error(`File ${f.key} did not arrive complete`);
+        const buf = await call(`/v1/admin/backup/file?key=${encodeURIComponent(f.key)}`, async (r) => {
+          const b = Buffer.from(await r.arrayBuffer());
+          if (f.sha256 && crypto.createHash('sha256').update(b).digest('hex') !== f.sha256) throw new Error(`File ${f.key} did not arrive complete`);
+          return b;
+        });
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.writeFileSync(dest + '.part', buf);
         fs.renameSync(dest + '.part', dest);
@@ -94,11 +109,11 @@ async function runBackup({ api, token, root, fetchImpl = fetch, log = () => {}, 
     fs.renameSync(work, final);
     // keep the newest <keepDays> days
     for (const old of listBackups(root).slice(keepDays)) fs.rmSync(old.dir, { recursive: true, force: true });
-    await call(`/v1/admin/backup/${m.backupId}/finish`, { method: 'POST', body: JSON.stringify({ ok: true, rows: totalRows, files: files.length, bytes }) }).catch(() => {});
+    await call(`/v1/admin/backup/${m.backupId}/finish`, undefined, { method: 'POST', body: JSON.stringify({ ok: true, rows: totalRows, files: files.length, bytes }) }).catch(() => {});
     return { ok: true, dir: final, tables: tables.length, rows: totalRows, files: files.length, newFiles: copied, bytes };
   } catch (e) {
     fs.rmSync(work, { recursive: true, force: true });
-    await call(`/v1/admin/backup/${m.backupId}/finish`, { method: 'POST', body: JSON.stringify({ ok: false, error: String(e.message || e).slice(0, 400) }) }).catch(() => {});
+    await call(`/v1/admin/backup/${m.backupId}/finish`, undefined, { method: 'POST', body: JSON.stringify({ ok: false, error: String(e.message || e).slice(0, 400) }) }).catch(() => {});
     throw e;
   }
 }

@@ -104,17 +104,23 @@ function EditProduct({ sellerId, id, cats, onClose, own }: { own?: boolean; sell
 }
 
 const EMPTY = { titleEn: '', titleUr: '', categoryId: '', descriptionEn: '', price: '', salePrice: '', stock: '1', sku: '', allowCourier: false };
-function AddProduct({ sellerId, cats, onClose, own }: { sellerId: string; cats: { id: string; name_en: string }[]; onClose: (added?: string) => void; own?: boolean }) {
-  const [f, setF] = useState(EMPTY), [imgs, setImgs] = useState<File[]>([]), [fx, setFx] = useState<ItemFacts>(NO_FACTS), act = useAction();
+type Size = { size: string; color: string; price: string; stock: string };
+const toRow = (z: Size) => ({ ...(z.size.trim() ? { Size: z.size.trim() } : {}), ...(z.color.trim() ? { Color: z.color.trim() } : {}) });
+function AddProduct({ sellerId, cats, onClose, own, minPhotos = 0 }: { minPhotos?: number; sellerId: string; cats: { id: string; name_en: string }[]; onClose: (added?: string) => void; own?: boolean }) {
+  const [f, setF] = useState(EMPTY), [imgs, setImgs] = useState<File[]>([]), [fx, setFx] = useState<ItemFacts>(NO_FACTS), [sizes, setSizes] = useState<Size[]>([]), sizesOn = useFlagOn('product_sizes_form'), act = useAction();
   const urls = useMemo(() => imgs.map((x) => URL.createObjectURL(x)), [imgs]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
   const priceN = Number(f.price), saleN = f.salePrice ? Number(f.salePrice) : null;
   const bad = f.titleEn && f.titleEn.trim().length < 3 ? 'Naam kam se kam 3 huroof ka likhein.' : f.price && !(priceN > 0) ? 'Qeemat rupay mein likhein.' : saleN != null && (!(saleN > 0) || saleN >= priceN) ? 'Riayati qeemat asal qeemat se kam honi chahiye.' : null;
-  const ready = f.titleEn.trim().length >= 3 && f.categoryId && priceN > 0 && !bad;
+  const rows = sizes.filter((z) => z.size.trim() || z.color.trim()), names = rows.map((z) => `${z.size.trim()}|${z.color.trim()}`.toLowerCase());
+  const badSize = new Set(names).size !== names.length ? 'Ek hi size aur rang do dafa likha hai.' : rows.some((z) => z.price && !(Number(z.price) > 0)) ? 'Size ki qeemat rupay mein likhein.' : null;
+  const ready = f.titleEn.trim().length >= 3 && f.categoryId && priceN > 0 && !bad && !badSize;
+  const variants = () => { const sku = f.sku.trim() || `SKU-${Date.now()}`, sale = saleN != null ? Math.round(saleN * 100) : null, count = (v: string) => Math.max(0, Math.round(Number(v) || 0));
+    return rows.length ? rows.map((z, i) => { const own = Number(z.price) || priceN; return { sku: `${sku}-${i + 1}`, options: toRow(z), price: Math.round(own * 100), salePrice: own === priceN ? sale : null, stock: count(z.stock) }; }) : [{ sku, price: Math.round(priceN * 100), salePrice: sale, stock: count(f.stock) }]; };
   const save = (live: boolean) => act.run(async () => {
     const r = await api<{ id: string }>(`/seller/${sellerId}/products`, { method: 'POST', body: {
       titleEn: f.titleEn.trim(), titleUr: f.titleUr || undefined, categoryId: f.categoryId, descriptionEn: f.descriptionEn || undefined, allowCourier: f.allowCourier, ...factsBody(fx),
-      variants: [{ sku: f.sku || `SKU-${Date.now()}`, price: Math.round(priceN * 100), salePrice: saleN != null ? Math.round(saleN * 100) : null, stock: Math.max(0, Math.round(Number(f.stock) || 0)) }] } });
+      variants: variants() } });
     try {
       for (const [n, img] of imgs.entries()) { const u = await uploadFile(img, 'product', sellerId); await api(`/seller/${sellerId}/products/${r.id}/media`, { method: 'POST', body: { mediaId: u.id, sortOrder: n } }); }
       const s = live ? await api<{ status: string }>(`/seller/${sellerId}/products/${r.id}/submit`, { method: 'POST' }) : null;
@@ -131,27 +137,31 @@ function AddProduct({ sellerId, cats, onClose, own }: { sellerId: string; cats: 
       <div><label htmlFor="np-c">Kis qism ka saman</label><select id="np-c" value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}><option value="">Chunein</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></div>
       <div className="threein"><div><label htmlFor="np-p">Qeemat (Rs)</label><input id="np-p" type="number" inputMode="numeric" min={1} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></div>
         <div><label htmlFor="np-s">Riayati (Rs)</label><input id="np-s" type="number" inputMode="numeric" min={0} value={f.salePrice} placeholder="khali" onChange={(e) => setF({ ...f, salePrice: e.target.value })} /></div>
-        <div><label htmlFor="np-q">Kitne hain</label><input id="np-q" type="number" inputMode="numeric" min={0} value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} /></div></div>
+        <div><label htmlFor="np-q">Kitne hain</label><input id="np-q" type="number" inputMode="numeric" min={0} disabled={rows.length > 0} value={rows.length ? String(rows.reduce((a, z) => a + (Number(z.stock) || 0), 0)) : f.stock} onChange={(e) => setF({ ...f, stock: e.target.value })} /></div></div>
+      {sizesOn && <div className="stack" style={{ gap: 8 }}>{sizes.length > 0 && <><b>Size aur rang</b>{" "}<small className="muted">Jahan qeemat khali ho wahan upar wali qeemat lagegi.</small></>}
+        {sizes.map((z, i) => <div key={i} className="sizerow">{([['size', 'Size', 'M'], ['color', 'Rang', 'Kala'], ['price', 'Rs', f.price || 'wahi'], ['stock', 'Kitne', '0']] as const).map(([k, l, ph]) => <div key={k}><label htmlFor={`np-z${i}${k}`}>{l}</label><input id={`np-z${i}${k}`} value={z[k]} placeholder={ph} inputMode={k === 'price' || k === 'stock' ? 'numeric' : undefined} maxLength={40} onChange={(e) => setSizes(sizes.map((x, n) => (n === i ? { ...x, [k]: e.target.value } : x)))} /></div>)}
+          <button type="button" className="btn ghost sm" aria-label="Yeh size hatayein" onClick={() => setSizes(sizes.filter((_, n) => n !== i))}>×</button></div>)}
+        {sizes.length < 30 && <button type="button" className="btn ghost sm" style={{ alignSelf: 'start' }} onClick={() => setSizes([...sizes, { size: '', color: '', price: '', stock: '1' }])}>{sizes.length ? '+ Aur size ya rang' : '+ Is ke size ya rang hain'}</button>}</div>}
       <FactsForm categoryId={f.categoryId} f={fx} set={setFx} />
       <details><summary>Aur tafseel (zaroori nahi)</summary><div className="stack" style={{ marginTop: 10 }}>
         <div><label htmlFor="np-u">Naam (اردو)</label><input id="np-u" dir="rtl" value={f.titleUr} onChange={(e) => setF({ ...f, titleUr: e.target.value })} /></div>
         <div><label htmlFor="np-d">Tafseel</label><textarea id="np-d" value={f.descriptionEn} onChange={(e) => setF({ ...f, descriptionEn: e.target.value })} /></div>
         <div><label htmlFor="np-k">SKU / barcode</label><input id="np-k" value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></div>
         <label className="ck"><input type="checkbox" checked={f.allowCourier} onChange={(e) => setF({ ...f, allowCourier: e.target.checked })} /> Doosre sheher bhi courier se bhejein</label></div></details>
-      <Msg error={bad ?? act.error} />
-      <button type="button" className="btn big wide" disabled={act.busy || !ready} onClick={() => save(true)}>{act.busy ? 'Ho raha hai…' : own ? 'Save karein aur live karein' : 'Save karein aur bhejein'}</button>
+      <Msg error={bad ?? badSize ?? act.error} />{imgs.length < minPhotos && <div className="alert info">Bhejne ke liye kam se kam {minPhotos} tasveer zaroori hai.</div>}
+      <button type="button" className="btn big wide" disabled={act.busy || !ready || imgs.length < minPhotos} onClick={() => save(true)}>{act.busy ? 'Ho raha hai…' : own ? 'Save karein aur live karein' : 'Save karein aur bhejein'}</button>
       <button type="button" className="btn ghost" disabled={act.busy || !ready} onClick={() => save(false)}>Sirf save karein, live baad mein</button>
     </div>
   );
 }
 
 export function SellerProducts({ sellerId, own }: { sellerId: string; own?: boolean }) {
-  const list = useApi<{ products: ProductRow[] }>(`/seller/${sellerId}/products?limit=100`), cats = useApi<{ categories: { id: string; name_en: string }[] }>('/categories');
+  const list = useApi<{ products: ProductRow[]; minPhotos?: number }>(`/seller/${sellerId}/products?limit=100`), cats = useApi<{ categories: { id: string; name_en: string }[] }>('/categories');
   const [open, setOpen] = useState<string | null>(null), [q, setQ] = useState(''), [view, setView] = useState(''), [note, setNote] = useState<string | null>(null), fromFile = useFlagOn('product_import'), act = useAction();
   const go = (path: string, method: string, ok: string, body?: object, ask?: string) => { if (ask && !confirm(ask)) return; setNote(null); act.run(() => api(`/seller/${sellerId}/products/${path}`, { method, body }), ok).then(list.reload); };
   const all = list.data?.products ?? [], kinds = [...new Set(all.map((p) => p.status))], rows = all.filter((p) => (!view || p.status === view) && p.title_en.toLowerCase().includes(q.trim().toLowerCase()));
   const c = cats.data?.categories ?? [];
-  if (open === 'new') return <AddProduct sellerId={sellerId} cats={c} own={own} onClose={(t) => { setOpen(null); setNote(t ?? null); if (t) list.reload(); window.scrollTo(0, 0); }} />;
+  if (open === 'new') return <AddProduct minPhotos={list.data?.minPhotos} sellerId={sellerId} cats={c} own={own} onClose={(t) => { setOpen(null); setNote(t ?? null); if (t) list.reload(); window.scrollTo(0, 0); }} />;
   if (open) return <EditProduct sellerId={sellerId} id={open} cats={c} own={own} onClose={(ch) => { setOpen(null); if (ch) list.reload(); }} />;
   return (
     <div className="stack">

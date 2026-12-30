@@ -12,12 +12,12 @@ export const WIPE = ['outside_usage', 'login_handoffs', 'account_deletion_reques
   'order_items', 'orders', 'otp_challenges', 'payment_webhook_events', 'payments', 'product_media', 'product_variants', 'products', 'promotions', 'purchase_order_items', 'purchase_orders', 'push_subscriptions',
   'order_waits', 'rate_limits', 'referrals', 'refunds', 'return_items', 'return_requests', 'review_reports', 'reviews', 'rider_applications', 'rider_cash_handovers', 'riders', 'security_events', 'seller_appeals', 'seller_blocks', 'seller_documents',
   'seller_orders', 'seller_staff', 'sessions', 'setting_history', 'settlements', 'shipments', 'supplier_payments', 'suppliers', 'support_tickets', 'ticket_messages', 'variant_costs', 'warehouse_stock', 'wishlists',
-  'seller_agreement_signatures', 'collected_coupons', 'bundle_deals', 'bundle_deal_items', 'store_follows', 'sale_reminders', 'bulk_requests'];
+  'seller_agreement_signatures', 'collected_coupons', 'bundle_deals', 'bundle_deal_items', 'store_follows', 'sale_reminders', 'bulk_requests', 'rider_payouts', 'product_edits', 'platform_expenses'];
 /** Only the rows that belong to people or shops go; the Official Store and the system account stay. */
 export const PARTLY = ['users', 'user_roles', 'sellers', 'stores', 'seller_delivery_settings', 'seller_delivery_coverage', 'seller_settlement_accounts', 'commission_rules', 'fee_rules',
   'financial_accounts', 'setting_overrides', 'feature_flag_overrides', 'media_assets', 'media_blobs', 'app_keys', 'integration_links', 'roles', 'role_permissions'];
 /** The owner's set-up: untouched. */
-export const KEEP = ['outside_services', 'areas', 'banners', 'brands', 'categories', 'cities', 'city_categories', 'cms_pages', 'config_versions', 'countries', 'courier_providers', 'courier_rates', 'delivery_zone_areas',
+export const KEEP = ['outside_services', 'payment_accounts', 'areas', 'banners', 'brands', 'categories', 'cities', 'city_categories', 'cms_pages', 'config_versions', 'countries', 'courier_providers', 'courier_rates', 'delivery_zone_areas',
   'delivery_zones', 'districts', 'feature_flag_city_overrides', 'feature_flags', 'franchise_territories', 'homepage_sections', 'legal_pages', 'permissions', 'platform_settings', 'provinces',
   'setting_definitions', 'verification_requirements', 'warehouses', 'zb_schema_migrations', 'zb_seed_runs'];
 

@@ -98,6 +98,7 @@ export async function housekeeping(sql: Sql, slowParts = true, env?: Env) {
   await part('priceDrops', () => sql.begin((tx) => priceDrops(tx as unknown as Db)));
   await part('priceProtection', () => sql.begin((tx) => priceProtection(tx as unknown as Db)));
   await part('papers', () => purgeClosedShops(sql, env));
+  await part('backupAge', () => backupAge(sql));
   await part('cleaned', () => cleanUp(sql));
   return out;
 }
@@ -227,4 +228,15 @@ async function cleanUp(sql: Sql): Promise<number> {
   const b = await sql`DELETE FROM jobs WHERE status = 'done' AND finished_at < now() - interval '30 days' RETURNING id`;
   const d = await sql`DELETE FROM sessions WHERE expires_at < now() - interval '30 days' RETURNING id`;
   return a.length + b.length + d.length;
+}
+
+/** Once a day: tells the owner when the last good backup is too old (a computer that stays off cannot say it itself). */
+async function backupAge(sql: Sql): Promise<number> {
+  const days = Number(await getSetting(sql, 'backup.alert_days', {}, 3));
+  const [b] = await sql`SELECT max(finished_at) AS last FROM backup_records WHERE kind = 'offline_export' AND status = 'succeeded'`;
+  if (!days || !b.last || Date.now() - new Date(b.last as string).getTime() < days * 86_400_000) return 0;
+  if ((await sql`SELECT 1 FROM notifications WHERE event = 'staff.backup' AND created_at > now() - interval '24 hours' LIMIT 1`).length) return 0;
+  const old = Math.floor((Date.now() - new Date(b.last as string).getTime()) / 86_400_000);
+  await notifyStaff(sql, 'alert_backup', 'backups.view', `${old} din se backup nahi hua`, 'Computer par Zahi Bazaar app kholein, log in karein aur "Backup now" dabayein.', '/admin/backups');
+  return 1;
 }

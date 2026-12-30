@@ -6,6 +6,7 @@ import { acct, post } from './ledger';
 import { audit, notify, shopPeople } from './core';
 import { afterDelivered, afterUndone } from './perks';
 import { isOfficialSeller, postOfficialSale, soldFromStock } from './official';
+import { autoAssign, creditRider } from './riders';
 
 export type SubStatus =
   | 'pending' | 'confirmed' | 'preparing' | 'ready_for_pickup' | 'assigned_for_delivery' | 'shipped'
@@ -183,6 +184,7 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
       riderId = (ra?.id as string) ?? null;
     }
     await db`UPDATE payments SET status = 'paid', updated_at = now() WHERE seller_order_id = ${soId} AND status = 'pending'`;
+    if (shipment && so.delivery_method === 'zahi_rider') await creditRider(db, so, shipment.id as string, riderId, actor?.userId ?? null);
     if (official) await postOfficialSale(db, so, shipment ?? null, actor?.userId ?? null, riderId, cost);
     else await postDeliveryLedger(db, so, shipment ?? null, actor?.userId ?? null, riderId);
   }
@@ -232,6 +234,7 @@ export async function transition(db: Db, secret: string, soId: string, actor: Pr
     };
     if (msgs[inp.to]) await notify(db, order.customer_id as string, `order.${inp.to}`, `Order ${so.sub_number}`, msgs[inp.to]!, { sellerOrderId: soId });
   }
+  if (inp.to === 'preparing' && so.delivery_method === 'zahi_rider' && shipment) await autoAssign(db, so, shipment.id as string);
   // a rider was chosen before the parcel was ready (one trip for several shops): now it is his
   if (inp.to === 'preparing' && so.delivery_method === 'zahi_rider' && (await db`SELECT 1 FROM delivery_assignments a JOIN shipments x ON x.id = a.shipment_id WHERE x.seller_order_id = ${soId} AND a.assignee_type = 'rider' AND a.status = 'assigned'`).length)
     await transition(db, secret, soId, null, { to: 'assigned_for_delivery', note: 'Rider assigned' });

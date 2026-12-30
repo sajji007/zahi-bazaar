@@ -4,10 +4,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Principal } from '../env';
 import { AppError, fail } from '../lib/errors';
-import { audit, can, citiesFor, enqueueJob, flagEnabled, notify, notifyStaff, requirePerm, requireReauth, requireUser } from '../services/core';
+import { allFlags, audit, can, citiesFor, enqueueJob, flagEnabled, notify, notifyStaff, requirePerm, requireReauth, requireUser } from '../services/core';
 import { transition, type SubStatus } from '../services/orders';
 import * as fin from '../services/finance';
 import { trialBalance } from '../services/ledger';
+import { announceRates, createRule, stopRule } from '../services/commission';
+import { cashFull } from '../services/riders';
 import { bumpRevision } from '../services/config';
 import { normalizePhone, revokeAllSessions, staffResetCode } from '../services/auth';
 import { salesReport } from '../services/report';
@@ -228,6 +230,7 @@ adminOpsRoutes.post('/cities/:id/zones', async (c) => {
 adminOpsRoutes.get('/sellers', async (c) => {
   requirePerm(c.get('principal'), 'sellers.view', c.req.query('city') ?? null);
   const cities = scopeList(c, 'sellers.view');
+  const q = (c.req.query('q') ?? '').trim().slice(0, 80), like = `%${q}%`, digits = /^[+0-9 -]{4,}$/.test(q) ? q.replace(/\D/g, '').replace(/^(92|0)/, '') : '';
   const { limit, offset } = page(c);
   const rows = await c.get('db')`SELECT s.id, s.business_name, s.status, s.city_id, s.management_model, s.new_orders_restricted, s.created_at,
                                         s.owner_name, s.contact_phone, s.latitude::float8 AS latitude, s.longitude::float8 AS longitude,
@@ -235,6 +238,7 @@ adminOpsRoutes.get('/sellers', async (c) => {
                                    FROM sellers s LEFT JOIN stores st ON st.seller_id = s.id
                                   WHERE (${c.req.query('status') ?? null}::text IS NULL OR s.status = ${c.req.query('status') ?? null})
                                     AND (${cities}::uuid[] IS NULL OR s.city_id = ANY(${cities}::uuid[]))
+                                    AND (${q} = '' OR s.business_name ILIKE ${like} OR st.name ILIKE ${like} OR s.owner_name ILIKE ${like} OR (${digits} <> '' AND s.contact_phone LIKE ${'%' + digits + '%'}))
                                   ORDER BY s.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
   return c.json({ sellers: rows });
 });
@@ -339,27 +343,29 @@ adminOpsRoutes.get('/commission-rules', async (c) => {
   requirePerm(c.get('principal'), 'commission.manage');
   return c.json({ rules: await c.get('db')`SELECT * FROM commission_rules ORDER BY is_active DESC, scope, created_at DESC` });
 });
+const ruleSchema = z.object({ scope: z.enum(['platform', 'city', 'category', 'seller', 'promotional']), cityId: uuid.optional(), categoryId: uuid.optional(),
+  sellerId: uuid.optional(), calcType: z.enum(['percentage', 'fixed']).describe('fixed = fixed amount per item'), rateBps: z.number().int().min(0).max(5000).default(0),
+  fixedAmount: paisa.default(0), includeShipping: z.boolean().optional(), priority: z.number().int().min(0).max(1000).default(0),
+  startsAt: z.string().datetime().optional(), endsAt: z.string().datetime().optional(), note: z.string().max(300).optional(), replaces: uuid.optional() });
 adminOpsRoutes.post('/commission-rules', async (c) => {
   const p = requirePerm(c.get('principal'), 'commission.manage'); requireReauth(p);
-  const b = await body(c, z.object({ scope: z.enum(['platform', 'city', 'category', 'seller', 'promotional']), cityId: uuid.optional(), categoryId: uuid.optional(),
-    sellerId: uuid.optional(), calcType: z.enum(['percentage', 'fixed']).describe('fixed = fixed amount per item'), rateBps: z.number().int().min(0).max(5000).default(0),
-    fixedAmount: paisa.default(0), includeShipping: z.boolean().optional(), priority: z.number().int().min(0).max(1000).default(0),
-    startsAt: z.string().datetime().optional(), endsAt: z.string().datetime().optional(), note: z.string().max(300).optional(), replaces: uuid.optional() }));
+  const b = await body(c, ruleSchema);
   return c.json(await inTx(c, async (tx) => {
-    const includeShipping = b.includeShipping ?? Boolean(await getSetting(tx, 'commission.include_shipping_default', {}, false));
-    if (b.replaces) await tx`UPDATE commission_rules SET is_active = false, ends_at = coalesce(ends_at, now()) WHERE id = ${b.replaces}`;
-    // one rule per target: a new % for the same category / shop / city / default takes the place of the old one
-    else if (b.scope !== 'promotional') await tx`UPDATE commission_rules SET is_active = false, ends_at = coalesce(ends_at, now())
-        WHERE is_active AND scope = ${b.scope} AND city_id IS NOT DISTINCT FROM ${b.cityId ?? null}
-          AND category_id IS NOT DISTINCT FROM ${b.categoryId ?? null} AND seller_id IS NOT DISTINCT FROM ${b.sellerId ?? null}`;
-    if (b.scope === 'category' && !b.categoryId) fail('validation_failed', 'Choose a category');
-    if (b.scope === 'seller' && !b.sellerId) fail('validation_failed', 'Choose a shop');
-    if (b.scope === 'city' && !b.cityId) fail('validation_failed', 'Choose a city');
-    const [r] = await tx`INSERT INTO commission_rules (scope, city_id, category_id, seller_id, calc_type, rate_bps, fixed_amount, include_shipping, priority, starts_at, ends_at, note, created_by)
-      VALUES (${b.scope}, ${b.cityId ?? null}, ${b.categoryId ?? null}, ${b.sellerId ?? null}, ${b.calcType}, ${b.rateBps}, ${b.fixedAmount}, ${includeShipping},
-              ${b.priority}, ${b.startsAt ?? new Date().toISOString()}, ${b.endsAt ?? null}, ${b.note ?? null}, ${p.userId}) RETURNING *`;
-    await audit(tx, p, 'commission_rule.created', 'commission_rule', r.id as string, { after: r, before: b.replaces ? { replaced: b.replaces } : undefined });
+    const r = await createRule(tx, p, b);
+    await announceRates(tx, [r]);
     return { rule: r, note: 'Existing orders keep the commission recorded when they were placed.' };
+  }), 201);
+});
+/** Many rates in one go, all from the same day; either all of them count or none. */
+adminOpsRoutes.post('/commission-rules/bulk', async (c) => {
+  const p = requirePerm(c.get('principal'), 'commission.manage'); requireReauth(p);
+  const b = await body(c, z.object({ startsAt: z.string().datetime().optional(), note: z.string().max(300).optional(),
+    items: z.array(z.object({ scope: z.enum(['platform', 'city', 'category', 'seller']), cityId: uuid.optional(), categoryId: uuid.optional(), sellerId: uuid.optional(), rateBps: z.number().int().min(0).max(5000) })).min(1).max(200) }));
+  return c.json(await inTx(c, async (tx) => {
+    const rules = [];
+    for (const i of b.items) rules.push(await createRule(tx, p, { ...i, calcType: 'percentage', fixedAmount: 0, priority: 0, startsAt: b.startsAt, note: b.note }));
+    await announceRates(tx, rules);
+    return { saved: rules.length };
   }), 201);
 });
 
@@ -367,12 +373,12 @@ adminOpsRoutes.post('/commission-rules', async (c) => {
 adminOpsRoutes.get('/commission/overview', async (c) => {
   requirePerm(c.get('principal'), 'commission.manage');
   const db = c.get('db');
-  const [categories, sellers, cities, rules, [earned], perShop] = await Promise.all([
+  const [categories, sellers, cities, rules, [earned], perShop, [real], [moving], flags, noticeDays, trialDays] = await Promise.all([
     db`SELECT id, parent_id, slug, name_en, name_ur, is_active FROM categories WHERE deleted_at IS NULL ORDER BY sort_order, name_en`,
     db`SELECT s.id, s.business_name, ci.name_en AS city_name, s.commission_free_until FROM sellers s JOIN cities ci ON ci.id = s.city_id
         WHERE s.status = 'approved' ORDER BY s.business_name`,
     db`SELECT id, name_en FROM cities WHERE is_visible ORDER BY sort_order, name_en`,
-    db`SELECT r.id, r.scope, r.city_id, r.category_id, r.seller_id, r.calc_type, r.rate_bps, r.fixed_amount, r.starts_at, r.ends_at, r.note, r.created_at
+    db`SELECT r.id, r.scope, r.city_id, r.category_id, r.seller_id, r.calc_type, r.rate_bps, r.fixed_amount, r.starts_at, r.ends_at, r.note, r.created_at, r.starts_at > now() AS waiting
          FROM commission_rules r WHERE r.is_active AND (r.ends_at IS NULL OR r.ends_at > now()) ORDER BY r.created_at DESC`,
     db`SELECT coalesce(sum(so.commission_total), 0)::bigint AS total,
               coalesce(sum(so.commission_total) FILTER (WHERE so.created_at >= date_trunc('month', now())), 0)::bigint AS this_month,
@@ -384,8 +390,17 @@ adminOpsRoutes.get('/commission/overview', async (c) => {
               coalesce((SELECT sum(cp.amount) FROM commission_payments cp WHERE cp.seller_id = s.id AND cp.status = 'verified'), 0)::bigint AS paid
          FROM sellers s JOIN seller_orders so ON so.seller_id = s.id AND so.status NOT IN ('cancelled')
         GROUP BY s.id ORDER BY commission DESC LIMIT 50`,
+    // the books know what is really earned: posted on delivery, taken back on a refund
+    db`SELECT coalesce(sum(e.credit - e.debit), 0)::bigint AS total,
+              coalesce(sum(e.credit - e.debit) FILTER (WHERE t.posted_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Karachi') AT TIME ZONE 'Asia/Karachi'), 0)::bigint AS this_month,
+              coalesce(sum(e.credit - e.debit) FILTER (WHERE t.posted_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Karachi') AT TIME ZONE 'Asia/Karachi'), 0)::bigint AS today
+         FROM ledger_entries e JOIN ledger_transactions t ON t.id = e.txn_id JOIN financial_accounts a ON a.id = e.account_id WHERE a.code = 'platform:commission_revenue'`,
+    db`SELECT coalesce(sum(so.commission_total), 0)::bigint AS amount, count(*)::int AS orders FROM seller_orders so JOIN sellers s ON s.id = so.seller_id
+        WHERE NOT s.is_platform_owned AND so.status IN ('pending','confirmed','preparing','ready_for_pickup','assigned_for_delivery','shipped','out_for_delivery','delivery_failed')`,
+    allFlags(db), getSetting<number>(db, 'commission.notice_days', {}, 7), getSetting<number>(db, 'seller.commission_free_trial_days', {}, 0),
   ]);
-  return c.json({ categories, sellers, cities, rules, earned, perShop });
+  return c.json({ categories, sellers, cities, rules: rules.filter((r) => !r.waiting), upcoming: rules.filter((r) => r.waiting), earned, perShop, delivered: real, moving,
+    split: !!flags.commission_split, notice: !!flags.commission_notice, history: !!flags.commission_history, noticeDays: Number(noticeDays), trialDays: Number(trialDays) });
 });
 
 /** Stops a commission rule (orders already placed keep the commission they were charged). */
@@ -393,9 +408,8 @@ adminOpsRoutes.delete('/commission-rules/:id', async (c) => {
   const p = requirePerm(c.get('principal'), 'commission.manage'); requireReauth(p);
   const id = param(c, 'id');
   return c.json(await inTx(c, async (tx) => {
-    const [r] = await tx`UPDATE commission_rules SET is_active = false, ends_at = coalesce(ends_at, now()) WHERE id = ${id} AND is_active RETURNING *`;
-    if (!r) fail('not_found', 'Rule not found');
-    await audit(tx, p, 'commission_rule.stopped', 'commission_rule', id, { before: r });
+    const { rule, waiting } = await stopRule(tx, p, id);
+    if (waiting) await announceRates(tx, [rule], true);
     return { ok: true };
   }));
 });
@@ -536,7 +550,7 @@ adminOpsRoutes.get('/riders', async (c) => {
   const manage = scopeList(c, 'riders.manage'), ship = scopeList(c, 'shipments.manage');
   const cities = manage === null || ship === null ? null : [...new Set([...manage, ...ship])];
   if (cities && cities.length === 0) fail('forbidden', 'You do not have permission for this action');
-  return c.json({ riders: await c.get('db')`SELECT r.id, r.status, r.is_available, r.vehicle, r.city_id, ci.name_en AS city_name, u.full_name, u.phone,
+  return c.json({ riders: await c.get('db')`SELECT r.id, r.status, r.is_available, r.vehicle, r.city_id, r.pay_per_delivery, r.cash_limit, ci.name_en AS city_name, u.full_name, u.phone,
         (SELECT count(*)::int FROM delivery_assignments da WHERE da.assignee_user_id = r.user_id AND da.status IN ('assigned','picked_up','out_for_delivery')) AS active_deliveries
       FROM riders r JOIN users u ON u.id = r.user_id JOIN cities ci ON ci.id = r.city_id
      WHERE (${cities}::uuid[] IS NULL OR r.city_id = ANY(${cities}::uuid[])) ORDER BY r.status, u.full_name LIMIT 200` });
@@ -692,6 +706,8 @@ adminOpsRoutes.post('/shipments/:id/assign-rider', async (c) => {
     if (sh.delivery_method !== 'zahi_rider') fail('validation_failed', 'Only Zahi rider deliveries are assigned to riders');
     const [r] = await tx`SELECT * FROM riders WHERE id = ${b.riderId} AND status = 'active' AND city_id = ${sh.origin_city_id as string}`;
     if (!r) fail('validation_failed', 'Choose an active rider in the same city');
+    const full = await cashFull(tx, r);
+    if (full) fail('conflict', `Is rider ke paas Rs. ${full.held / 100} cash hai, had Rs. ${full.limit / 100} hai. Pehle cash jama karayein, ya doosra rider chunein.`);
     await tx`UPDATE delivery_assignments SET status = 'reassigned', updated_at = now() WHERE shipment_id = ${id} AND status IN ('assigned','picked_up')`;
     await tx`INSERT INTO delivery_assignments (shipment_id, assignee_type, assignee_user_id, status, assigned_by) VALUES (${id}, 'rider', ${r.user_id as string}, 'assigned', ${p.userId})`;
     if (sh.so_status === 'preparing') await transition(tx, codeSecret(c), sh.seller_order_id as string, p, { to: 'assigned_for_delivery', note: 'Rider assigned' });

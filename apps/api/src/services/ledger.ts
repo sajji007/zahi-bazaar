@@ -10,6 +10,7 @@ type OwnerType = 'platform' | 'seller' | 'rider' | 'courier' | 'customer' | 'sup
 const ACCOUNT_TEMPLATES: Record<string, { name: string; type: string; owner: OwnerType }> = {
   payable: { name: 'Payable to seller', type: 'liability', owner: 'seller' },
   commission_receivable: { name: 'Commission receivable from seller', type: 'asset', owner: 'seller' },
+  pay_payable: { name: 'Pay owed to rider', type: 'liability', owner: 'rider' },
   cash_held: { name: 'Cash held by rider', type: 'asset', owner: 'rider' },
   cod_receivable: { name: 'COD receivable from courier', type: 'asset', owner: 'courier' },
 };
@@ -17,6 +18,7 @@ const ACCOUNT_TEMPLATES: Record<string, { name: string; type: string; owner: Own
 export const acct = {
   sellerPayable: (sellerId: string) => `seller:${sellerId}:payable`,
   sellerCommissionReceivable: (sellerId: string) => `seller:${sellerId}:commission_receivable`,
+  riderPay: (riderId: string) => `rider:${riderId}:pay_payable`,
   riderCash: (riderId: string) => `rider:${riderId}:cash_held`,
   courierCod: (providerId: string) => `courier:${providerId}:cod_receivable`,
   cash: 'platform:cash',
@@ -28,6 +30,7 @@ export const acct = {
   customerRefundsPayable: 'platform:customer_refunds_payable',
   adjustments: 'platform:adjustments',
   feeRevenue: 'platform:fee_revenue',
+  runningCosts: 'platform:operating_expenses',
   // the platform-owned store keeps its own books (separate from marketplace commission)
   supplierPayable: (supplierId: string) => `supplier:${supplierId}:payable`,
   official: {

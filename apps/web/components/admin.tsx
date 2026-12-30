@@ -1,5 +1,5 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, setAccessToken, type ApiError } from '@/lib/api';
 import { Msg, useAction } from './ui';
 import { DEMO_PASSWORD, demoCode, useIsDemo } from '@/lib/demo';
@@ -36,6 +36,8 @@ export function askReason(what: string, min = 3): string | null {
 /** Saving on the admin side. When the server wants the password again it is asked right there, and then the same change is made. */
 export function useSave() {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [ok, setOk] = useState<string | null>(null), [wait, setWait] = useState<null | (() => void)>(null);
+  // Good news leaves by itself, so it never sits on a button; an error stays until it is read.
+  useEffect(() => { if (!ok) return; const t = setTimeout(() => setOk(null), 5000); return () => clearTimeout(t); }, [ok]);
   const run = async (fn: () => Promise<unknown>, done: string, after?: () => void): Promise<void> => {
     setBusy(true); setError(null); setOk(null);
     try { await fn(); setOk(done); after?.(); }

@@ -12,7 +12,7 @@ import { every } from '@/lib/tick';
 
 type A = { order_id?: string; id: string; status: string; cod_amount: number; sub_number: string; store_name: string; store_phone: string | null; pickup_address: string | null; store_lat: string | null; store_lng: string | null;
   items: { title: string; qty: number }[]; drop_address: { recipientName?: string; phone?: string; line1?: string; landmark?: string; areaName?: string; cityName?: string; latitude?: number; longitude?: number } };
-type Me = { rider: { is_available: boolean; full_name: string; city_name: string }; cashInHand: number; today: { done: number; failed: number } };
+type Me = { rider: { is_available: boolean; full_name: string; city_name: string }; cashInHand: number; today: { done: number; failed: number }; pay?: { owed: number; each: number } | null; cashLimit?: number | null };
 const WHY: [string, string][] = [['customer_unreachable', 'Phone nahi uthaya'], ['customer_not_home', 'Ghar par nahi'], ['customer_refused', 'Lene se inkaar'], ['wrong_address', 'Pata ghalat'], ['damaged', 'Saman kharab'], ['other', 'Koi aur wajah']];
 const map = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 
@@ -53,6 +53,8 @@ function Work() {
   return <div className="stack narrow workpage">
     <div className={`card duty${on ? ' on' : ''}`}><div><b>{on ? 'Aap duty par hain' : 'Duty band hai'}</b><small>{me.data.rider.full_name}, {me.data.rider.city_name}</small></div><button type="button" role="switch" aria-checked={on} className="btn big" disabled={act.busy} onClick={() => go('/rider/availability', on ? 'Duty band' : 'Duty shuru', { available: !on })}>{on ? 'Duty band karein' : 'Duty shuru karein'}</button></div>
     <div className="rtiles"><div><b>{rs(me.data.cashInHand)}</b><small>Mere paas cash</small></div><div><b>{me.data.today.done}</b><small>Aaj pohanchaye</small></div><div><b>{jobs.length}</b><small>Baqi kaam</small></div></div>
+    {me.data.pay && <p className="muted">Meri ujrat baqi: <b>{rs(me.data.pay.owed)}</b> ({rs(me.data.pay.each)} fi delivery)</p>}
+    {me.data.cashLimit != null && me.data.cashInHand >= me.data.cashLimit && <div className="alert err">Aap ke paas {rs(me.data.cashInHand)} cash hai. Jama karane ke baad naya kaam milega.</div>}
     <PushCard ur={false} shop /><Msg error={act.error ?? list.error} ok={act.ok} />
     {list.data && !jobs.length && <div className="card stack"><h2>Abhi koi kaam nahi</h2><p className="muted">{on ? 'Naya kaam milte hi phone bajega aur yahan nazar aayega.' : 'Kaam lene ke liye duty shuru karein.'}</p></div>}
     {jobs.map((a) => { const same = a.order_id ? jobs.filter((x) => x.order_id === a.order_id) : [a], d = a.drop_address, got = a.status !== 'assigned', where = [d.line1, d.areaName, d.landmark].filter(Boolean).join(', '); return <article key={a.id} className="card stack job">

@@ -5,7 +5,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars, Db } from '../env';
 import { fail } from '../lib/errors';
-import { audit, requirePerm } from '../services/core';
+import { audit, notifyStaff, requirePerm } from '../services/core';
+import { getSetting } from '../services/settings';
 import { storageFor } from './media';
 import { body } from './util';
 
@@ -69,7 +70,7 @@ backupRoutes.get('/backup/manifest', async (c) => {
                          RETURNING id`;
   await audit(db, p, 'backup.export_started', 'backup', rec.id as string, {});
   return c.json({ backupId: rec.id, createdAt: new Date().toISOString(), schemaVersion: await schemaVersion(db), app: 'zahi-bazaar',
-    format: 1, pageSize: PAGE_MAX, tables, files });
+    format: 1, pageSize: PAGE_MAX, retries: Number(await getSetting(db, 'backup.retries', {}, 4)), tables, files });
 });
 
 backupRoutes.get('/backup/table/:name', async (c) => {
@@ -115,6 +116,10 @@ backupRoutes.post('/backup/:id/finish', async (c) => {
                          details = details || ${db.json({ rows: b.rows ?? null, files: b.files ?? null })}
                        WHERE id = ${c.req.param('id')} AND kind = 'offline_export' AND requested_by = ${p.userId} AND status = 'running' RETURNING id`;
   if (!r) fail('not_found', 'Backup not found');
+  // the app tries again every hour: one message for a bad evening is enough
+  if (!b.ok && !(await db`SELECT 1 FROM backup_records WHERE kind = 'offline_export' AND status = 'failed' AND id <> ${r.id as string} AND started_at > now() - interval '12 hours'
+        AND started_at > coalesce((SELECT max(started_at) FROM backup_records WHERE kind = 'offline_export' AND status = 'succeeded'), '-infinity') LIMIT 1`).length)
+    await notifyStaff(db, 'alert_backup', 'backups.view', 'Backup mukammal nahi hua', `Wajah: ${b.error ?? 'maloom nahi'}. Computer app khud dobara koshish karegi.`, '/admin/backups');
   await audit(db, p, b.ok ? 'backup.export_finished' : 'backup.export_failed', 'backup', r.id as string, { after: b });
   return c.json({ ok: true });
 });

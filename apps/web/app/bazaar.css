@@ -255,3 +255,10 @@ html.inapp:has(.auth, .adlogin) .zh { display: none; }
 .swgroup .swlist .btn.ghost { background: var(--paper); }
 .mailcount { display: grid; gap: 12px; padding: 4px 0 14px; justify-items: stretch; } .mailcount small { color: var(--soft); display: block; line-height: 1.45; } .mailcount .linkbtn { justify-self: start; } .mailcount .warn { color: #B3261E; font-weight: 700; }
 .mbar { height: 9px; border-radius: 9px; background: var(--line2); overflow: hidden; margin-top: 6px; } .mbar i { display: block; height: 100%; border-radius: 9px; background: #0E7A46; } .mbar i.full { background: #C24E00; }
+
+/* the owner's own controls (30 Dec 2026) */
+.ctlhead { display: flex; align-items: center; gap: 10px; padding: 14px 20px; cursor: pointer; }
+.savebar { position: sticky; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 18px; background: var(--card); border: 2px solid var(--orange); }
+.sizerow { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto; gap: 8px; align-items: end; } .sizerow input { min-width: 0; width: 100%; }
+.askback > .fixbox { justify-items: stretch; max-width: 620px; width: 100%; max-height: 92dvh; overflow-y: auto; }
+@media (max-width: 760px) { .savebar { bottom: calc(72px + env(safe-area-inset-bottom)); } }

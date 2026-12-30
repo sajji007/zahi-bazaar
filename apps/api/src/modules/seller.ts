@@ -316,7 +316,7 @@ async function needsReview(db: Db, sellerId: string, categoryId: string): Promis
 /** An approved listing with a future start time is kept hidden until then; the scheduled job shows it. */
 export const liveStatus = (publishAt: unknown) => (publishAt && new Date(publishAt as string) > new Date() ? 'archived' : 'published');
 
-async function checkCategory(db: Db, categoryId: string, sellerId: string) {
+export async function checkCategory(db: Db, categoryId: string, sellerId: string) {
   const [cat] = await db`SELECT is_prohibited, is_active, returns_allowed FROM categories WHERE id = ${categoryId}`;
   if (!cat || !cat.is_active) fail('validation_failed', 'Category not found');
   if (cat.is_prohibited) fail('validation_failed', 'Products in this category cannot be listed on Zahi Bazaar');
@@ -367,7 +367,8 @@ sellerRoutes.get('/seller/:sellerId/products', async (c) => {
       , (SELECT ma.storage_key FROM product_media pm JOIN media_assets ma ON ma.id = pm.media_id WHERE pm.product_id = p.id ORDER BY pm.sort_order LIMIT 1) AS image_key
       FROM products p WHERE p.seller_id = ${sellerId} AND p.deleted_at IS NULL AND (${status}::text IS NULL OR p.status = ${status})
       ORDER BY p.updated_at DESC LIMIT ${limit} OFFSET ${offset}`;
-  return c.json({ products: rows });
+  const photos = sellerId !== OFFICIAL_SELLER_ID && await flagEnabled(c.get('db'), 'product_photo_rule') ? Number(await getSetting(c.get('db'), 'product.min_photos', {}, 1)) : 0;
+  return c.json({ products: rows, minPhotos: photos });
 });
 
 sellerRoutes.post('/seller/:sellerId/products', async (c) => {
@@ -426,6 +427,11 @@ sellerRoutes.post('/seller/:sellerId/products/:productId/submit', async (c) => {
   const [s] = await db`SELECT status FROM sellers WHERE id = ${sellerId}`;
   const [cur] = await db`SELECT category_id, publish_at FROM products WHERE id = ${param(c, 'productId')} AND seller_id = ${sellerId} AND deleted_at IS NULL`;
   if (!cur) fail('not_found', 'Product not found');
+  const min = sellerId !== OFFICIAL_SELLER_ID && await flagEnabled(db, 'product_photo_rule') ? Number(await getSetting(db, 'product.min_photos', {}, 1)) : 0;
+  if (min) {
+    const [n] = await db`SELECT count(*)::int AS n FROM product_media WHERE product_id = ${param(c, 'productId')}`;
+    if (Number(n.n) < min) fail('validation_failed', `Is saman ki kam se kam ${min} tasveer zaroori hai. Abhi ${n.n} hai.`);
+  }
   // with "review new products" switched off, a listing of an approved shop goes live at once (or at its chosen time)
   const direct = s.status === 'approved' && !(await needsReview(db, sellerId, cur.category_id as string));
   const to = !direct ? 'pending_review' : liveStatus(cur.publish_at);
@@ -763,7 +769,9 @@ sellerRoutes.get('/seller/:sellerId/finance', async (c) => {
                             JOIN financial_accounts a ON a.id = e.account_id
                            WHERE a.code IN (${'seller:' + sellerId + ':payable'}, ${'seller:' + sellerId + ':commission_receivable'})
                            ORDER BY t.posted_at DESC LIMIT 100`;
-  return c.json({ balances: await sellerBalances(db, sellerId), commission: await commissionStatus(db, sellerId), settlements, payments, statement: entries });
+  const accounts = await flagEnabled(db, 'commission_accounts') ? await db`SELECT id, kind, holder_name, account_no, bank_name, note FROM payment_accounts WHERE is_active AND deleted_at IS NULL ORDER BY kind, created_at` : [];
+  return c.json({ balances: await sellerBalances(db, sellerId), commission: await commissionStatus(db, sellerId), settlements, payments, statement: entries, accounts,
+    receiptNeeded: await flagEnabled(db, 'commission_receipt_required') });
 });
 
 sellerRoutes.post('/seller/:sellerId/commission-payments', async (c) => {

@@ -1,5 +1,7 @@
 # Next update: the owner's list
 
+**30 Dec 2026: the admin list (commission, finance, rider, shop, item, backup) is built and tested; not live.** See PROJECT_STATUS.md.
+
 **26 Dec 2026: A to T, the agreement, the legal parts and the clean-up of papers are built and tested; not live.** He also asked (01:49) to plan for a big launch and to look at cyber security: see SECURITY_AUDIT_REPORT.md, part "26 December".
 
 **Points 1 to 17 are live since 25 Dec 2026, 22:50.** Order times as shown to him: food 15 min, water and grocery 1 hour, the rest 1 day.

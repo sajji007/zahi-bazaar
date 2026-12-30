@@ -4,8 +4,8 @@ import { cloneElement, useId, type ReactElement, type ReactNode } from 'react';
 
 /** Rupees typed by a person → paisa for the server. Empty or wrong text gives undefined, never 0. */
 export const toPaisa = (v: string): number | undefined => { const n = Number(v.replace(/,/g, '').trim()); return v.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : undefined; };
-export const day = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-export const when = (d: string | null | undefined) => (d ? new Date(d).toLocaleString('en-PK', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
+export const day = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : '—');
+export const when = (d: string | null | undefined) => (d ? new Date(d).toLocaleString('en-PK', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Karachi' }) : '—');
 
 export function F({ label, w = 180, children }: { label: ReactNode; w?: number | string; children: ReactElement<{ id?: string }> }) {
   const id = useId();

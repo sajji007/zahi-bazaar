@@ -3,7 +3,9 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppVars } from '../env';
 import { AppError, fail } from '../lib/errors';
-import { notifyStaff, requireFlag, requireUser } from '../services/core';
+import { flagEnabled, notifyStaff, requireFlag, requireUser } from '../services/core';
+import { cashLimit } from '../services/riders';
+import { getSetting } from '../services/settings';
 import { acct, balance } from '../services/ledger';
 import { transition } from '../services/orders';
 import { body, codeSecret, inTx, param, type C } from './util';
@@ -50,7 +52,9 @@ riderRoutes.get('/me', async (c) => {
   const [d] = await c.get('db')`SELECT count(*) FILTER (WHERE status = 'delivered')::int AS done, count(*) FILTER (WHERE status = 'failed')::int AS failed FROM delivery_assignments
       WHERE assignee_user_id = ${r.user_id as string} AND assignee_type = 'rider' AND updated_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Karachi') AT TIME ZONE 'Asia/Karachi'`;
   const [who] = await c.get('db')`SELECT u.full_name, ci.name_en AS city_name FROM users u, cities ci WHERE u.id = ${r.user_id as string} AND ci.id = ${r.city_id as string}`;
-  return c.json({ rider: { ...r, ...who }, cashInHand: await balance(c.get('db'), acct.riderCash(r.id as string)), today: d });
+  return c.json({ rider: { ...r, ...who }, cashInHand: await balance(c.get('db'), acct.riderCash(r.id as string)), today: d,
+    pay: await flagEnabled(c.get('db'), 'rider_pay') ? { owed: await balance(c.get('db'), acct.riderPay(r.id as string)), each: Number(r.pay_per_delivery ?? await getSetting(c.get('db'), 'rider.pay_per_delivery', {}, 0)) } : null,
+    cashLimit: await cashLimit(c.get('db'), r) });
 });
 
 riderRoutes.post('/availability', async (c) => {

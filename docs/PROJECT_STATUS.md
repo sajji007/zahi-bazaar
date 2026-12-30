@@ -1,5 +1,10 @@
 # Zahi Bazaar — Project Status
 
+> 2026-12-30, **built, NOT live, waits for the owner's yes** (branch `admin-controls`): the owner's own controls. Commission page in Roman Urdu with many boxes and one Save, a rate from a later day with notice to the shops, earlier rates, free days per shop, earned / delivered / on the way;
+> accounts where shops send commission (JazzCash, Easypaisa, bank; he types the numbers himself), receipt can be made compulsory; own costs and profit per month; rider pay per delivery (Rs 100, or a rider's own rate) and cash limit; auto-assign (Off);
+> shop details, credit limit and items corrected by the admin with the reason sent to the shop, items can go back; sizes in the shop's first form; backup tries each step again and says when it failed (Windows app 0.6.2, needs a new build). Every part has its switch.
+> Migration 0030, seed 0031. Browser walk: `scripts/e2e/owner-flow.py`.
+
 > **LIVE since 2026-12-26 11:40** with the owner's yes (11:29): everything below that says "built, NOT live" up to commit b25d2e2, and the customer app 1.7.0+19 on the release `app-preview`. Deployment 51909390981, 12 of 12 checks on the live site
 > passed, app run 51910172997 passed. Next: his Resend key and Google keys in Admin > Email aur Google; the five paid features stay Off.
 

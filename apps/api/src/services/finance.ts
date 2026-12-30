@@ -2,7 +2,7 @@
 import type { Db, Principal } from '../env';
 import { fail } from '../lib/errors';
 import { acct, balance, post, reverse } from './ledger';
-import { audit, notify, notifyStaff, requireFlag } from './core';
+import { audit, flagEnabled, notify, notifyStaff, requireFlag } from './core';
 import { addEvent, refreshParentStatus } from './orders';
 import { percentOf } from '../lib/money';
 import { getSetting } from './settings';
@@ -69,6 +69,7 @@ export async function applyCommissionLimit(db: Db, sellerId: string): Promise<'p
 }
 
 export async function submitCommissionPayment(db: Db, actor: Principal, sellerId: string, p: { amount: number; method: string; reference?: string; receiptKey?: string }) {
+  if (!p.receiptKey && await flagEnabled(db, 'commission_receipt_required')) fail('validation_failed', 'Raseed ki tasveer lagana zaroori hai');
   const [row] = await db`INSERT INTO commission_payments (seller_id, amount, method, reference, receipt_key)
     VALUES (${sellerId}, ${p.amount}, ${p.method}, ${p.reference ?? null}, ${p.receiptKey ?? null}) RETURNING id`;
   await notifyStaff(db, 'alert_money', 'finance.view', 'Commission ki raqam', `Ek dukaan ne Rs. ${(p.amount / 100).toLocaleString('en')} bhejne ka bataya hai. Check karein.`, '/admin/finance');
@@ -113,7 +114,7 @@ export async function paySettlement(db: Db, actor: Principal, settlementId: stri
   const [s] = await db`SELECT * FROM settlements WHERE id = ${settlementId} FOR UPDATE`;
   if (!s) fail('not_found', 'Settlement not found');
   if (!['draft', 'approved'].includes(s.status as string)) fail('conflict', 'Settlement already processed');
-  if (s.created_by === actor.userId) fail('forbidden', 'A different authorized person must pay out a settlement (maker-checker)');
+  if (s.created_by === actor.userId && await flagEnabled(db, 'second_approval')) fail('forbidden', 'A different authorized person must pay out a settlement (maker-checker)');
   const sellerId = s.seller_id as string;
   // re-check live balances so a stale settlement can never over-pay
   const b = await sellerBalances(db, sellerId);
@@ -163,7 +164,7 @@ export async function approveAdjustment(db: Db, actor: Principal, id: string, ap
   const [a] = await db`SELECT * FROM financial_adjustments WHERE id = ${id} FOR UPDATE`;
   if (!a) fail('not_found', 'Adjustment not found');
   if (a.status !== 'requested') fail('conflict', 'Already reviewed');
-  if (a.requested_by === actor.userId) fail('forbidden', 'You cannot approve your own adjustment');
+  if (a.requested_by === actor.userId && await flagEnabled(db, 'second_approval')) fail('forbidden', 'You cannot approve your own adjustment');
   let txn: string | null = null;
   if (approve) {
     const amt = Number(a.amount);

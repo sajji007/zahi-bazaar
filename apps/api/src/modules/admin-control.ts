@@ -149,7 +149,7 @@ adminControlRoutes.get('/features', async (c) => {
   return c.json({ features: await listFeatures(c.get('db')) });
 });
 
-const SENSITIVE_FLAGS = new Set(['maintenance_mode', 'cod', 'online_payments', 'bank_transfer', 'seller_registration', 'customer_registration']);
+const SENSITIVE_FLAGS = new Set(['maintenance_mode', 'cod', 'online_payments', 'bank_transfer', 'second_approval', 'commission_accounts', 'seller_registration', 'customer_registration']);
 adminControlRoutes.put('/features/:key', async (c) => {
   const b = await body(c, z.object({ enabled: z.boolean().nullable(), scope: z.enum(['global', 'city', 'seller', 'category', 'platform', 'role']).default('global'),
     scopeValue: z.string().max(80).optional(), force: z.boolean().default(false), reason: optReason }));
