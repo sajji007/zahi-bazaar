@@ -8,6 +8,7 @@ import { addToCart, type CartLine } from '@/lib/cart';
 import { pick, useI18n } from '@/lib/i18n';
 import { Grid, Msg, useApi, type Card } from '@/components/ui';
 import { Icon } from '@/components/icons';
+import { CompareButton, ReviewReport, StockAlert } from '@/components/Care';
 import { Heart } from '@/components/Heart';
 import { rememberViewed } from '@/lib/recent';
 import { useFlag, useFlagOn } from '@/lib/flags';
@@ -26,10 +27,10 @@ export default function ProductPage() {
   const { area, areas, choose, ready } = useArea();
   const { data, error } = useApi<P>(ready ? `/products/${slug}${area ? `?area=${area.id}` : ''}` : null);
   const mine = useMine(data ? `product=${data.product.id}` : null);
-  const reviews = useApi<{ reviews: { id: string; product_rating: number; body: string | null; reviewer: string; is_verified_purchase: boolean; image_keys: string[] }[] }>(`/products/${slug}/reviews`);
+  const reviews = useApi<{ reviews: { id: string; product_rating: number; body: string | null; reviewer: string; is_verified_purchase: boolean; image_keys: string[]; seller_response: string | null }[] }>(`/products/${slug}/reviews`);
   const showReviews = useFlag('product_reviews');
   const canBuy = useFlag('show_cart_button');
-  const chat = useFlagOn('chat');
+  const chat = useFlagOn('chat'), replies = useFlagOn('review_reply_shown');
   const [vi, setVi] = useState(0);
   const [qty, setQty] = useState(1);
   const [pic, setPic] = useState(0), gal = useRef<HTMLDivElement>(null), router = useRouter();
@@ -103,6 +104,7 @@ export default function ProductPage() {
           ))}
           {opts.length === 0 && (area || !areas.length) && <p className="alert info">{ur ? 'یہ چیز آپ کے شہر میں ابھی نہیں مل سکتی۔' : 'This item is not available in your city yet.'}</p>}
         </div>
+        <CompareButton slug={slug} />
         <BulkAsk productId={p.id} slug={slug} />
         <SpecTable about={data.about} />
         {p.description_en && <div className="card"><h2>{ur ? 'تفصیل' : 'About this item'}</h2><p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{pick(locale, p.description_en, p.description_ur)}</p></div>}
@@ -112,16 +114,18 @@ export default function ProductPage() {
           {reviews.data?.reviews.length ? reviews.data.reviews.map((r) => (
             <div key={r.id} className="card" style={{ marginBottom: 8 }}><span className="stars" aria-label={`${r.product_rating} / 5`}>{'★'.repeat(r.product_rating)}</span> <b>{r.reviewer}</b> {r.is_verified_purchase && <span className="badge green">{ur ? 'خرید چکے ہیں' : 'Bought this'}</span>}<div>{r.body}</div>
               {r.image_keys?.length > 0 && <div className="row" style={{ gap: 6, marginTop: 6 }}>{r.image_keys.map((k) => <a key={k} href={mediaUrl(k)} target="_blank" rel="noopener noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}<img src={mediaUrl(k)} alt="Customer photo" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} /></a>)}</div>}</div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}<img src={mediaUrl(k)} alt="Customer photo" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8 }} /></a>)}</div>}
+              {replies && r.seller_response && <div className="shopsays"><b>{ur ? 'دکان کا جواب' : 'Answer of the shop'}</b><div dir="auto">{r.seller_response}</div></div>}<ReviewReport id={r.id} back={`/p/${slug}`} /></div>
           )) : <p className="muted">{ur ? 'ابھی کسی نے رائے نہیں دی۔' : 'No reviews yet.'}</p>}
         </div>}
       </div>
       {canBuy && <div className="buybar"><div className="container">
+        {v && v.available <= 0 ? <StockAlert variantId={v.id} waiting={!!mine?.waiting?.includes(v.id)} back={`/p/${slug}`} /> : null}
         {added ? <><span role="status" className="added"><Icon name="check" /> {ur ? 'کارٹ میں شامل ہو گیا' : 'Added to cart'}</span><Link className="btn big" href="/cart">{ur ? 'کارٹ دیکھیں' : 'Go to cart'}</Link></> : <>
-          <div className="stepper" role="group" aria-label={ur ? 'تعداد' : 'Quantity'}>
+          {v && v.available > 0 && <div className="stepper" role="group" aria-label={ur ? 'تعداد' : 'Quantity'}>
             <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label={ur ? 'ایک کم' : 'One less'}>−</button><span>{qty}</span>
-            <button type="button" onClick={() => setQty((q) => Math.min(max, q + 1))} aria-label={ur ? 'ایک اور' : 'One more'}>+</button></div>
-          <button className="btn big buynow" disabled={!canAdd} onClick={() => { addToCart(line()); router.push('/cart'); }}>{ur ? 'ابھی خریدیں' : 'Buy now'}</button>
+            <button type="button" onClick={() => setQty((q) => Math.min(max, q + 1))} aria-label={ur ? 'ایک اور' : 'One more'}>+</button></div>}
+          {v && v.available > 0 && <button className="btn big buynow" disabled={!canAdd} onClick={() => { addToCart(line()); router.push('/cart'); }}>{ur ? 'ابھی خریدیں' : 'Buy now'}</button>}
           <button className="btn big" disabled={!canAdd}
             onClick={() => { addToCart(line()); setAdded(true); setTimeout(() => setAdded(false), 4000); }}>
             {v && v.available > 0 ? <>{t('addToCart')}{qty > 1 && ` · ${rs(price * qty)}`}</> : t('outOfStock')}</button></>}

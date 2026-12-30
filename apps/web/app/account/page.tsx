@@ -11,6 +11,7 @@ import { Msg, useAction, useApi } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { orderGroup, type OrderGroup } from '@/lib/labels';
 import { PasswordInput } from '@/components/Auth';
+import { AddressEdit, type FullAddress } from '@/components/Care';
 import { VerifyEmail } from '@/components/VerifyEmail';
 import { useConfig } from '@/lib/flags';
 import { PushCard } from '@/components/PushCard';
@@ -18,7 +19,6 @@ import { turnOff } from '@/lib/push';
 import { getTheme, setTheme, type Theme } from '@/lib/theme';
 
 type Me = { user: { full_name: string; phone: string | null; email: string | null; email_verified_at?: string | null }; roles: { role: string }[] };
-type Address = { id: string; recipient_name: string; phone: string; line1: string; area_name: string | null; city_name: string };
 export default function Account() {
   const { t, locale, setLocale } = useI18n();
   const ur = locale === 'ur';
@@ -26,10 +26,10 @@ export default function Account() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   useEffect(() => { const f = () => setAuthed(isLoggedIn()); f(); window.addEventListener('zb-auth', f); return () => window.removeEventListener('zb-auth', f); }, []);
   const me = useApi<Me>(authed ? '/auth/me' : null, [authed]);
-  const ad = useApi<{ addresses: Address[] }>(authed ? '/me/addresses' : null, [authed]);
+  const ad = useApi<{ addresses: FullAddress[] }>(authed ? '/me/addresses' : null, [authed]);
   const orders = useApi<{ orders: { shipment_statuses: string[] | null; status: string }[] }>(authed ? '/orders?limit=50' : null, [authed]).data?.orders ?? [];
   const count = (k: OrderGroup) => (k === 'wait' || k === 'way' ? orders.filter((o) => orderGroup(o) === k).length : 0);
-  const act = useAction();
+  const act = useAction(), fixOn = useFlagOn('address_edit'), [fix, setFix] = useState('');
   const support = useSupport();
   const sell = useFlag('show_sell_link'), policy = useFlag('show_policy_links'), wish = useFlagOn('wishlist'), chat = useFlagOn('chat'), help = useFlag('customer_support'), riders = useFlagOn('rider_registration');
   const offers = useFlagOn('coupons'), coins = useFlagOn('loyalty_program'), friends = useFlagOn('referral_system'), follow = useFlagOn('follow_shops'), bulk = useFlagOn('bulk_requests');
@@ -65,8 +65,8 @@ export default function Account() {
         <ThemeRow ur={ur} />
       </div>
       {authed && (ad.data?.addresses.length ?? 0) > 0 && <div className="card stack"><h2>{ur ? 'میرے پتے' : 'My addresses'}</h2>
-        {ad.data!.addresses.map((a) => <div key={a.id} className="row between addr"><span><b>{a.recipient_name}</b><small>{[a.line1, a.area_name, a.city_name].filter(Boolean).join(', ')}</small></span>
-          <button className="btn ghost sm red" onClick={() => { if (confirm(ur ? 'یہ پتہ ہٹا دیں؟' : 'Remove this address?')) act.run(() => api(`/me/addresses/${a.id}`, { method: 'DELETE' })).then(ad.reload); }}>{ur ? 'ہٹائیں' : 'Remove'}</button></div>)}
+        {ad.data!.addresses.map((a) => fix === a.id ? <AddressEdit key={a.id} a={a} onDone={(saved) => { setFix(''); if (saved) ad.reload(); }} /> : <div key={a.id} className="row between addr"><span><b>{a.recipient_name}</b><small>{[a.line1, a.area_name, a.city_name].filter(Boolean).join(', ')}</small></span>
+          <span className="row" style={{ flex: 'none' }}>{fixOn && <button className="btn ghost sm" onClick={() => setFix(a.id)}>{ur ? 'بدلیں' : 'Change'}</button>}<button className="btn ghost sm red" onClick={() => { if (confirm(ur ? 'یہ پتہ ہٹا دیں؟' : 'Remove this address?')) act.run(() => api(`/me/addresses/${a.id}`, { method: 'DELETE' })).then(ad.reload); }}>{ur ? 'ہٹائیں' : 'Remove'}</button></span></div>)}
         <Msg error={act.error} /></div>}
       {policy && <div className="card menu"><Row href="/legal/terms" icon="help" text={ur ? 'شرائط' : 'Terms'} /><Row href="/legal/privacy" icon="lock" text={ur ? 'رازداری' : 'Privacy'} /><Row href="/legal/returns" icon="box" text={ur ? 'واپسی کی پالیسی' : 'Returns'} /></div>}
       {authed && <div className="card menu">

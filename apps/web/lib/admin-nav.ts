@@ -48,6 +48,7 @@ export const ROOMS: Room[] = [
       { href: '/admin/catalogue', need: 'products.moderate', label: 'Tamam products', icon: 'box' },
       { href: '/admin/returns', need: 'support.handle', label: 'Wapsi aur refund', icon: 'back', key: 'returns_open' },
       { href: '/admin/support', need: 'support.handle', label: 'Madad aur shikayat', icon: 'chat', key: 'tickets_open' },
+      { href: '/admin/reviews', need: 'products.moderate', label: 'Gahakon ki raaye', icon: 'star', key: 'reviews_reported' },
       { href: '/admin/people', need: 'support.handle riders.manage', label: 'Log aur riders', icon: 'user' },
     ] },
     { title: 'Paisa', items: [

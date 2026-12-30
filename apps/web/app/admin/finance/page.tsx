@@ -5,6 +5,7 @@ import { api, rs } from '@/lib/api';
 import { Msg, useAction, useApi } from '@/components/ui';
 import { askReason, ReauthBox } from '@/components/admin';
 import { MonthMoney, PayAccounts, RiderPay, WAY } from '@/components/MoneyTabs';
+import { Statement } from '@/components/Statement';
 import { Controls } from '@/components/Controls';
 import { openPrivate } from '@/lib/private-file';
 import { day, F, None, Scroll, Tabs, toPaisa } from '@/components/form';
@@ -13,7 +14,7 @@ type Shop = { id: string; business_name: string; payable: number; commission_owe
 type Settle = { id: string; business_name: string; status: string; netted_amount: number; payout_amount: number; payout_reference: string | null; created_at: string; paid_at: string | null; created_by_name: string | null };
 type Adj = { id: string; account_code: string; counter_account_code: string; amount: number; direction: string; reason: string; status: string; requested_by_name: string };
 type Desk = { shops: Shop[]; settlements: Settle[]; riders: { id: string; full_name: string; phone: string; cash_held: number }[]; couriers: { id: string; name: string; receivable: number; late: boolean }[]; adjustments: Adj[]; courierDays: number };
-type Pay = { id: string; business_name: string; amount: number; method: string; reference: string | null; status: string; created_at: string; receipt_key: string | null; note: string | null };
+type Pay = { id: string; business_name: string; amount: number; method: string; reference: string | null; status: string; created_at: string; receipt_key: string | null; note: string | null; same_reference: string | null };
 const ST: Record<string, [string, string]> = { draft: ['Dena baqi', 'orange'], approved: ['Dena baqi', 'orange'], paid: ['De diya', 'green'], cancelled: ['Mansookh', 'gray'] };
 
 export default function Finance() {
@@ -32,7 +33,7 @@ export default function Finance() {
       <h1 style={{ margin: 0 }}>Finance</h1>
       {tb && <div className={`alert ${tb.debit === tb.credit ? 'ok' : 'err'}`}>{tb.debit === tb.credit ? 'Hisab barabar hai.' : 'HISAB BARABAR NAHI. Foran dekhein.'} <span className="muted">({rs(tb.debit)} / {rs(tb.credit)})</span></div>}
       <Msg error={desk.error ?? act.error} ok={act.ok} />
-      <Tabs on={tab} pick={setTab} items={[['shops', 'Dukaanein'], ['settle', 'Payout', waiting], ['pays', 'Commission payments', sub], ['where', 'Commission kahan aaye'], ['month', 'Kharcha aur munafa'], ['bank', 'Bank transfer', bank.data?.payments.length], ['cash', 'Rider aur courier ka cash'], ['rider', 'Rider ki ujrat'], ['adjust', 'Durusti', d?.adjustments.filter((a) => a.status === 'requested').length], ['accounts', 'Tamam khate']]} />
+      <Tabs on={tab} pick={setTab} items={[['shops', 'Dukaanein'], ['settle', 'Payout', waiting], ['pays', 'Commission payments', sub], ['where', 'Commission kahan aaye'], ['month', 'Kharcha aur munafa'], ['sheet', 'Balance sheet'], ['bank', 'Bank transfer', bank.data?.payments.length], ['cash', 'Rider aur courier ka cash'], ['rider', 'Rider ki ujrat'], ['adjust', 'Durusti', d?.adjustments.filter((a) => a.status === 'requested').length], ['accounts', 'Tamam khate']]} />
       {tab === 'shops' && <><Scroll><table><thead><tr><th>Dukaan</th><th>Hum ne dena hai</th><th>Commission lena hai</th><th></th></tr></thead><tbody>
         {d?.shops.map((s) => <tr key={s.id}><td>{s.business_name} {s.new_orders_restricted && <span className="badge red">naye orders band</span>}</td><td>{rs(s.payable)}</td><td>{rs(s.commission_owed)}</td>
           <td>{s.payable > 0 && <button className="btn secondary sm" disabled={act.busy} onClick={() => go(() => api('/admin/finance/settlements', { method: 'POST', body: { sellerId: s.id } }), 'Payout tayar hai. "Payout" mein dekhein.')}>Payout banayein</button>}</td></tr>)}</tbody></table></Scroll>
@@ -43,12 +44,12 @@ export default function Finance() {
           {['draft', 'approved'].includes(s.status) && <span className="row"><button className="btn sm" disabled={act.busy} onClick={() => { const reference = prompt('Bank ya wallet ka reference number'); if (reference) go(() => api(`/admin/finance/settlements/${s.id}/pay`, { method: 'POST', body: { reference } }), 'Likh liya: de diya'); }}>De diya</button>
             <button className="btn ghost sm red" onClick={() => { const reason = askReason('payout mansookh'); if (reason) go(() => api(`/admin/finance/settlements/${s.id}/cancel`, { method: 'POST', body: { reason } }), 'Mansookh'); }}>Mansookh</button></span>}</div>)}
         {d && !d.settlements.length && <None>Abhi koi payout nahi.</None>}<Controls flags={['second_approval']} /></>}
-      {tab === 'pays' && <>{pays.data?.payments.map((p) => <div key={p.id} className="card row between"><span><b>{p.business_name}</b> · {rs(p.amount)}<br /><small className="muted">{day(p.created_at)} · {WAY[p.method] ?? p.method}{p.reference ? ` · ${p.reference}` : ''} · {p.status === 'submitted' ? 'check karni hai' : p.status === 'verified' ? 'mil gayi' : `nahi mili${p.note ? `: ${p.note}` : ''}`}{p.receipt_key ? '' : ' · raseed nahi lagayi'}</small></span>
+      {tab === 'pays' && <>{pays.data?.payments.map((p) => <div key={p.id} className="card row between"><span><b>{p.business_name}</b> · {rs(p.amount)}<br /><small className="muted">{day(p.created_at)} · {WAY[p.method] ?? p.method}{p.reference ? ` · ${p.reference}` : ''} · {p.status === 'submitted' ? 'check karni hai' : p.status === 'verified' ? 'mil gayi' : `nahi mili${p.note ? `: ${p.note}` : ''}`}{p.receipt_key ? '' : ' · raseed nahi lagayi'}</small>{p.same_reference && <><br /><span className="badge red">Yahi transaction number pehle bhi: {p.same_reference}</span></>}</span>
         {p.receipt_key && <button className="btn ghost sm" onClick={() => act.run(() => openPrivate(p.receipt_key!))}>Raseed dekhein</button>}{p.status === 'submitted' && <span className="row"><button className="btn sm" onClick={() => go(() => api(`/admin/finance/commission-payments/${p.id}/verify`, { method: 'POST', body: { accept: true } }), 'Payment mil gayi')}>Mil gayi</button>
           <button className="btn ghost sm red" onClick={() => { const note = askReason('payment nahi mili'); if (note) go(() => api(`/admin/finance/commission-payments/${p.id}/verify`, { method: 'POST', body: { accept: false, note } }), 'Wapas bhej di'); }}>Nahi mili</button></span>}</div>)}
         {pays.data && !pays.data.payments.length && <None>Kisi dukaan ne abhi commission ki payment nahi bheji.</None>}</>}
-      {tab === 'pays' && <Controls flags={['commission_receipt_required']} />}
-      {tab === 'where' && <PayAccounts />}{tab === 'rider' && <RiderPay onDone={reload} />}{tab === 'month' && <MonthMoney onDone={ov.reload} />}
+      {tab === 'pays' && <Controls flags={['commission_receipt_required', 'payment_ref_check']} />}
+      {tab === 'sheet' && <Statement />}{tab === 'where' && <PayAccounts />}{tab === 'rider' && <RiderPay onDone={reload} />}{tab === 'month' && <MonthMoney onDone={ov.reload} />}
       {tab === 'bank' && <>{bank.data?.payments.map((p) => <div key={p.id} className="card row between"><span><b>{p.sub_number}</b> · {rs(p.amount)}<br /><small className="muted">{p.customer} {p.customer_phone} · {p.provider_ref ? `raseed ${p.provider_ref}` : 'raseed number abhi nahi likha'}</small></span>
         {p.status === 'paid' ? <button className="btn sm" onClick={() => go(() => api(`/admin/finance/bank-transfers/${p.id}`, { method: 'POST', body: { action: 'refunded' } }), 'Raqam wapas likh li')}>Order mansookh tha: raqam wapas kar di</button> : <button className="btn sm" onClick={() => { if (confirm(`Apne bank mein dekh liya ke ${rs(p.amount)} aa gaye?`)) go(() => api(`/admin/finance/bank-transfers/${p.id}`, { method: 'POST', body: { action: 'received' } }), 'Raqam mil gayi. Dukaan ab order qabool kar sakti hai.'); }}>Raqam aa gayi</button>}</div>)}
         {bank.data && !bank.data.payments.length && <None>Koi bank transfer baqi nahi.</None>}</>}
@@ -66,7 +67,7 @@ export default function Finance() {
         {d?.adjustments.map((a) => <div key={a.id} className="card row between"><span><b>{rs(a.amount)}</b> · {a.direction} {a.account_code} <span className="badge gray">{a.status}</span><br /><small className="muted">{a.reason} · {a.requested_by_name}</small></span>
           {a.status === 'requested' && <span className="row"><button className="btn sm" onClick={() => go(() => api(`/admin/finance/adjustments/${a.id}/decision`, { method: 'POST', body: { approve: true } }), 'Manzoor')}>Manzoor</button><button className="btn ghost sm red" onClick={() => go(() => api(`/admin/finance/adjustments/${a.id}/decision`, { method: 'POST', body: { approve: false } }), 'Radd')}>Radd</button></span>}</div>)}<Controls flags={['second_approval']} /></>}
       {tab === 'accounts' && <Scroll><table><thead><tr><th>Khata</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{ov.data?.accounts.map((a) => <tr key={a.code}><td>{a.name}<div className="muted">{a.code}</div></td><td>{rs(a.debit)}</td><td>{rs(a.credit)}</td></tr>)}</tbody></table></Scroll>}
-      {!['where', 'rider', 'month'].includes(tab) && <ReauthBox />}
+      {!['where', 'rider', 'month', 'sheet'].includes(tab) && <ReauthBox />}
     </div>
   );
 }

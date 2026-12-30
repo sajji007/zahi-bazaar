@@ -14,7 +14,7 @@ export type Coupon = { id: string; code: string; kind: 'percentage' | 'fixed' | 
 export type Deal = { id: string; title: string | null; qty: number; price: number; ends_at: string | null; items: (Card & { image_key: string | null })[] };
 export const when = (d: string, ur: boolean) => new Date(d).toLocaleString(ur ? 'ur-PK' : 'en-PK', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const dayOnly = (d: string, ur: boolean) => new Date(d).toLocaleDateString(ur ? 'ur-PK' : 'en-PK', { day: 'numeric', month: 'short' });
-type Mine = { following: boolean; coupons: string[]; reminded: boolean };
+type Mine = { following: boolean; coupons: string[]; reminded: boolean; waiting?: string[] };
 /** What is this person's own on the page; asked apart because the page itself is the same for everybody. */
 export function useMine(q: string | null): Mine | null { const [ok, setOk] = useState(false); useEffect(() => setOk(isLoggedIn()), []); return useApi<Mine>(ok && q ? `/offers/state?${q}` : null).data; }
 /** Sends to the login and back when nobody is signed in. */

@@ -262,3 +262,9 @@ html.inapp:has(.auth, .adlogin) .zh { display: none; }
 .sizerow { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto; gap: 8px; align-items: end; } .sizerow input { min-width: 0; width: 100%; }
 .askback > .fixbox { justify-items: stretch; max-width: 620px; width: 100%; max-height: 92dvh; overflow-y: auto; }
 @media (max-width: 760px) { .savebar { bottom: calc(72px + env(safe-area-inset-bottom)); } }
+
+/* items side by side, the books, answers under reviews */
+.cmp { overflow-x: auto; padding: 0; } .cmp table { border-collapse: collapse; width: 100%; min-width: 0; } .cmp th, .cmp td { padding: 11px 12px; text-align: start; vertical-align: top; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .cmp tbody th { color: var(--soft); font-weight: 600; font-size: 14px; } .cmp thead th { border-top: 0; min-width: 104px; } .cmp thead th:first-child { min-width: 98px; } .cmp thead img { display: block; width: 88px; height: 88px; object-fit: cover; border-radius: 14px; margin-bottom: 8px; } .cmp thead a span { font-size: 14px; line-height: 1.35; display: block; }
+.stmt { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
+.shopsays { margin-top: 8px; padding: 10px 12px; border-inline-start: 3px solid var(--orange); background: var(--tint); border-radius: 10px; }
+.addredit { border-top: 1px solid var(--line); padding-top: 12px; }

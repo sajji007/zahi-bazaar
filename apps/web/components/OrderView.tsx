@@ -17,7 +17,7 @@ import { printPage } from '@/lib/print';
 
 export type OrderData = { returns?: ReturnInfo[]; order: { id: string; order_number: string; status: string; grand_total: number; payment_method: string; placed_at: string };
   sellerOrders: { id: string; sub_number: string; status: string; delivery_method: string; items_total: number; shipping_charge: number; cod_amount: number;
-    store_name: string; store_slug?: string; store_phone: string | null; pickup_address: string | null; shop_address?: string | null; tracking_number: string | null; courier_name: string | null; confirmationCode: string | null; payment_status?: string | null; payment_ref?: string | null }[];
+    store_name: string; store_slug?: string; store_phone: string | null; pickup_address: string | null; shop_address?: string | null; tracking_number: string | null; courier_name: string | null; confirmationCode: string | null; codeAfterLogin?: boolean; payment_status?: string | null; payment_ref?: string | null }[];
   items: { id: string; seller_order_id: string; title_snapshot: string; qty: number; unit_price: number; line_total: number; reviewed: boolean; cancelled_qty?: number; returned_qty?: number; returnable?: boolean }[];
   events: { seller_order_id: string; to_status: string; created_at: string; note: string | null }[] };
 
@@ -59,6 +59,7 @@ export function OrderView({ data, reload, own, fresh }: { data: OrderData; reloa
             <div className="row between"><h2><Icon name="shop" size={19} /> {s.store_name}</h2><span className={`badge ${statusTone(s.status)}`}>{statusText(s.status, ur)}</span></div>
             {st.at >= 0 && <div className="road" style={{ ['--go' as string]: isDone(s.status) ? 1 : st.at / (st.steps.length - 1) }} aria-hidden><span className="cartick"><Icon name={isDone(s.status) ? 'check' : pickup ? 'shop' : 'truck'} size={20} /></span></div>}
             {st.at >= 0 && <ol className="steps">{st.steps.map((x, i) => <li key={x} className={i < st.at || isDone(s.status) ? 'done' : i === st.at ? 'now' : ''}><i>{i < st.at || isDone(s.status) ? <Icon name="check" size={14} /> : null}</i>{x}</li>)}</ol>}
+            {s.codeAfterLogin && <p className="alert info">{ur ? 'ڈیلیوری کوڈ صرف آپ کے اکاؤنٹ میں نظر آتا ہے۔' : 'The delivery code is shown only in your own account.'} <Link href="/login?next=/orders">{ur ? 'لاگ اِن کریں' : 'Log in'}</Link></p>}
             {s.confirmationCode && <div className="codebox"><div><b>{pickup ? (ur ? 'پک اپ کوڈ' : 'Pickup code') : (ur ? 'ڈیلیوری کوڈ' : 'Delivery code')}</b>
               <small>{ur ? 'یہ کوڈ صرف سامان ہاتھ میں لینے کے بعد بتائیں۔' : 'Tell this code only when the goods are in your hands.'}</small></div><strong dir="ltr">{s.confirmationCode}</strong></div>}
             <div className="olines">{data.items.filter((i) => i.seller_order_id === s.id).map((i) => <div key={i.id}><span>{i.qty} × {i.title_snapshot}</span><span>{rs(i.line_total)}</span>

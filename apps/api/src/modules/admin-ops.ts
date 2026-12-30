@@ -47,6 +47,7 @@ adminOpsRoutes.get('/dashboard', async (c) => {
                               (SELECT count(*) FROM return_requests WHERE status IN ('requested','support_review'))::int AS returns_open,
                               (SELECT count(*) FROM support_tickets WHERE status IN ('open','assigned') AND (${cities}::uuid[] IS NULL OR city_id = ANY(${cities}::uuid[])))::int AS tickets_open,
                               (SELECT count(*) FROM fraud_flags WHERE status = 'open')::int AS fraud_open,
+                              (SELECT count(DISTINCT review_id) FROM review_reports WHERE status = 'open')::int AS reviews_reported,
                               (SELECT count(*) FROM seller_orders WHERE seller_id = 'a0000000-0000-4000-8000-000000000001' AND status = 'pending' AND (${cities}::uuid[] IS NULL OR origin_city_id = ANY(${cities}::uuid[])))::int AS official_new_orders,
                               (SELECT count(*) FROM commission_payments WHERE status = 'submitted')::int AS commission_payments_waiting`;
   // the latest orders for the "Aaj" screen

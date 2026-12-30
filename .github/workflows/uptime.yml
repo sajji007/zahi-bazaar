@@ -1,0 +1,27 @@
+# Opens the website and the server twice an hour. When three tries in a row fail, the run fails and GitHub mails the owner.
+# To stop it: Actions > Site is up > ... > Disable workflow.
+name: Site is up
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,37 * * * *'
+permissions:
+  contents: read
+concurrency: { group: uptime, cancel-in-progress: true }
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Website and server answer
+        run: |
+          for path in / /v1/config; do
+            ok=
+            for try in 1 2 3; do
+              code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://zahi.pk$path" || true)
+              echo "$path try $try: $code"
+              [ "$code" = 200 ] && { ok=1; break; }
+              sleep 25
+            done
+            [ -n "$ok" ] || { echo "::error::zahi.pk$path does not answer ($code)"; exit 1; }
+          done
