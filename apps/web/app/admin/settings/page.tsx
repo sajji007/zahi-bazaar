@@ -22,6 +22,10 @@ const EASY: { title: string; icon: string; color: string; link?: [string, string
     ['payment.cod_stop_after_refused', 'Parcel na lene wale ka cash band', 'Itne parcel wapas karne wala phir cash par order nahi kar sakta. 0 = band'], ['seller.max_shop_photos', 'Dukaan ki kitni tasveerein', 'Dukaan ke page par']] },
   { title: 'Agreement aur qanooni', icon: 'page', color: '#BDF0D2', link: ['/admin/legal', 'Agreement ka text'], items: [
     ['legal.operator_name', 'Agreement mein aap ka naam', 'Shanakhti card ya company ka naam'], ['legal.operator_address', 'Aap ka pata', 'Agreement par chhapta hai'], ['legal.operator_ntn', 'Aap ka NTN', 'Khali = nahi chhapega'], ['seller.docs_keep_days', 'Radd ki hui dukaan ke kaghaz kitne din', 'Phir shanakhti card ki tasveer khud mit jati hai']] },
+  { title: 'Google par nazar aana (SEO)', icon: 'search', color: '#C6E6FF', link: ['/admin/features?q=google', 'On/Off yahan'], items: [
+    ['seo.home_title', 'Pehle page ka title', 'Google ki neeli line. 60 harf tak behtar'], ['seo.home_description', 'Pehle page ka text', 'Title ke neeche ki lines. 160 harf tak behtar'],
+    ['seo.category_title', 'Categories ka title', '{name} ki jagah category ka English naam aata hai, {urdu} ki jagah Urdu naam'], ['seo.category_description', 'Categories ka text', '{name} aur {urdu} yahan bhi chalte hain'],
+    ['seo.hidden_shops', 'Google se chhupi dukaanein', 'Dukaan ke pate ka aakhri hissa, jaise test-dukaan. Zyada hon to beech mein comma. Dukaan website par khuli rahti hai']] },
   { title: 'Mera Official Store', icon: 'star', color: '#D9CCFF', link: ['/admin/official-store', 'Naam, logo, banner'], items: [['website.official_home_items', 'Pehle page par mera kitna saman', '0 = sirf dukaan ka naam']] },
 ];
 

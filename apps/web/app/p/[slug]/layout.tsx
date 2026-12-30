@@ -2,8 +2,9 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { imageOf, serverApi, SITE } from '@/lib/server-api';
+import { hiddenFrom, seo } from '@/lib/seo';
 
-type Data = { product: { title_en: string; title_ur: string | null; description_en: string | null; seo_title: string | null; seo_description: string | null; store_name: string; rating_avg: number | string; rating_count: number };
+type Data = { product: { title_en: string; title_ur: string | null; description_en: string | null; seo_title: string | null; seo_description: string | null; store_name: string; store_slug: string; rating_avg: number | string; rating_count: number };
   variants: { price: number; sale_price: number | null; available: number }[]; media: { storage_key: string }[] };
 type Props = { params: Promise<{ slug: string }>; children: ReactNode };
 const load = (slug: string) => serverApi<Data>(`/products/${encodeURIComponent(slug)}`);
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!d) return {};
   const p = d.product, rs = d.variants.length ? `Rs ${(price(d) / 100).toLocaleString('en-PK')}` : '';
   const description = short(p.seo_description || p.description_en?.replace(/\s+/g, ' ').trim() || `${p.title_en} from ${p.store_name}${rs ? `, ${rs}` : ''}. Cash on delivery on Zahi Bazaar.`);
-  return { title: p.seo_title || p.title_en, description, alternates: { canonical: `/p/${slug}` },
+  return { ...hiddenFrom(await seo(), p.store_slug), title: p.seo_title || p.title_en, description, alternates: { canonical: `/p/${slug}` },
     openGraph: { title: `${p.title_en}${rs ? ` · ${rs}` : ''}`, description, url: `/p/${slug}`, siteName: 'Zahi Bazaar', images: [imageOf(d.media[0]?.storage_key)] } };
 }
 export default async function Layout({ params, children }: Props) {

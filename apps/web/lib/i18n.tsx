@@ -8,14 +8,14 @@ const T = {
     orders: 'My orders', seller: 'Seller Center', admin: 'Admin', rider: 'Rider', chooseCity: 'Choose your city', comingSoon: 'Coming soon',
     addToCart: 'Add to cart', outOfStock: 'Out of stock', delivery: 'Delivery options', checkout: 'Place order (Cash on Delivery)',
     empty: 'Nothing here yet', officialStore: 'Official Store', localStores: 'Local stores', soldBy: 'Sold by', logout: 'Log out',
-    product: 'A Product of Zahi Tech', loading: 'Loading…', save: 'Save', total: 'Total',
+    loading: 'Loading…', save: 'Save', total: 'Total',
   },
   ur: {
     tagline: 'ایک بازار، پورا پاکستان', search: 'مصنوعات یا دکان تلاش کریں…', cart: 'کارٹ', login: 'لاگ اِن', register: 'اکاؤنٹ بنائیں',
     orders: 'میرے آرڈر', seller: 'سیلر سینٹر', admin: 'ایڈمن', rider: 'رائیڈر', chooseCity: 'اپنا شہر منتخب کریں', comingSoon: 'جلد آ رہا ہے',
     addToCart: 'کارٹ میں ڈالیں', outOfStock: 'اسٹاک ختم', delivery: 'ڈیلیوری کے طریقے', checkout: 'آرڈر کریں (کیش آن ڈیلیوری)',
     empty: 'ابھی یہاں کچھ نہیں', officialStore: 'آفیشل اسٹور', localStores: 'مقامی دکانیں', soldBy: 'فروخت کنندہ', logout: 'لاگ آؤٹ',
-    product: 'زاہی ٹیک کی پیشکش', loading: 'لوڈ ہو رہا ہے…', save: 'محفوظ کریں', total: 'کل',
+    loading: 'لوڈ ہو رہا ہے…', save: 'محفوظ کریں', total: 'کل',
   },
 } as const;
 export type Key = keyof typeof T.en;

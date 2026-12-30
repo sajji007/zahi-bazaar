@@ -5,6 +5,6 @@ type S = { products: { slug: string; at: string }[]; stores: { slug: string }[];
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const d = await serverApi<S>('/sitemap', 3600);
   const u = (path: string, lastModified?: string) => ({ url: `${SITE}${path}`, ...(lastModified ? { lastModified } : {}) });
-  return [...['', '/categories', '/search', '/legal/terms', '/legal/privacy', '/legal/returns'].map((p) => u(p)), ...(d?.cities ?? []).map((c) => u(`/city/${c.slug}`)),
+  return [...['', '/categories', '/search', '/legal/terms', '/legal/privacy', '/legal/returns', '/get'].map((p) => u(p)), ...(d?.cities ?? []).map((c) => u(`/city/${c.slug}`)),
     ...(d?.categories ?? []).map((c) => u(`/search?category=${c.slug}`)), ...(d?.stores ?? []).map((s) => u(`/store/${s.slug}`)), ...(d?.pages ?? []).map((p) => u(`/pages/${p.slug}`, p.at)), ...(d?.products ?? []).map((p) => u(`/p/${p.slug}`, p.at))];
 }

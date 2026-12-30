@@ -20,7 +20,7 @@ export interface SettingDef {
 
 export const SECTIONS = ['general', 'branding', 'website', 'mobile_app', 'marketplace', 'official_store', 'seller', 'product',
   'category', 'city', 'delivery', 'courier', 'payment', 'commission', 'tax', 'financial', 'marketing', 'notification',
-  'customer', 'security', 'backup', 'integration', 'features'] as const;
+  'customer', 'security', 'backup', 'integration', 'features', 'seo'] as const;
 
 export async function definition(db: Db, key: string): Promise<SettingDef> {
   const [d] = await db`SELECT * FROM setting_definitions WHERE key = ${key}`;

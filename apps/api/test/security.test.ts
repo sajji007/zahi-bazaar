@@ -18,7 +18,7 @@ afterAll(async () => { await h.close(); });
 const fill = (path: string, ids: Record<string, string> = {}) => path.replace(/:([A-Za-z]+)(\{[^}]*\})?/g, (_, n: string, rx?: string) => ids[n] ?? (rx ? rx.slice(1, -1).split('|')[0] : /slug|code|key|doc|type/i.test(n) ? 'nothing' : ID));
 
 /** Everything that may be read or used without an account. A new address that is not on this list must ask for a login. */
-const OPEN = [/^GET \/health$/, /^GET \/v1\/(health|apps|cities|branding|config|config\/revision|sitemap|flags|categories|home|search|offers\/coming)$/, /^GET \/v1\/(cities|pages|legal|products|stores|delivery-options|category-facts)\//, /^POST \/v1\/delivery-options$/,
+const OPEN = [/^GET \/health$/, /^GET \/v1\/(health|apps|cities|branding|config|config\/revision|sitemap|seo|flags|categories|home|search|offers\/coming)$/, /^GET \/v1\/(cities|pages|legal|products|stores|delivery-options|category-facts)\//, /^POST \/v1\/delivery-options$/,
   /^POST \/v1\/auth\/(register|login|refresh|logout|otp\/request|password\/reset|setup-admin|admin-setup|email\/request|email\/verify)/, /^(GET|POST) \/v1\/auth\/(setup|admin)/, /^POST \/v1\/orders\/track$/, /^POST \/v1\/checkout\/(quote|place)$/, /^GET \/v1\/push\/key$/, /^POST \/v1\/auth\/(password\/forgot|google|google\/(new|link|claim))$/,
   // these two need the secret address of the phone itself; an upload is refused for its missing purpose before anything is read
   /^POST \/v1\/(push\/unsubscribe|device-watch\/stop|media\/upload)$/];
@@ -87,7 +87,7 @@ describe('logins', () => {
 });
 
 it('public answers carry no private facts of a shop or its owner', async () => {
-  const slug = (await h.sql`SELECT slug FROM stores WHERE seller_id = ${b.sellerId}`)[0].slug, all = await Promise.all(['/v1/config', '/v1/home?city=khairpur-tamewali', '/v1/search?city=khairpur-tamewali', `/v1/products/${b.productSlug}`, `/v1/stores/${slug}`, '/v1/sitemap', '/v1/cities', '/v1/categories', '/v1/offers/coming'].map((p) => h.call('GET', p)));
+  const slug = (await h.sql`SELECT slug FROM stores WHERE seller_id = ${b.sellerId}`)[0].slug, all = await Promise.all(['/v1/config', '/v1/home?city=khairpur-tamewali', '/v1/search?city=khairpur-tamewali', `/v1/products/${b.productSlug}`, `/v1/stores/${slug}`, '/v1/sitemap', '/v1/seo', '/v1/cities', '/v1/categories', '/v1/offers/coming'].map((p) => h.call('GET', p)));
   const bad: string[] = [];
   for (const r of all) for (const w of [b.owner.phone, b.owner.phone.slice(3), NTN, 'password', 'private/sellers', 'owner_user_id', 'storage_key":"private', 'moderation_note', 'commission_free', 'mfa_secret', 'legal.operator_ntn', 'late.paid_by']) if (r.text.includes(w)) bad.push(`${w} in ${r.text.slice(0, 60)}`);
   expect(bad).toEqual([]);

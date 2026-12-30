@@ -77,3 +77,11 @@ Small things found on the way (not asked for by him):
 
 - Aasan settings says the support phone is also on the receipt; today it shows only at the bottom of the website.
 - FIXED in the code, not live yet: on the orange website the names and prices of the Official Store's items on the home page were white on white.
+
+## Google (SEO), asked 30 Dec 2026: built on branch `seo-zahi-bazaar`, NOT live
+
+- Own Google title and text for the home page, every category, the policies, help and apps pages; the owner edits them in Settings, "Google par nazar aana (SEO)", with three On/Off switches.
+- Old Zahi Tech pages on zahi.pk (/about, /products ...) answer "gone" (410) to browsers and Google. Files and programs still go to tech.zahi.pk. Needs the new `deploy/pages-front/_worker.js`; no switch in the admin for this one.
+- TEST Dukaan and its items stay open but out of Google. Brand information (logo, Facebook, YouTube, TikTok) for Google.
+- "A Product of Zahi Tech" is gone from the website and receipts. Still there, his decision: Terms, Privacy and the name in the shop agreement; also the Windows admin app.
+- After going live: send the sitemap again in Search Console.

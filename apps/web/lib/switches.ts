@@ -10,6 +10,7 @@ export const GROUPS: { key: string; title: string; note: string; icon: string; c
   { key: 'marketing', title: 'Offer aur sale', note: 'Sale, coupon, numaya dukaanein', icon: 'tag', color: '#FFD12E' },
   { key: 'alerts', title: 'Mujhe kis baat ki khabar mile', note: 'Yeh ittila sirf aap aur aap ke staff ko aati hai', icon: 'bell', color: '#5B2BD9' },
   { key: 'display', title: 'Page par kya nazar aaye', note: 'Sirf dikhana ya chhupana, kaam nahi rukta', icon: 'grid', color: '#D9CCFF' },
+  { key: 'seo', title: 'Google par nazar aana', note: 'Google mein Zahi Bazaar kaisa dikhe', icon: 'search', color: '#C6E6FF' },
   { key: 'system', title: 'System', note: 'Poore bazaar par asar', icon: 'lock', color: '#FFB78A' },
 ];
 /** [group, name, what happens when it is off] */
@@ -75,6 +76,9 @@ export const SWITCH: Record<string, [string, string, string]> = {
   show_category_menu: ['display', 'Categories', 'Pehle page se chhup jayengi'], show_local_stores: ['display', 'Sheher ki dukaanein', 'Pehle page se chhup jayengi'], show_feed: ['display', 'Aap ke liye (sab se neeche ka saman)', 'Chhup jayega'],
   show_sell_link: ['display', 'Dukaan kholein ka link', 'Dukaandar ko link nazar nahi aayega'], show_rider_link: ['display', 'Rider ka link', 'Chhup jayega'],
   show_footer: ['display', 'Website ka nichla hissa', 'Chhup jayega'], show_policy_links: ['display', 'Policies ke link', 'Play Store ke liye Privacy ka link nazar aana zaroori hai'], show_footer_admin_link: ['display', 'Neeche Admin ka link', 'Aap ko /admin khud likhna hoga'],
+  seo_texts: ['seo', 'Har page ka apna title', 'Google mein sab pages ka aik hi title aur text hoga'],
+  seo_brand: ['seo', 'Brand ki maloomat', 'Google ko logo, Facebook, YouTube aur TikTok ka pata nahi bataya jayega'],
+  seo_hide_shops: ['seo', 'Kuch dukaanein Google se chhupana', 'TEST Dukaan jaisi dukaanein bhi Google mein aa sakti hain'],
   push_notifications: ['system', 'Phone par notification', 'Kisi ke phone par ghanti nahi bajegi. Ghanti wali list chalti rahegi'],
   maintenance_mode: ['system', 'Dukaan thori der band (marammat)', ''],
   product_videos: ['system', 'Saman ki video', ''], franchise_features: ['system', 'Franchise', ''], future_integrations: ['system', 'Zahi POS se jorna', ''],

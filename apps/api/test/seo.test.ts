@@ -1,0 +1,42 @@
+// What search engines get: the owner's texts and switches, shops kept out of Google, and only the name Zahi Bazaar in public.
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { sellerWithProduct, setup, type Harness, type TestUser } from './helpers';
+// @ts-expect-error plain JavaScript of the Cloudflare front
+import { elsewhere } from '../../../deploy/pages-front/_worker.js';
+
+let h: Harness, admin: TestUser;
+beforeAll(async () => {
+  h = await setup('seo'); admin = await h.user({ roles: [{ role: 'super_admin' }] });
+  const s = await sellerWithProduct(h, admin);
+  await h.sql`UPDATE stores SET slug = 'test-dukaan' WHERE seller_id = ${s.sellerId}`;
+  await h.sql`UPDATE products SET slug = 'hidden-item' WHERE id = ${s.productId}`;
+});
+afterAll(async () => { await h?.close(); });
+const slugs = async () => { const m = (await h.call('GET', '/v1/sitemap')).json; return [...m.stores, ...m.products].map((x: any) => x.slug); };
+
+it('gives the texts, the brand pages and the hidden shops', async () => {
+  const r = (await h.call('GET', '/v1/seo')).json;
+  expect(r).toMatchObject({ texts: true, brand: true, hiddenShops: ['test-dukaan'] });
+  expect(r.homeTitle).toContain('Zahi Bazaar'); expect(r.categoryTitle).toContain('{name}');
+  expect(r.social).toContain('https://www.facebook.com/zahibazaar');
+});
+it('a hidden shop and its items are not in the sitemap but stay open; the switch brings them back', async () => {
+  expect(await slugs()).not.toContain('test-dukaan'); expect(await slugs()).not.toContain('hidden-item');
+  expect((await h.call('GET', '/v1/stores/test-dukaan')).status).toBe(200);
+  expect((await h.call('PUT', '/v1/admin/features/seo_hide_shops', { token: admin.token, body: { enabled: false, reason: 'test' } })).status).toBe(200);
+  expect(await slugs()).toEqual(expect.arrayContaining(['test-dukaan', 'hidden-item']));
+  await h.call('PUT', '/v1/admin/features/seo_hide_shops', { token: admin.token, body: { enabled: true, reason: 'test' } });
+});
+it('the owner changes a text himself', async () => {
+  expect((await h.call('PUT', '/v1/admin/settings/seo.home_title', { token: admin.token, body: { value: 'My own title', reason: 'test' } })).status).toBe(200);
+  expect((await h.call('GET', '/v1/seo')).json.homeTitle).toBe('My own title');
+  expect((await h.call('GET', '/v1/admin/settings', { token: admin.token })).json.sections).toContain('seo');
+});
+it('the public design documents name only Zahi Bazaar', async () => { expect((await h.call('GET', '/v1/config')).text).not.toMatch(/zahi tech|زاہی ٹیک/i); });
+it('old pages of the earlier website are gone for browsers and Google; programs and files still find it', () => {
+  const go = (p: string, accept: string) => elsewhere(new Request(`https://zahi.pk${p}`, { headers: { accept } }), 'zahi.pk') as Response | null;
+  const html = 'text/html,application/xhtml+xml,*/*;q=0.8';
+  for (const p of ['/about', '/products', '/industries/retail', '/contact']) expect(go(p, html)?.status).toBe(410);
+  expect(go('/downloads/app.exe', html)?.status).toBe(302); expect(go('/updates', '*/*')?.headers.get('location')).toBe('https://tech.zahi.pk/updates');
+  for (const p of ['/', '/p/x', '/support', '/search']) expect(go(p, html)).toBeNull();
+});

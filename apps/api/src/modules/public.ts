@@ -5,7 +5,7 @@ import { googlePublic } from '../services/google';
 import { Hono } from 'hono';
 import type { AppVars, Db } from '../env';
 import { fail } from '../lib/errors';
-import { allFlags } from '../services/core';
+import { allFlags, flagEnabled } from '../services/core';
 import { getPublished, OFFICIAL_STORE_ID, storeDocKey } from '../services/config';
 import { getSetting, publicSettings } from '../services/settings';
 import { platformOf } from '../middleware';
@@ -94,13 +94,28 @@ publicRoutes.get('/pages/:slug', async (c) => {
   return c.json(pg);
 });
 
+/** Shops the owner keeps out of search engines: the last part of their address. */
+async function shopsOutOfGoogle(db: Db): Promise<string[]> {
+  if (!await flagEnabled(db, 'seo_hide_shops')) return [];
+  return (await getSetting<string | null>(db, 'seo.hidden_shops', {}, '') ?? '').toLowerCase().split(/[\s,]+/).map((s) => s.split('/').pop()!).filter(Boolean);
+}
+/** Titles and texts for search engines, as the owner has set them. */
+publicRoutes.get('/seo', async (c) => {
+  const db = c.get('db'), text = async (k: string) => (await getSetting<string | null>(db, `seo.${k}`, {}, '')) ?? '';
+  const [texts, brand, homeTitle, homeDescription, categoryTitle, categoryDescription, hiddenShops, branding] = await Promise.all([flagEnabled(db, 'seo_texts'), flagEnabled(db, 'seo_brand'),
+    text('home_title'), text('home_description'), text('category_title'), text('category_description'), shopsOutOfGoogle(db), getPublished<{ social?: Record<string, string | null> }>(db, 'branding')]);
+  c.header('Cache-Control', 'public, max-age=60');
+  return c.json({ texts, brand, homeTitle, homeDescription, categoryTitle, categoryDescription, hiddenShops,
+    social: Object.entries(branding?.social ?? {}).filter(([k, v]) => k !== 'whatsapp' && v?.startsWith('https://')).map(([, v]) => v) });
+});
+
 /** Addresses for search engines (the website turns them into /sitemap.xml). Only what every visitor can already see. */
 publicRoutes.get('/sitemap', async (c) => {
-  const db = c.get('db');
+  const db = c.get('db'), hidden = await shopsOutOfGoogle(db);
   const [products, stores, categories, cities, pages] = await Promise.all([
     db`SELECT p.slug, p.updated_at AS at FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id
-        WHERE p.status = 'published' AND p.deleted_at IS NULL AND s.status = 'approved' AND st.is_active AND p.category_id NOT IN (SELECT zb_categories_off()) ORDER BY p.updated_at DESC LIMIT 5000`,
-    db`SELECT st.slug FROM stores st JOIN sellers s ON s.id = st.seller_id WHERE s.status = 'approved' AND st.is_active LIMIT 5000`,
+        WHERE p.status = 'published' AND p.deleted_at IS NULL AND s.status = 'approved' AND st.is_active AND p.category_id NOT IN (SELECT zb_categories_off()) AND st.slug <> ALL(${hidden}::text[]) ORDER BY p.updated_at DESC LIMIT 5000`,
+    db`SELECT st.slug FROM stores st JOIN sellers s ON s.id = st.seller_id WHERE s.status = 'approved' AND st.is_active AND st.slug <> ALL(${hidden}::text[]) LIMIT 5000`,
     db`SELECT slug FROM categories WHERE id NOT IN (SELECT zb_categories_off()) LIMIT 500`,
     db`SELECT slug FROM cities WHERE is_visible LIMIT 500`,
     db`SELECT slug, updated_at AS at FROM cms_pages WHERE status = 'published' AND deleted_at IS NULL LIMIT 500`]);

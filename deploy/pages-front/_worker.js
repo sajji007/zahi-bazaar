@@ -6,7 +6,7 @@
 //   reload it do not wait for the database. Nothing personal is cached: carts, orders, accounts, seller and admin
 //   pages always go to the server.
 const PUBLIC_GET = [
-  /^\/v1\/(cities|categories|flags|config|home|branding|search)$/,
+  /^\/v1\/(cities|categories|flags|config|home|branding|search|seo)$/,
   /^\/v1\/cities\/[^/]+\/areas$/,
   /^\/v1\/products\/[^/]+(\/reviews)?$/,
   /^\/v1\/stores\/[^/]+$/,
@@ -44,13 +44,21 @@ async function cached(request, target, ctx, ttl = TTL) {
 }
 
 // zahi.pk is the bazaar's main address since December 2026. MAIN is set once it is in use.
-// - Pages of the Zahi Tech website that used to be there lead to tech.zahi.pk.
+// - Pages of the earlier website that used to be there are gone (410), so Google drops them: only Zahi Bazaar shows for zahi.pk
+//   (owner's wish, 30 Dec 2026). Programs and files (not a page opened in a browser) are still led to tech.zahi.pk.
 // - bazaar.zahi.pk leads people's browsers to the main address; our apps (also the Windows one) and every API call are served there as before.
 const TECH = /^\/(products|pricing|downloads|industries|services|updates|about|contact|assets)(\/|$)/;
+const GONE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not here any more | Zahi Bazaar</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:18px/1.5 system-ui,sans-serif;background:#fff;color:#14121F;text-align:center}a{display:inline-block;margin-top:12px;padding:12px 24px;border-radius:12px;background:#E87918;color:#14121F;font-weight:700;text-decoration:none}</style></head>
+<body><main><img src="/brand/zahi-bazaar-logo-256.png" alt="Zahi Bazaar" width="120" height="120"><h1>This page is not here any more</h1><p lang="ur" dir="rtl">یہ صفحہ اب یہاں نہیں ہے</p><a href="/">Go to Zahi Bazaar</a></main></body></html>`;
 export function elsewhere(request, main) {
   const u = new URL(request.url), to = (host, code) => new Response(null, { status: code, headers: { location: `https://${host}${u.pathname}${u.search}` } });
   if (u.hostname === 'www.zahi.pk') return to('zahi.pk', 301);
-  if (u.hostname === 'zahi.pk') return TECH.test(u.pathname) ? to('tech.zahi.pk', 302) : null;
+  if (u.hostname === 'zahi.pk') {
+    if (!TECH.test(u.pathname)) return null;
+    const page = ['GET', 'HEAD'].includes(request.method) && !/^\/assets\/|\.[a-z0-9]+$/i.test(u.pathname) && /text\/html/.test(request.headers.get('accept') || '');
+    return page ? new Response(request.method === 'HEAD' ? null : GONE, { status: 410, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } }) : to('tech.zahi.pk', 302);
+  }
   if (!main || u.hostname !== 'bazaar.zahi.pk' || request.method !== 'GET') return null;
   if (/^\/(v1|media|_next|api-health)(\/|$)/.test(u.pathname) || /\.[a-z0-9]+$/i.test(u.pathname)) return null;
   if (!(request.headers.get('accept') || '').includes('text/html') || /ZahiBazaar|Electron/.test(request.headers.get('user-agent') || '')) return null;

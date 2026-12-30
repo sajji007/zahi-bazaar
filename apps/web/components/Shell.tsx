@@ -184,7 +184,7 @@ function Footer() {
           <Link href="/delete-account">{ur ? 'اکاؤنٹ ختم کریں' : 'Delete my account'}</Link>
         </div>}</>}
       </div>
-      <div className="container fbottom">{own?.copyrightEn || `© ${new Date().getFullYear()} Zahi Bazaar`} · {t('product')}</div>
+      <div className="container fbottom">{own?.copyrightEn || `© ${new Date().getFullYear()} Zahi Bazaar`}</div>
     </footer>
   );
 }
