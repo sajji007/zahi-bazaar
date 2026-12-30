@@ -12,7 +12,7 @@ def totp(s):
     k = base64.b32decode(s + '=' * (-len(s) % 8)); m = hmac.new(k, struct.pack('>Q', int(time.time()) // 30), hashlib.sha1).digest(); o = m[-1] & 15
     return str((struct.unpack('>I', m[o:o + 4])[0] & 0x7fffffff) % 10**6).zfill(6)
 login = lambda n: api('POST', '/auth/login', {'identifier': n, 'password': PW})['accessToken']
-sql("DELETE FROM user_roles WHERE role_code = 'super_admin' AND user_id = (SELECT id FROM users WHERE phone = '+923000000002'); INSERT INTO user_roles (user_id, role_code) SELECT id, 'super_admin' FROM users WHERE phone = '+923000000002'; UPDATE users SET full_name = 'Zahi Bazaar Admin', mfa_secret_enc = NULL, mfa_enabled = false WHERE phone = '+923000000002'")
+sql("DELETE FROM user_roles WHERE role_code = 'super_admin' AND user_id = (SELECT id FROM users WHERE phone = '+923000000002'); INSERT INTO user_roles (user_id, role_code) SELECT id, 'super_admin' FROM users WHERE phone = '+923000000002'; UPDATE users SET full_name = 'Zahi Bazaar Admin', mfa_secret_enc = NULL, mfa_enabled = false, mfa_last_step = NULL WHERE phone = '+923000000002'; DELETE FROM rate_limits")
 l = login('03000000002'); sec = api('POST', '/auth/mfa/setup', {}, l)['secret']; adm = api('POST', '/auth/mfa/verify', {'code': totp(sec)}, l)['accessToken']; cu = login('03000000001')
 sql("DELETE FROM review_reports; DELETE FROM reviews; DELETE FROM ticket_messages; DELETE FROM support_tickets; DELETE FROM fraud_flags WHERE rule = 'shop_failed_often'; DELETE FROM commission_payments WHERE status = 'submitted'; UPDATE feature_flags SET enabled = true WHERE key = 'compare_items'")
 # one delivered order with two reviews' worth of history, one failed-delivery warning, one help request, one repeated receipt number
