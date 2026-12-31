@@ -1,5 +1,9 @@
 # Zahi Bazaar — Project Status
 
+> 2026-12-31, **LIVE** since about 07:45 PKT with the owner's yes (run 52887794436, backup, restore test and rehearsal first): safer delivery codes, refunds booked to the right account, care of reported reviews, urgency of help requests,
+> balance sheet and cash flow, repeated transaction numbers, news when an item is back, comparison, correcting an address. Migration and seed 0032, 13 switches, 2 amounts. Browser walk: `scripts/e2e/care-flow.py`. `uptime.yml` opens the site twice an hour.
+> Open: before guest checkout goes On, guests need a safe way to get the delivery code. The Windows build stops in its "internet goes and comes back" self-test (since run 52779000878); the app in use, 0.6.2, is unchanged.
+
 > 2026-12-30, **LIVE** since 19:43 PKT with the owner's yes (run 52771378122, backup and rehearsal first): the owner's own controls. Commission page in Roman Urdu with many boxes and one Save, a rate from a later day with notice to the shops, earlier rates, free days per shop, earned / delivered / on the way;
 > accounts where shops send commission (JazzCash, Easypaisa, bank; he types the numbers himself), receipt can be made compulsory; own costs and profit per month; rider pay per delivery (Rs 100, or a rider's own rate) and cash limit; auto-assign (Off);
 > shop details, credit limit and items corrected by the admin with the reason sent to the shop, items can go back; sizes in the shop's first form; backup tries each step again and says when it failed (Windows app 0.6.2, on the release `test-site`). Every part has its switch.
