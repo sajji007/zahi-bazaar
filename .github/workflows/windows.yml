@@ -153,7 +153,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          retention-days: 7
+          retention-days: 90
           name: zahi-bazaar-admin-windows
           path: |
             apps/desktop/dist/Zahi-Bazaar-Setup-*.exe

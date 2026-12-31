@@ -67,7 +67,7 @@ jobs:
         with:
           name: zahi-bazaar-android-${{ inputs.version_name }}-${{ inputs.version_code }}
           path: apps/mobile/out/
-          retention-days: 30
+          retention-days: 90
       - name: Summary
         env:
           VNAME: ${{ inputs.version_name }}
