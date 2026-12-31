@@ -382,9 +382,11 @@ function selfTestNet(outFile) {
   (async () => {
     writeConfig({ mode: 'server', serverUrl: `http://127.0.0.1:${PORT}` }); createWindow(true);
     const seen = await until(() => win.isVisible(), 10000); await until(async () => (await text()) === 'Internet nahi mil raha', 40000); await capture('win-10-no-internet');
-    let x = await up(); const back = await until(() => at() === `http://127.0.0.1:${PORT}/admin`, 40000);
-    await win.loadURL(`http://127.0.0.1:${PORT}/admin/orders`); await down(x); win.webContents.reload(); await until(async () => (await text()) === 'Internet nahi mil raha', 40000);
-    x = await up(); await until(() => at() === `http://127.0.0.1:${PORT}/admin/orders`, 40000); await down(x);
+    // each page must be fully open first: a loadURL during the page before it answers for that page, and the reload then goes to the wrong one
+    const opened = (p) => at() === `http://127.0.0.1:${PORT}${p}` && !win.webContents.isLoading() && win.webContents.getTitle() === `LIVE ${p}`;
+    let x = await up(); const back = await until(() => opened('/admin'), 40000);
+    await win.loadURL(`http://127.0.0.1:${PORT}/admin/orders`); await until(() => opened('/admin/orders'), 10000); await down(x); win.webContents.reload(); await until(async () => (await text()) === 'Internet nahi mil raha', 40000);
+    x = await up(); await until(() => opened('/admin/orders'), 40000); await down(x);
     writeConfig({ serverUrl: undefined }); write(`NET SELF-TEST OK: window after ${seen} ms, site back by itself after ${back} ms, same page kept\n${fs.readFileSync(logFile(), 'utf8')}`); app.exit(0);
   })().catch((e) => { write(`NET SELF-TEST FAILED: ${e.message}\n${fs.readFileSync(logFile(), 'utf8')}`); app.exit(1); });
 }
