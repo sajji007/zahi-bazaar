@@ -32,6 +32,26 @@ it('the owner changes a text himself', async () => {
   expect((await h.call('GET', '/v1/seo')).json.homeTitle).toBe('My own title');
   expect((await h.call('GET', '/v1/admin/settings', { token: admin.token })).json.sections).toContain('seo');
 });
+it('pages have their own text; the owner edits and empties it and has a switch', async () => {
+  const get = async () => (await h.call('GET', '/v1/seo')).json, cat = (r: any) => r.categories.find((c: any) => c.slug === 'mobiles');
+  const r = await get(); expect(r.pageText).toBe(true); expect(r.homeText.en).toMatch(/online shopping/i); expect(r.cityText.en).toContain('{name}');
+  expect(cat(r).seo_title).toMatch(/online mobile market/i); for (const c of r.categories.filter((x: any) => x.slug !== 'other-products' && !x.parent_id)) expect(`${c.slug} ${c.seo_text_en ? 'text' : 'none'}`).toBe(`${c.slug} text`);
+  const edit = (body: object) => h.call('PATCH', `/v1/admin/categories/${cat(r).id}`, { token: admin.token, body });
+  expect((await edit({ seoTitle: 'My mobiles', seoTextUr: null })).status).toBe(200);
+  expect(cat(await get())).toMatchObject({ seo_title: 'My mobiles', seo_text_ur: null, seo_text_en: cat(r).seo_text_en });
+  expect((await edit({ seoTitle: 'x'.repeat(91) })).status).toBe(422);
+  expect((await h.call('PUT', '/v1/admin/features/seo_page_text', { token: admin.token, body: { enabled: false, reason: 'test' } })).status).toBe(200);
+  expect((await get()).pageText).toBe(false);
+});
+it('a visitor without a city sees the items; hidden shops stay out and the switch closes it', async () => {
+  const ids = async (city = '') => { const r = await h.call('GET', `/v1/search?limit=50${city}`); return { status: r.status, city: r.json.city, slugs: (r.json.items ?? []).map((x: any) => x.slug) }; };
+  const flag = (key: string, enabled: boolean) => h.call('PUT', `/v1/admin/features/${key}`, { token: admin.token, body: { enabled, reason: 'test' } });
+  expect(await ids()).toMatchObject({ status: 200, city: null }); expect((await ids()).slugs).not.toContain('hidden-item');
+  await flag('seo_hide_shops', false); expect((await ids()).slugs).toContain('hidden-item');
+  await h.sql`UPDATE sellers SET status = 'suspended' WHERE id = (SELECT seller_id FROM stores WHERE slug = 'test-dukaan')`; expect((await ids()).slugs).not.toContain('hidden-item');
+  await h.sql`UPDATE sellers SET status = 'approved' WHERE id = (SELECT seller_id FROM stores WHERE slug = 'test-dukaan')`; await flag('seo_hide_shops', true);
+  await flag('browse_without_city', false); expect((await ids()).status).toBe(400); await flag('browse_without_city', true);
+});
 it('the public design documents name only Zahi Bazaar', async () => { expect((await h.call('GET', '/v1/config')).text).not.toMatch(/zahi tech|زاہی ٹیک/i); });
 it('policies and the shop agreement name only Zahi Bazaar', async () => {
   const rows = await h.sql`SELECT slug, body_en, body_ur FROM legal_pages WHERE slug <> 'account-deletion'`;

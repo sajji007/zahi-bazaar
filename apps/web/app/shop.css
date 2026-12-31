@@ -160,3 +160,12 @@ html[dir="rtl"] .tcat { line-height: 1.8; }
 /* messages between a customer and support */
 .msgline { background: var(--tint); border-radius: 12px; padding: 9px 12px; white-space: pre-line; width: fit-content; max-width: 88%; } .msgline small { display: block; color: var(--soft); font-size: 12px; }
 .msgline.us { background: #FCE9D6; margin-inline-start: auto; } .msgline.note { background: #FFF8DB; border: 1px dashed #D9C46A; }
+
+/* The owner's text at the bottom of a page */
+.pagetext { margin-top: 36px; padding: 22px 20px; border-radius: 22px; background: var(--card); color: var(--ink); display: grid; gap: 24px; }
+.pagetext > div { display: grid; gap: 14px; max-width: 760px; }
+.pagetext > div[dir=rtl] { justify-self: end; text-align: right; }
+.pagetext h2 { font-size: 1.05rem; margin: 0 0 4px; }
+.pagetext p { margin: 0; white-space: pre-line; opacity: .82; line-height: 1.65; }
+.pagetext [lang=ur] p { line-height: 2.1; }
+.pagetext nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }

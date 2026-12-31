@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import HomePage from '@/components/HomePage';
+import { JsonLd, PageText } from '@/components/PageText';
 import { pageMeta, seo } from '@/lib/seo';
 import { SITE } from '@/lib/server-api';
 export const dynamic = 'force-dynamic';   // the owner's words and switches count at once, without a new build
@@ -15,5 +16,5 @@ export default async function Page() {
   const ld = s?.brand ? { '@context': 'https://schema.org', '@graph': [
     { '@type': 'Organization', '@id': `${SITE}/#brand`, name: 'Zahi Bazaar', alternateName: 'زاہی بازار', url: `${SITE}/`, logo: `${SITE}/brand/icon-512.png`, ...(s.social.length ? { sameAs: s.social } : {}) },
     { '@type': 'WebSite', '@id': `${SITE}/#website`, name: 'Zahi Bazaar', alternateName: ['زاہی بازار', 'ZahiBazaar', 'zahi.pk'], url: `${SITE}/`, publisher: { '@id': `${SITE}/#brand` } }] } : null;
-  return <>{ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />}<HomePage /></>;
+  return <>{ld && <JsonLd data={ld} />}<HomePage />{s?.pageText && <PageText words={s.homeText} cats={s.categories} />}</>;
 }

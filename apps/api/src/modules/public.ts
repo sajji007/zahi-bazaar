@@ -102,10 +102,12 @@ async function shopsOutOfGoogle(db: Db): Promise<string[]> {
 /** Titles and texts for search engines, as the owner has set them. */
 publicRoutes.get('/seo', async (c) => {
   const db = c.get('db'), text = async (k: string) => (await getSetting<string | null>(db, `seo.${k}`, {}, '')) ?? '';
-  const [texts, brand, homeTitle, homeDescription, categoryTitle, categoryDescription, hiddenShops, branding] = await Promise.all([flagEnabled(db, 'seo_texts'), flagEnabled(db, 'seo_brand'),
-    text('home_title'), text('home_description'), text('category_title'), text('category_description'), shopsOutOfGoogle(db), getPublished<{ social?: Record<string, string | null> }>(db, 'branding')]);
+  const [texts, brand, homeTitle, homeDescription, categoryTitle, categoryDescription, hiddenShops, branding, pageText, homeEn, homeUr, cityEn, cityUr, categories] = await Promise.all([flagEnabled(db, 'seo_texts'), flagEnabled(db, 'seo_brand'),
+    text('home_title'), text('home_description'), text('category_title'), text('category_description'), shopsOutOfGoogle(db), getPublished<{ social?: Record<string, string | null> }>(db, 'branding'),
+    flagEnabled(db, 'seo_page_text'), text('home_text_en'), text('home_text_ur'), text('city_text_en'), text('city_text_ur'),
+    db`SELECT id, parent_id, slug, name_en, name_ur, seo_title, seo_text_en, seo_text_ur FROM categories WHERE id NOT IN (SELECT zb_categories_off()) ORDER BY sort_order, name_en`]);
   c.header('Cache-Control', 'public, max-age=60');
-  return c.json({ texts, brand, homeTitle, homeDescription, categoryTitle, categoryDescription, hiddenShops,
+  return c.json({ pageText, homeText: { en: homeEn, ur: homeUr }, cityText: { en: cityEn, ur: cityUr }, categories, texts, brand, homeTitle, homeDescription, categoryTitle, categoryDescription, hiddenShops,
     social: Object.entries(branding?.social ?? {}).filter(([k, v]) => k !== 'whatsapp' && v?.startsWith('https://')).map(([, v]) => v) });
 });
 
@@ -205,11 +207,12 @@ export function productCard(db: Db) {
 /** Search & browse. Only returns products that can actually be delivered to (or picked up in) the chosen city. */
 publicRoutes.get('/search', async (c) => {
   const db = c.get('db');
-  const city = await cityFrom(c, true);
+  // A visitor who comes from Google has not chosen a city yet: he sees what the open cities have, instead of an error.
+  const city = await cityFrom(c, !await flagEnabled(db, 'browse_without_city')), cityId = (city?.id as string) ?? null;
   const mode = (c.req.query('mode') ?? 'all') as 'all' | 'local' | 'nationwide';
   if (!['all', 'local', 'nationwide'].includes(mode)) fail('bad_request', 'mode must be all, local or nationwide');
   const areaId = c.req.query('area') && /^[0-9a-f-]{36}$/.test(c.req.query('area')!) ? c.req.query('area')! : null;
-  const flags = await allFlags(db, city!.id as string);
+  const flags = await allFlags(db, cityId);
   const q = (c.req.query('q') ?? '').trim().slice(0, 100);
   const category = c.req.query('category') ?? null;
   const min = Number(c.req.query('minPrice') ?? '') || null, max = Number(c.req.query('maxPrice') ?? '') || null;
@@ -222,7 +225,8 @@ publicRoutes.get('/search', async (c) => {
   const facts = db`${brands.length ? db`AND p.brand_id IN (SELECT id FROM brands WHERE slug = ANY(${brands}::text[]))` : db``}
     ${cond === 'new' ? db`AND p.condition = 'new'` : cond === 'used' ? db`AND p.condition <> 'new'` : db``} ${pta ? db`AND p.pta = 'approved'` : db``}`;
   const { limit, offset, page: pg } = page(c);
-  const deliverable = deliverableSql(db, { cityId: city!.id as string, areaId }, flags, city!, mode);
+  const deliverable = city ? deliverableSql(db, { cityId: cityId!, areaId }, flags, city, mode)
+    : db`p.status = 'published' AND s.status = 'approved' AND NOT s.new_orders_restricted AND oc.is_visible AND oc.launch_state NOT IN ('paused','coming_soon') AND st.slug <> ALL(${await shopsOutOfGoogle(db)}::text[])`;
   const textFor = (q: string) => q
     ? db`AND (p.search_vector @@ websearch_to_tsquery('simple', ${q}) OR p.title_en ILIKE ${'%' + q + '%'}
               OR p.title_ur ILIKE ${'%' + q + '%'} OR p.search_aliases ILIKE ${'%' + q + '%'})`
@@ -237,9 +241,9 @@ publicRoutes.get('/search', async (c) => {
     : db`p.is_local DESC, p.sold_count DESC`;
   const find = (q: string) => db`
     SELECT * FROM (
-      SELECT ${productCard(db)}, p.published_at, p.search_vector, (s.city_id = ${city!.id as string}) AS is_local
+      SELECT ${productCard(db)}, p.published_at, p.search_vector, coalesce(s.city_id = ${cityId}::uuid, false) AS is_local
         FROM products p JOIN sellers s ON s.id = p.seller_id JOIN stores st ON st.id = p.store_id JOIN cities oc ON oc.id = s.city_id
-       WHERE ${deliverable} ${textFor(q)} ${cat} ${flash} ${facts} AND p.deleted_at IS NULL AND st.is_active AND p.category_id NOT IN (SELECT zb_categories_off(${city!.id as string}::uuid))
+       WHERE ${deliverable} ${textFor(q)} ${cat} ${flash} ${facts} AND p.deleted_at IS NULL AND st.is_active AND p.category_id NOT IN (SELECT zb_categories_off(${cityId}::uuid))
          AND EXISTS (SELECT 1 FROM product_variants v JOIN inventory i ON i.variant_id = v.id
                       WHERE v.product_id = p.id AND v.is_active AND i.on_hand - i.reserved > 0)
     ) p
@@ -265,7 +269,7 @@ publicRoutes.get('/search', async (c) => {
         WHERE ${deliverable} ${cat} AND p.deleted_at IS NULL AND st.is_active GROUP BY b.id ORDER BY n DESC, b.name LIMIT 30` : [];
     filters = { brands: list, prices: f.prices ?? [], condition: !!f.condition, pta: !!f.pta };
   }
-  return c.json({ filters, items, page: pg, hasMore: rows.length > limit, mode, city: city!.slug, correctedQuery });
+  return c.json({ filters, items, page: pg, hasMore: rows.length > limit, mode, city: city?.slug ?? null, correctedQuery });
 });
 
 publicRoutes.get('/products/:slug', async (c) => {

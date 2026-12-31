@@ -107,6 +107,8 @@ export const SWITCH: Record<string, [string, string, string]> = {
   show_footer: ['display', 'Website ka nichla hissa', 'Chhup jayega'], show_policy_links: ['display', 'Policies ke link', 'Play Store ke liye Privacy ka link nazar aana zaroori hai'], show_footer_admin_link: ['display', 'Neeche Admin ka link', 'Aap ko /admin khud likhna hoga'],
   seo_texts: ['seo', 'Har page ka apna title', 'Google mein sab pages ka aik hi title aur text hoga'],
   seo_brand: ['seo', 'Brand ki maloomat', 'Google ko logo, Facebook, YouTube aur TikTok ka pata nahi bataya jayega'],
+  seo_page_text: ['seo', 'Pages ke neeche text (Google ke liye)', 'Pehle page, categories aur sheher ke neeche ka text nahi dikhega'],
+  browse_without_city: ['seo', 'Sheher chune baghair saman dikhana', 'Google se aane wale ko saman ki jagah "Please choose your city" likha milega'],
   seo_hide_shops: ['seo', 'Kuch dukaanein Google se chhupana', 'TEST Dukaan jaisi dukaanein bhi Google mein aa sakti hain'],
   push_notifications: ['system', 'Phone par notification', 'Kisi ke phone par ghanti nahi bajegi. Ghanti wali list chalti rahegi'],
   maintenance_mode: ['system', 'Dukaan thori der band (marammat)', ''],

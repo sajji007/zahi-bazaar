@@ -8,7 +8,7 @@ import { useSetting } from '@/lib/flags';
 
 type Cat = { id: string; slug: string; name_en: string; name_ur: string | null; parent_id: string | null };
 type Filters = { brands: { slug: string; name: string; n: number }[]; prices: number[]; condition: boolean; pta: boolean };
-function Results({ q, first, sale, firstSort, firstBrand }: { q: string; first: string; sale: boolean; firstSort: string; firstBrand: string }) {
+function Results({ q, first, sale, firstSort, firstBrand, known }: { known: Cat[]; q: string; first: string; sale: boolean; firstSort: string; firstBrand: string }) {
   const { t, locale } = useI18n();
   const ur = locale === 'ur';
   const [sort, setSort] = useState(firstSort || (q ? 'relevance' : 'popular'));
@@ -21,12 +21,12 @@ function Results({ q, first, sale, firstSort, firstBrand }: { q: string; first: 
   const per = Math.min(60, Math.max(8, Number(useSetting('website.products_per_page')) || 24)), [show, setShow] = useState(1);
   useEffect(() => setShow(1), [cat, sort, price, more]);
   const cats = useApi<{ categories: Cat[] }>('/categories');
-  const all = cats.data?.categories ?? [];
+  const all = cats.data?.categories ?? known;   // the server already knows the names, so the heading is right from the first moment
   const now = all.find((c) => c.slug === cat);
   const parent = now?.parent_id ? all.find((c) => c.id === now.parent_id) : now;
   const kids = parent ? all.filter((c) => c.parent_id === parent.id) : [];
   const row = parent && kids.length ? [parent, ...kids] : all.filter((c) => !c.parent_id);
-  const { data, error, loading } = useApi<{ items: Card[]; hasMore?: boolean; correctedQuery?: string | null; filters?: Filters | null }>(`/search?q=${encodeURIComponent(q)}&limit=${Math.min(100, per * show)}${price}${more}&sort=${sort}${cat ? `&category=${cat}` : ''}${sale ? '&onSale=1' : ''}`);
+  const { data, error, loading } = useApi<{ items: Card[]; city?: string | null; hasMore?: boolean; correctedQuery?: string | null; filters?: Filters | null }>(`/search?q=${encodeURIComponent(q)}&limit=${Math.min(100, per * show)}${price}${more}&sort=${sort}${cat ? `&category=${cat}` : ''}${sale ? '&onSale=1' : ''}`);
   useEffect(() => { if (data) setFilters(data.filters ?? null); }, [data]);
   const pickCat = (c: string) => { setCat(c); setBrand(''); setCond(''); setPta(false); };
   // "Rs 10,000 to 20,000": the owner's steps for this category
@@ -54,6 +54,7 @@ function Results({ q, first, sale, firstSort, firstBrand }: { q: string; first: 
       {!steps.length && <form className="row" onSubmit={(e) => { e.preventDefault(); setRange(box); }}><input style={{ width: 110 }} inputMode="numeric" aria-label={ur ? 'کم از کم قیمت' : 'Lowest price'} placeholder={ur ? 'کم سے کم' : 'Rs from'} value={box.min} onChange={(e) => setBox({ ...box, min: e.target.value })} />
         <input style={{ width: 110 }} inputMode="numeric" aria-label={ur ? 'زیادہ سے زیادہ قیمت' : 'Highest price'} placeholder={ur ? 'زیادہ سے زیادہ' : 'Rs to'} value={box.max} onChange={(e) => setBox({ ...box, max: e.target.value })} /><button className="btn ghost">{ur ? 'قیمت لگائیں' : 'Set price'}</button></form>}
       <Msg error={error} />
+      {data && data.city === null && data.items.length > 0 && <div className="alert info">{ur ? 'اوپر سے اپنا شہر چنیں تاکہ صرف وہ سامان نظر آئے جو آپ تک پہنچ سکتا ہے۔' : 'Choose your city at the top to see only what can be delivered to you.'}</div>}
       {data?.correctedQuery && <div className="alert info">{ur ? <>”{q}“ نہیں ملا۔ <b>{data.correctedQuery}</b> کے نتائج دکھائے جا رہے ہیں۔</> : <>Nothing matched “{q}”. Showing results for <b>{data.correctedQuery}</b>.</>}</div>}
       {loading && !data ? <p className="muted">{t('loading')}</p> : data?.items.length ? <Grid items={data.items} />
         : data && <Empty icon="search" text={ur ? 'یہ چیز ابھی کسی دکان پر نہیں ملی۔' : 'No shop has this yet. Try a shorter word or another category.'} href="/categories" action={ur ? 'کیٹیگریز دیکھیں' : 'Browse categories'} />}
@@ -62,10 +63,10 @@ function Results({ q, first, sale, firstSort, firstBrand }: { q: string; first: 
     </div>
   );
 }
-function Page() {
+function Page({ cats }: { cats: Cat[] }) {
   const sp = useSearchParams();
   const q = sp.get('q') ?? '', c = sp.get('category') ?? '', sale = sp.get('sale') === '1', sort = sp.get('sort') ?? '', brand = sp.get('brand') ?? '';
   // a new search or category starts fresh
-  return <Results key={`${q}|${c}|${sale}|${sort}|${brand}`} q={q} first={c} sale={sale} firstSort={sort} firstBrand={brand} />;
+  return <Results known={cats} key={`${q}|${c}|${sale}|${sort}|${brand}`} q={q} first={c} sale={sale} firstSort={sort} firstBrand={brand} />;
 }
-export default function SearchPage() { return <Suspense><Page /></Suspense>; }
+export default function SearchPage({ cats = [] }: { cats?: Cat[] }) { return <Suspense><Page cats={cats} /></Suspense>; }
